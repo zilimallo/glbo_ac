@@ -68604,8 +68604,9 @@ which bees and get all 3 targets if
 				end
 
 				local statusLabel = HiveLeveler.AddLabel("Status: Idle")
-				local treatLabel = HiveLeveler.AddLabel("Bond: - | Treats: -")
-				local honeyLabel = HiveLeveler.AddLabel("Buy: - | Honey: -")
+				local hiveSummaryLabel = HiveLeveler.AddLabel("Hive: Calculating...")
+				local beeSummaryLabel = HiveLeveler.AddLabel("1 Bee: Select a slot")
+				local slotsSummaryLabel = HiveLeveler.AddLabel("Slots: None selected")
 
 				local function getActiveFilter()
 					if hl.mode == "Single Slot" then
@@ -68622,20 +68623,148 @@ which bees and get all 3 targets if
 					return nil, nil
 				end
 
-				local function buyTreats(neededAmount, minHoneyReserve, buyChunk)
+				local function refreshOverview()
+					local okHive, hiveRes = pcall(calcHiveCost, hl.targetlevel, hl.bondpct, nil, hl.sortmode)
+					if okHive and hiveRes then
+						hiveSummaryLabel.Text = string.format(
+							"Hive (%d/%d -> L%d): %s Tr | %s H",
+							hiveRes.beesNeedUpgrade, hiveRes.totalBees, hiveRes.targetLevel,
+							formatNumber(hiveRes.totalTreats), formatNumber(hiveRes.honeyToBuy)
+						)
+					else
+						hiveSummaryLabel.Text = "Hive: Waiting for data..."
+					end
+
+					if hl.slot then
+						local okBee, beeRes = pcall(calcBeeCost, hl.slot, hl.targetlevel, hl.bondpct)
+						if okBee and beeRes then
+							beeSummaryLabel.Text = string.format(
+								"1 Bee [%s] L%d->%d: %s Tr | %s H",
+								beeRes.slot, beeRes.currentLevel, beeRes.targetLevel,
+								formatNumber(beeRes.treatsNeeded), formatNumber(beeRes.honeyToBuy)
+							)
+						else
+							beeSummaryLabel.Text = "1 Bee [" .. tostring(hl.slot) .. "]: Empty/Unavailable"
+						end
+					else
+						beeSummaryLabel.Text = "1 Bee: Select a slot"
+					end
+
+					if type(hl.slots) == "table" and next(hl.slots) ~= nil then
+						local okSlots, slotsRes = pcall(calcHiveCost, hl.targetlevel, hl.bondpct, hl.slots, hl.sortmode)
+						if okSlots and slotsRes then
+							slotsSummaryLabel.Text = string.format(
+								"Slots (%d/%d -> L%d): %s Tr | %s H",
+								slotsRes.beesNeedUpgrade, slotsRes.totalBees, slotsRes.targetLevel,
+								formatNumber(slotsRes.totalTreats), formatNumber(slotsRes.honeyToBuy)
+							)
+						else
+							slotsSummaryLabel.Text = "Slots: Unavailable"
+						end
+					else
+						slotsSummaryLabel.Text = "Slots: None selected"
+					end
+				end
+
+				local function getTreatShopPosition()
+					local shops = workspace:FindFirstChild("Shops")
+					if shops then
+						for _, shop in ipairs(shops:GetChildren()) do
+							local items = shop:FindFirstChild("Items")
+							local hasTreat = items and items:FindFirstChild("Treat")
+							if hasTreat or string.find(string.lower(shop.Name), "treat", 1, true) then
+								local pad = shop:FindFirstChild("Platform") or shop:FindFirstChild("Circle") or shop:FindFirstChild("Pad")
+								if pad and pad:IsA("BasePart") then
+									return pad.Position
+								end
+								if shop:IsA("Model") then
+									if shop.PrimaryPart then
+										return shop.PrimaryPart.Position
+									end
+									local okPivot, pivot = pcall(shop.GetPivot, shop)
+									if okPivot and pivot then
+										return pivot.Position
+									end
+								elseif shop:IsA("BasePart") then
+									return shop.Position
+								end
+							end
+						end
+					end
+
+					local npcs = workspace:FindFirstChild("NPCs")
+					local motherBear = npcs and npcs:FindFirstChild("Mother Bear")
+					local mbPlatform = motherBear and motherBear:FindFirstChild("Platform")
+					if mbPlatform and mbPlatform:IsA("BasePart") then
+						return mbPlatform.Position
+					end
+
+					return nil
+				end
+
+				local function moveToPosition(targetPos, label, maxDist)
+					maxDist = maxDist or 15
+					if not targetPos then
+						return false
+					end
+					if distanceTo(targetPos, true) <= maxDist then
+						return true
+					end
+
+					for _ = 1, 3 do
+						pcall(function()
+							goTo(targetPos, label)
+						end)
+						task.wait(0.35)
+						if distanceTo(targetPos, true) <= maxDist then
+							return true
+						end
+					end
+
+					return distanceTo(targetPos, true) <= maxDist
+				end
+
+				local function buyTreatsAtShop(neededAmount, minHoneyReserve, buyChunk)
 					buyChunk = buyChunk or 100000
 					minHoneyReserve = math.max(0, tonumber(minHoneyReserve) or 0)
+
+					local spendableHoney = localPlayer.CoreStats.Honey.Value - minHoneyReserve
+					if math.floor(spendableHoney / HONEY_PER_TREAT) <= 0 then
+						return 0, "Not enough Honey"
+					end
+
+					local treatShopPos = getTreatShopPosition()
+					if not treatShopPos then
+						return 0, "Treat Shop not found"
+					end
+
+					statusLabel.Text = "Status: Moving to Treat Shop..."
+					if not moveToPosition(treatShopPos, "Treat Shop", 15) then
+						return 0, "Could not reach Treat Shop"
+					end
+
+					task.wait(0.3)
 					local boughtTotal = 0
 
 					while boughtTotal < neededAmount do
-						local spendableHoney = localPlayer.CoreStats.Honey.Value - minHoneyReserve
-						local maxAffordable = math.floor(spendableHoney / HONEY_PER_TREAT)
+						if distanceTo(treatShopPos, true) > 18 then
+							statusLabel.Text = "Status: Moving back to Treat Shop..."
+							if not moveToPosition(treatShopPos, "Treat Shop", 15) then
+								break
+							end
+							task.wait(0.25)
+						end
+
+						local currentSpendable = localPlayer.CoreStats.Honey.Value - minHoneyReserve
+						local maxAffordable = math.floor(currentSpendable / HONEY_PER_TREAT)
 						if maxAffordable <= 0 then
 							break
 						end
 
 						local before = getOwnedTreats()
 						local batch = math.min(neededAmount - boughtTotal, maxAffordable, buyChunk)
+						statusLabel.Text = "Status: Buying " .. formatNumber(batch) .. " Treats..."
+
 						local ok = pcall(function()
 							gameApi:Event("ItemPackageEvent", "Purchase", {
 								Type = "Treat",
@@ -68657,31 +68786,41 @@ which bees and get all 3 targets if
 						boughtTotal += (after - before)
 					end
 
-					return boughtTotal
+					local hivePos = localPlayer.SpawnPos.Value.Position
+					statusLabel.Text = "Status: Returning to Hive..."
+					if not moveToPosition(hivePos, "Hive", 12) then
+						return boughtTotal, "Could not return to Hive"
+					end
+
+					return boughtTotal, nil
 				end
 
 				local function feedTreatBatch(col, row, amount)
 					if amount <= 0 then
-						return false
+						return false, "Invalid amount"
 					end
 
-					if distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then
-						goTo(localPlayer.SpawnPos.Value.Position, "Hive")
-						task.wait(0.4)
+					local hivePos = localPlayer.SpawnPos.Value.Position
+					if distanceTo(hivePos, true) > 12 then
+						statusLabel.Text = "Status: Moving to Hive..."
+						if not moveToPosition(hivePos, "Hive", 12) then
+							return false, "Could not reach Hive"
+						end
+						task.wait(0.3)
 					end
 
 					local remainingTreats, success, honeycombData, discoveredBees, eggUses =
 						gameApi:Event("ConstructHiveCellFromEgg", col, row, "Treat", amount, false)
 
 					if not success then
-						return false
+						return false, "Feed failed"
 					end
 
 					gameApi:CacheSet({ "Eggs", "Treat" }, remainingTreats)
 					gameApi:CacheSet("Honeycomb", honeycombData)
 					gameApi:CacheSet("DiscoveredBees", discoveredBees)
 					gameApi:CacheSet({ "Totals", "EggUses" }, eggUses)
-					return true
+					return true, nil
 				end
 
 				local function autoHiveLeveler()
@@ -68706,8 +68845,30 @@ which bees and get all 3 targets if
 
 						if plan.beesNeedUpgrade == 0 then
 							statusLabel.Text = "Status: Already Lvl " .. targetLevel
+							refreshOverview()
 							ui.Notify("Hive Leveler", "All target bees are already Lvl " .. targetLevel)
 							return
+						end
+
+						-- Nếu bật Auto Buy Treats và thiếu Treat: đi ra Treat Shop mua 1 lượt rồi quay về Hive
+						local initialShortfall = math.max(0, plan.totalTreats - getOwnedTreats())
+						if initialShortfall > 0 and hl.autobuy then
+							local _, buyErr = buyTreatsAtShop(initialShortfall, hl.reservehoney, 100000)
+							if buyErr and buyErr ~= "Not enough Honey" then
+								statusLabel.Text = "Status: " .. buyErr
+								ui.Notify("Hive Leveler", buyErr)
+								return
+							end
+						end
+
+						-- Đảm bảo đứng tại Hive (Walk/Tween) trước khi bắt đầu cho ăn
+						if distanceTo(localPlayer.SpawnPos.Value.Position, true) > 12 then
+							statusLabel.Text = "Status: Moving to Hive..."
+							if not moveToPosition(localPlayer.SpawnPos.Value.Position, "Hive", 12) then
+								statusLabel.Text = "Status: Could not reach Hive"
+								ui.Notify("Hive Leveler", "Could not reach Hive")
+								return
+							end
 						end
 
 						for idx, entry in ipairs(plan.bees) do
@@ -68717,17 +68878,19 @@ which bees and get all 3 targets if
 									break
 								end
 
-								statusLabel.Text = string.format("Leveling [%d/%d] %s (%s Lvl %d->%d)", idx, #plan.bees, entry.slot, info.beeType, info.currentLevel, targetLevel)
-								treatLabel.Text = string.format("Bond: %s | Treats: %s", formatNumber(info.bondNeeded), formatNumber(info.treatsNeeded))
-								honeyLabel.Text = string.format("Buy: %s | Honey: %s", formatNumber(info.treatsToBuy), formatNumber(info.honeyToBuy))
+								statusLabel.Text = string.format("Leveling [%d/%d] %s (%s L%d->%d)", idx, #plan.bees, entry.slot, info.beeType, info.currentLevel, targetLevel)
 
 								local owned = getOwnedTreats()
 								local wantFeed = math.min(info.treatsNeeded, feedChunk)
 
 								if owned < wantFeed then
 									if hl.autobuy then
-										statusLabel.Text = "Buying Treats for " .. entry.slot .. "..."
-										buyTreats(wantFeed - owned, hl.reservehoney, 100000)
+										local _, buyErr = buyTreatsAtShop(info.treatsNeeded - owned, hl.reservehoney, 100000)
+										if buyErr and buyErr ~= "Not enough Honey" then
+											statusLabel.Text = "Status: " .. buyErr
+											ui.Notify("Hive Leveler", buyErr)
+											return
+										end
 										owned = getOwnedTreats()
 									end
 									wantFeed = math.min(wantFeed, owned)
@@ -68735,11 +68898,18 @@ which bees and get all 3 targets if
 
 								if wantFeed <= 0 then
 									statusLabel.Text = "Status: Out of Treats / Honey"
+									refreshOverview()
 									ui.Notify("Hive Leveler", "Out of Treats / Honey at slot " .. entry.slot)
 									return
 								end
 
-								if not feedTreatBatch(entry.col, entry.row, wantFeed) then
+								local fed, feedErr = feedTreatBatch(entry.col, entry.row, wantFeed)
+								if not fed then
+									if feedErr == "Could not reach Hive" then
+										statusLabel.Text = "Status: " .. feedErr
+										ui.Notify("Hive Leveler", feedErr)
+										return
+									end
 									logger.warn("Hive Leveler: Failed to feed slot", entry.slot)
 									task.wait(1)
 									break
@@ -68747,9 +68917,11 @@ which bees and get all 3 targets if
 
 								task.wait(0.25)
 							end
+							refreshOverview()
 						end
 
 						statusLabel.Text = "Status: Finished (Lvl " .. targetLevel .. ")"
+						refreshOverview()
 						ui.Notify("Hive Leveler", "Finished leveling target bees to Lvl " .. targetLevel)
 					end)
 
@@ -68787,16 +68959,23 @@ which bees and get all 3 targets if
 					end
 				end)
 
-				HiveLeveler.AddDropdown("Upgrade Mode", { "Whole Hive", "Selected Slots", "Single Slot" }, nil, nil, "hiveleveler", "mode")
-				HiveLeveler.AddSlider("Target Level", nil, 2, MAX_BEE_LEVEL, "hiveleveler", "targetlevel", { Left = true })
+				HiveLeveler.AddDropdown("Upgrade Mode", { "Whole Hive", "Selected Slots", "Single Slot" }, nil, function()
+					refreshOverview()
+				end, "hiveleveler", "mode")
+
+				HiveLeveler.AddSlider("Target Level", function()
+					refreshOverview()
+				end, 2, MAX_BEE_LEVEL, "hiveleveler", "targetlevel", { Left = true })
+
 				HiveLeveler.AddDropdown("Sort Order", { "Lowest Cost", "Lowest Level", "Slot Order" }, nil, nil, "hiveleveler", "sortmode")
 
 				HiveLeveler.AddTextBox("Bond From Treats % (100+)", function(n)
 					hl.bondpct = math.max(100, n)
 					saveConfig()
+					refreshOverview()
 				end, tostring(hl.bondpct or 100), true, { Size = 200, Number = true })
 
-				HiveLeveler.AddSwitch("Auto Buy Treats", nil, "hiveleveler", "autobuy", { Tooltip = "Automatically purchase Treats with Honey\nwhen you run out of Treats" })
+				HiveLeveler.AddSwitch("Auto Buy Treats", nil, "hiveleveler", "autobuy", { Tooltip = "Walk/Tween to Treat Shop to purchase Treats\nthen return to Hive before feeding" })
 
 				HiveLeveler.AddTextBox("Min Honey Reserve", function(n)
 					hl.reservehoney = math.max(0, n)
@@ -68815,6 +68994,7 @@ which bees and get all 3 targets if
 					end
 					selectedSlotsDropdown.Remove(slotKey)
 					saveConfig()
+					refreshOverview()
 				end, nil, nil, { Noupdate = true })
 
 				if type(hl.slots) == "table" then
@@ -68838,7 +69018,7 @@ which bees and get all 3 targets if
 					hl.slots[hl.slot] = true
 					selectedSlotsDropdown.Add(hl.slot)
 					saveConfig()
-					statusLabel.Text = "Added slot: " .. hl.slot
+					refreshOverview()
 					ui.Notify("Hive Leveler", "Added slot " .. hl.slot)
 				end, 130)
 
@@ -68850,20 +69030,22 @@ which bees and get all 3 targets if
 					end
 					hl.slots = false
 					saveConfig()
-					statusLabel.Text = "Status: Cleared selected slots"
+					refreshOverview()
 					ui.Notify("Hive Leveler", "Cleared selected slots")
 				end, 100)
 
 				HiveLeveler.AddButton("Calc 1 Bee Cost", function()
 					local res, err = calcBeeCost(hl.slot, hl.targetlevel, hl.bondpct)
 					if not res then
-						statusLabel.Text = "Status: " .. tostring(err)
-						ui.Notify("Hive Leveler", tostring(err))
+						beeSummaryLabel.Text = "1 Bee: " .. tostring(err)
+						ui.Notify("1 Bee Cost", tostring(err))
 						return
 					end
-					statusLabel.Text = string.format("1 Bee [%s] %s Lvl %d->%d", res.slot, res.beeType, res.currentLevel, res.targetLevel)
-					treatLabel.Text = string.format("Bond: %s | Treats: %s", formatNumber(res.bondNeeded), formatNumber(res.treatsNeeded))
-					honeyLabel.Text = string.format("Buy: %s | Honey: %s", formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy))
+					beeSummaryLabel.Text = string.format(
+						"1 Bee [%s] L%d->%d: %s Tr | %s H",
+						res.slot, res.currentLevel, res.targetLevel,
+						formatNumber(res.treatsNeeded), formatNumber(res.honeyToBuy)
+					)
 					ui.Notify(
 						"1 Bee Cost",
 						string.format(
@@ -68874,35 +69056,75 @@ which bees and get all 3 targets if
 							res.canAfford and "Enough Honey" or "Not Enough"
 						)
 					)
-				end, 120)
+				end, 125)
 
-				HiveLeveler.AddButton("Calc Hive / Slots", function()
-					local slotFilter, filterErr = getActiveFilter()
-					if filterErr then
-						statusLabel.Text = "Status: " .. filterErr
-						ui.Notify("Hive Leveler", filterErr)
-						return
-					end
-					local res, err = calcHiveCost(hl.targetlevel, hl.bondpct, slotFilter, hl.sortmode)
+				HiveLeveler.AddButton("Calc Whole Hive", function()
+					local res, err = calcHiveCost(hl.targetlevel, hl.bondpct, nil, hl.sortmode)
 					if not res then
-						statusLabel.Text = "Status: " .. tostring(err)
-						ui.Notify("Hive Leveler", tostring(err))
+						hiveSummaryLabel.Text = "Hive: " .. tostring(err)
+						ui.Notify("Whole Hive Cost", tostring(err))
 						return
 					end
-					statusLabel.Text = string.format("%s: %d/%d bees -> Lvl %d", hl.mode, res.beesNeedUpgrade, res.totalBees, res.targetLevel)
-					treatLabel.Text = string.format("Bond: %s | Treats: %s", formatNumber(res.totalBond), formatNumber(res.totalTreats))
-					honeyLabel.Text = string.format("Buy: %s | Honey: %s", formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy))
+					hiveSummaryLabel.Text = string.format(
+						"Hive (%d/%d -> L%d): %s Tr | %s H",
+						res.beesNeedUpgrade, res.totalBees, res.targetLevel,
+						formatNumber(res.totalTreats), formatNumber(res.honeyToBuy)
+					)
 					ui.Notify(
-						"Hive Leveler Cost",
+						"Whole Hive Cost",
 						string.format(
-							"%s (%d/%d bees -> Lvl %d)\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
-							hl.mode, res.beesNeedUpgrade, res.totalBees, res.targetLevel,
+							"Whole Hive (%d/%d bees -> Lvl %d)\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
+							res.beesNeedUpgrade, res.totalBees, res.targetLevel,
 							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.ownedTreats),
 							formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
 							res.canAfford and "Enough Honey" or "Not Enough"
 						)
 					)
-				end, 130)
+				end, 125)
+
+				HiveLeveler.AddButton("Calc Selected Slots", function()
+					if type(hl.slots) ~= "table" or next(hl.slots) == nil then
+						slotsSummaryLabel.Text = "Slots: None selected"
+						ui.Notify("Selected Slots Cost", "No slots added")
+						return
+					end
+					local res, err = calcHiveCost(hl.targetlevel, hl.bondpct, hl.slots, hl.sortmode)
+					if not res then
+						slotsSummaryLabel.Text = "Slots: " .. tostring(err)
+						ui.Notify("Selected Slots Cost", tostring(err))
+						return
+					end
+					slotsSummaryLabel.Text = string.format(
+						"Slots (%d/%d -> L%d): %s Tr | %s H",
+						res.beesNeedUpgrade, res.totalBees, res.targetLevel,
+						formatNumber(res.totalTreats), formatNumber(res.honeyToBuy)
+					)
+					ui.Notify(
+						"Selected Slots Cost",
+						string.format(
+							"Selected Slots (%d/%d bees -> Lvl %d)\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
+							res.beesNeedUpgrade, res.totalBees, res.targetLevel,
+							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.ownedTreats),
+							formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
+							res.canAfford and "Enough Honey" or "Not Enough"
+						)
+					)
+				end, 140)
+
+				-- Tự động tính toán ngay khi load script (đợi Honeycomb cache sẵn sàng tối đa vài giây)
+				task.spawn(function()
+					for _ = 1, 10 do
+						local okCache, hc = pcall(function()
+							return gameApi:Cache("Honeycomb")
+						end)
+						if okCache and type(hc) == "table" and next(hc) ~= nil then
+							refreshOverview()
+							return
+						end
+						task.wait(0.5)
+					end
+					refreshOverview()
+				end)
 			end)()
 
 			do
