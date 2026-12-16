@@ -38,14 +38,14 @@ local userIdFlags = {
 }
 
 -- The one script URL used every time Atlas re-executes itself (server hop, Load Config)
-local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glboal/refs/heads/main/z1_glbo_al.txt"
+local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/main_testing.txt"
 
 local function getUrl(fileName, v5)
 	if fileName == "script.lua" then
 	end
 
 	if fileName == "main-deobfuscatedv2" or fileName == "hivehub.lua" then
-		return "https://raw.githubusercontent.com/zilimallo/glboal/refs/heads/main/" .. fileName
+		return "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/" .. fileName
 	end
 
 	if not v5 then
