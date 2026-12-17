@@ -1,0 +1,3818 @@
+{
+  "King Beetle Amulet": [
+    {
+      "Desc": "+100% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.25,
+        1
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+100% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+100% Blue Flower Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+100% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+100% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+100% Strawberry Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ],
+      "Chance": 0.5
+    }
+  ],
+  "Moon Amulet": [
+    {
+      "Desc": "+250,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        25000,
+        250000
+      ],
+      "Resolution": 25000
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+50% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.5
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Bond From Treats",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+8% Honey Per Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+150% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.5,
+            1.5
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Instant Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Desc": "+3 Movement Collection",
+      "Op": "Add",
+      "Value": [
+        1,
+        3
+      ],
+      "Resolution": 1,
+      "Chance": 0.02
+    },
+    {
+      "Desc": "+5% Ticket Chance",
+      "Op": "Add",
+      "Value": [
+        0.01,
+        0.05
+      ],
+      "Resolution": 0.01,
+      "Chance": 0.01
+    }
+  ],
+  "Bronze Ant Amulet": [
+    {
+      "Desc": "+35% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.15,
+        0.35
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+5% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Silver Ant Amulet": [
+    {
+      "Desc": "+55% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.35,
+        0.55
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+10% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Player Movespeed",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.01
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Critical Power",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+1% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.01
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Gold Ant Amulet": [
+    {
+      "Desc": "+75% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.55,
+        0.75
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+15% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.15
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+2 Player Movespeed",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Critical Power",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ]
+    }
+  ],
+  "Diamond Ant Amulet": [
+    {
+      "Desc": "+90% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.75,
+        0.9
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+20% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.2
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+2 Player Movespeed",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+3% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+40% Critical Power",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.4
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ]
+    }
+  ],
+  "Supreme Ant Amulet": [
+    {
+      "Desc": "+110% Convert Rate",
+      "Op": "Add",
+      "Value": [
+        0.9,
+        1.1
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+30% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.3
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+3 Player Movespeed",
+          "Op": "Add",
+          "Value": [
+            2,
+            3
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+3% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+50% Critical Power",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.5
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ]
+    }
+  ],
+  "Bronze Shell Amulet": [
+    {
+      "Desc": "+6% Goo",
+      "Op": "Add",
+      "Value": [
+        0.03,
+        0.06
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+3% Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+6 Convert Amount",
+          "Op": "Add",
+          "Value": [
+            2,
+            6
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+15% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Defense",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+25% Stump Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Dandelion Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pepper Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Coconut Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Spider Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Silver Shell Amulet": [
+    {
+      "Desc": "+9% Goo",
+      "Op": "Add",
+      "Value": [
+        0.05,
+        0.09
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+6% Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.06
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+12 Convert Amount",
+          "Op": "Add",
+          "Value": [
+            6,
+            12
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+25% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Defense",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+18% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.18
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+35% Stump Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Dandelion Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pepper Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Coconut Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Spider Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Gold Shell Amulet": [
+    {
+      "Desc": "+12% Goo",
+      "Op": "Add",
+      "Value": [
+        0.07,
+        0.12
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+10% Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20 Convert Amount",
+          "Op": "Add",
+          "Value": [
+            12,
+            20
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+40% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.4
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+6% Defense",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.06
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+28% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.28
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+45% Stump Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Dandelion Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Pepper Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Coconut Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Spider Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.35
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Diamond Shell Amulet": [
+    {
+      "Desc": "+15% Goo",
+      "Op": "Add",
+      "Value": [
+        0.09,
+        0.15
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+14% Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.07,
+            0.14
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30 Convert Amount",
+          "Op": "Add",
+          "Value": [
+            20,
+            30
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+55% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.3,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Defense",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+11% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.06,
+            0.11
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+36% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.22,
+            0.36
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+60% Stump Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.6
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Dandelion Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Pepper Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Coconut Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Spider Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.45
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Supreme Shell Amulet": [
+    {
+      "Desc": "+20% Goo",
+      "Op": "Add",
+      "Value": [
+        0.1,
+        0.2
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+19% Goo Conversion",
+          "Op": "Add",
+          "Value": [
+            0.09,
+            0.19
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45 Convert Amount",
+          "Op": "Add",
+          "Value": [
+            30,
+            45
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+70% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.45,
+            0.7
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Defense",
+          "Op": "Add",
+          "Value": [
+            0.06,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+14% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.14
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.3,
+            0.45
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+75% Stump Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.4,
+            0.75
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Bamboo Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Clover Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Dandelion Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Mushroom Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Pineapple Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Pepper Patch Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Coconut Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Spider Field Pollen",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.55
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Bronze Stick Bug Amulet": [
+    {
+      "Desc": "+75,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        25000,
+        75000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Desc": "x1.05 Convert Rate",
+      "Op": "Mul",
+      "Value": [
+        1.01,
+        1.05
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+5% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Red Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Blue Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Buzz Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "-3% Monster Respawn Time",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+3% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        }
+      ],
+      "Chance": 0.5
+    }
+  ],
+  "Silver Stick Bug Amulet": [
+    {
+      "Desc": "+150,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        75000,
+        150000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Desc": "x1.10 Convert Rate",
+      "Op": "Mul",
+      "Value": [
+        1.05,
+        1.1
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+10% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+12% Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.12
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Red Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Blue Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Buzz Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "-5% Monster Respawn Time",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+5% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ],
+      "Chance": 0.75
+    }
+  ],
+  "Gold Stick Bug Amulet": [
+    {
+      "Desc": "+225,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        150000,
+        225000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Desc": "x1.18 Convert Rate",
+      "Op": "Mul",
+      "Value": [
+        1.1,
+        1.18
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+15% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+18% Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.18
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+22% Red Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.22
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+22% Blue Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.22
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+22% Buzz Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.22
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+40% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.4
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "-8% Monster Respawn Time",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.08
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+2 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+8% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.08
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Diamond Stick Bug Amulet": [
+    {
+      "Desc": "+300,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        200000,
+        300000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Desc": "x1.25 Convert Rate",
+      "Op": "Mul",
+      "Value": [
+        1.18,
+        1.25
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+20% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Red Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Blue Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Buzz Bomb Pollen",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+50% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.5
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bond From Battle",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pollen From Tools",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "-10% Monster Respawn Time",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+2 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+10% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Bronze Star Amulet": [
+    {
+      "Desc": "x1.25 Capacity",
+      "Op": "Mul",
+      "Value": [
+        1.25,
+        1.25
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "x1.10 Convert Rate",
+          "Op": "Mul",
+          "Value": [
+            1.01,
+            1.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Bee Ability Rate",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.25
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Silver Star Amulet": [
+    {
+      "Desc": "x1.5 Capacity",
+      "Op": "Mul",
+      "Value": [
+        1.5,
+        1.5
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "x1.15 Convert Rate",
+          "Op": "Mul",
+          "Value": [
+            1.03,
+            1.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Bee Ability Rate",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+35% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.35
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Gold Star Amulet": [
+    {
+      "Desc": "x1.75 Capacity",
+      "Op": "Mul",
+      "Value": [
+        1.75,
+        1.75
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 4,
+      "Pool": [
+        {
+          "Desc": "x1.18 Convert Rate",
+          "Op": "Mul",
+          "Value": [
+            1.05,
+            1.18
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+12% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.12
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+45% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.45
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Bee Ability Rate",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+50% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.5
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Diamond Star Amulet": [
+    {
+      "Desc": "x2 Capacity",
+      "Op": "Mul",
+      "Value": [
+        2,
+        2
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 4,
+      "Pool": [
+        {
+          "Desc": "x1.20 Convert Rate",
+          "Op": "Mul",
+          "Value": [
+            1.05,
+            1.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+55% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.55
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+6% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.06
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+6% Bee Ability Rate",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.06
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+60% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.6
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+Passive: Guiding Star",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Star Shower",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ],
+      "Chance": 0.2
+    }
+  ],
+  "Supreme Star Amulet": [
+    {
+      "Desc": "x2.5 Capacity",
+      "Op": "Mul",
+      "Value": [
+        2.5,
+        2.5
+      ],
+      "Resolution": 0.01
+    },
+    {
+      "Select": 5,
+      "Pool": [
+        {
+          "Desc": "x1.25 Convert Rate",
+          "Op": "Mul",
+          "Value": [
+            1.05,
+            1.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+70% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.7
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+70% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.7
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+70% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.7
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+7% Critical Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.07
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+12% Instant Conversion",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.12
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+7% Bee Ability Rate",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.07
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+70% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.7
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+Passive: Pop Star",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Scorching Star",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Gummy Star",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Star Saw",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Star Shower",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+Passive: Guiding Star",
+          "Op": "Add",
+          "Type": "PlayerAbility",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        }
+      ]
+    }
+  ],
+  "Bronze Cog Amulet": [
+    {
+      "Desc": "+50,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        25000,
+        50000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+10% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen From Bubbles",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen From Flames",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Instant White Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Instant Red Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Instant Blue Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+5% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+1% Super-Crit Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.01
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Super-Crit Power",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Ability Token Lifespan",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Nectar",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Silver Cog Amulet": [
+    {
+      "Desc": "+100,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        50000,
+        100000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+15% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen From Bubbles",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen From Flames",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Instant White Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Instant Red Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Instant Blue Conversion",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+1 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+1 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            1
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+8% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Super-Crit Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Super-Crit Power",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+40% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.2,
+            0.4
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Ability Token Lifespan",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Nectar",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Gold Cog Amulet": [
+    {
+      "Desc": "+150,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        100000,
+        150000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+20% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Pollen From Bubbles",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Pollen From Flames",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant White Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant Red Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant Blue Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 1,
+      "Pool": [
+        {
+          "Desc": "+2 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+10% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+2% Super-Crit Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.02
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+18% Super-Crit Power",
+          "Op": "Add",
+          "Value": [
+            0.1,
+            0.18
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+50% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.25,
+            0.5
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+7% Ability Token Lifespan",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.07
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Nectar",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Diamond Cog Amulet": [
+    {
+      "Desc": "+200,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        150000,
+        200000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+25% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+12% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.12
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pollen From Bubbles",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Pollen From Flames",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant White Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant Red Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+4% Instant Blue Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.04
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+2 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+12% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.06,
+            0.12
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Super-Crit Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+20% Super-Crit Power",
+          "Op": "Add",
+          "Value": [
+            0.12,
+            0.2
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+60% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.35,
+            0.6
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+8% Ability Token Lifespan",
+          "Op": "Add",
+          "Value": [
+            0.04,
+            0.08
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Nectar",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ],
+  "Supreme Cog Amulet": [
+    {
+      "Desc": "+250,000 Capacity",
+      "Op": "Add",
+      "Value": [
+        200000,
+        250000
+      ],
+      "Resolution": 5000
+    },
+    {
+      "Select": 3,
+      "Pool": [
+        {
+          "Desc": "+30% White Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Red Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Blue Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+15% Pollen",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Pollen From Bubbles",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Pollen From Flames",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+30% Bee Gather Pollen",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.3
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Instant White Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Instant Red Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Instant Blue Conversion",
+          "Op": "Add",
+          "Value": [
+            0.02,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    },
+    {
+      "Select": 2,
+      "Pool": [
+        {
+          "Desc": "+2 Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Red Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Blue Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+2 Colorless Bee Attack",
+          "Op": "Add",
+          "Value": [
+            1,
+            2
+          ],
+          "Resolution": 1
+        },
+        {
+          "Desc": "+15% Bee Attack",
+          "Op": "Add",
+          "Value": [
+            0.08,
+            0.15
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+3% Super-Crit Chance",
+          "Op": "Add",
+          "Value": [
+            0.01,
+            0.03
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+25% Super-Crit Power",
+          "Op": "Add",
+          "Value": [
+            0.15,
+            0.25
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+75% Honey From Tokens",
+          "Op": "Add",
+          "Value": [
+            0.45,
+            0.75
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+10% Ability Token Lifespan",
+          "Op": "Add",
+          "Value": [
+            0.05,
+            0.1
+          ],
+          "Resolution": 0.01
+        },
+        {
+          "Desc": "+5% Nectar",
+          "Op": "Add",
+          "Value": [
+            0.03,
+            0.05
+          ],
+          "Resolution": 0.01
+        }
+      ]
+    }
+  ]
+}
