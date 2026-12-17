@@ -373,7 +373,7 @@ local cfg = {
 		sortmode = "Lowest Cost",
 		autobuy = false,
 		reservehoney = 0,
-		feedchunk = 50000,
+		feedchunk = 0,
 	},
 	memorymatch = { blacklist = false, basic = false, mega = false, night = false, extreme = false },
 	misc = {
@@ -69048,7 +69048,6 @@ which bees and get all 3 targets if
 
 				local function calcBondRange(curLvl, curBond, targetLevel)
 					curLvl = tonumber(curLvl) or 1
-					curBond = tonumber(curBond) or 0
 					targetLevel = math.clamp(math.floor(tonumber(targetLevel) or curLvl), 1, MAX_BEE_LEVEL)
 
 					if curLvl >= targetLevel then
@@ -69060,10 +69059,12 @@ which bees and get all 3 targets if
 						return 0
 					end
 
-					-- bee.Bond in BSS Honeycomb is cumulative lifetime bond (verified by questData.bond[bee.Lvl] - bee.Bond).
-					-- Clamp to at least the previous level's cumulative threshold so partial/stale values never overcount.
-					local levelFloor = (curLvl > 1 and BOND_TABLE[curLvl - 1]) or 0
-					local effectiveBond = math.max(curBond, levelFloor)
+					-- Use live bee.Bond directly from Honeycomb (matching Atlas's questData.bond[Lvl] - bee.Bond);
+					-- only fall back to previous level's cumulative threshold if bee.Bond is nil.
+					local effectiveBond = tonumber(curBond)
+					if effectiveBond == nil then
+						effectiveBond = (curLvl > 1 and BOND_TABLE[curLvl - 1]) or 0
+					end
 					return math.max(0, targetCumBond - effectiveBond)
 				end
 
@@ -69504,7 +69505,8 @@ which bees and get all 3 targets if
 
 						local targetLevel = math.clamp(math.floor(tonumber(hl.targetlevel) or 15), 2, MAX_BEE_LEVEL)
 						local bondPct = getEffectiveBondPct()
-						local feedChunk = math.max(1, math.floor(tonumber(hl.feedchunk) or 50000))
+						-- Feed the exact full treats needed to level up in 1 shot; only step down if server rejects huge batch
+						local feedCap = nil
 
 						local plan, planErr = calcHiveCost(targetLevel, bondPct, slotFilter, hl.sortmode)
 						if not plan then
@@ -69552,7 +69554,7 @@ which bees and get all 3 targets if
 								setLevelerStatus(string.format("Leveling [%d/%d] %s (%s L%d->%d)", idx, #plan.bees, entry.slot, info.beeType, info.currentLevel, targetLevel))
 
 								local owned = getOwnedTreats()
-								local wantFeed = math.min(info.treatsNeeded, feedChunk)
+								local wantFeed = feedCap and math.min(info.treatsNeeded, feedCap) or info.treatsNeeded
 
 								if owned < wantFeed then
 									if hl.autobuy then
@@ -69574,6 +69576,11 @@ which bees and get all 3 targets if
 									return
 								end
 
+								logger.log(
+									"Hive Leveler: Feeding", formatNumber(wantFeed), "Treats ->",
+									entry.slot, string.format("(%s L%d->%d, Bond=%s, Need=%s)", info.beeType, info.currentLevel, targetLevel, formatNumber(info.currentBond), formatNumber(info.bondNeeded))
+								)
+
 								local fed, feedErr = feedTreatBatch(entry.col, entry.row, wantFeed)
 								if not fed then
 									if feedErr == "Could not reach Hive" then
@@ -69581,7 +69588,24 @@ which bees and get all 3 targets if
 										ui.Notify("Hive Leveler", feedErr)
 										return
 									end
-									logger.warn("Hive Leveler: Failed to feed slot", entry.slot)
+									logger.warn("Hive Leveler: Feed rejected (slot=" .. entry.slot .. ", amt=" .. tostring(wantFeed) .. ", err=" .. tostring(feedErr) .. ")")
+									if wantFeed > 5000000 then
+										feedCap = 5000000
+										task.wait(0.3)
+										continue
+									elseif wantFeed > 1000000 then
+										feedCap = 1000000
+										task.wait(0.3)
+										continue
+									elseif wantFeed > 100000 then
+										feedCap = 100000
+										task.wait(0.3)
+										continue
+									elseif wantFeed > 50000 then
+										feedCap = 50000
+										task.wait(0.3)
+										continue
+									end
 									task.wait(1)
 									break
 								end
