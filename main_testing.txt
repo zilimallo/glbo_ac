@@ -54,7 +54,7 @@ local function getUrl(fileName, v5)
 		if fileName == "icon.png" and not _G.weburl then
 			return nil
 		end
-		return _G.weburl and _G.weburl .. "/" .. fileName or "" .. fileName
+		return (_G.weburl and (_G.weburl .. "/") or "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/") .. fileName
 	end
 	return _G.serverurl and _G.serverurl .. "/" .. fileName or "" .. fileName
 end
@@ -106,6 +106,7 @@ local cfg = {
 		autoguidingstar = false,
 		guidingfieldblacklist = false,
 		smileytime = 4,
+		smileyminduped = 5,
 		farmcombococonuts = true,
 		combofield = false,
 		comboamount = 0,
@@ -367,6 +368,7 @@ local cfg = {
 		slots = false,
 		mode = "Whole Hive",
 		targetlevel = 15,
+		autobft = true,
 		bondpct = 100,
 		sortmode = "Lowest Cost",
 		autobuy = false,
@@ -379,6 +381,7 @@ local cfg = {
 		anonymous = false,
 		mobiletoggle = false,
 		console = false,
+		bughud = true,
 		custompatterns = false,
 		farmmultiplefields = false,
 		rolldouble = false,
@@ -1034,6 +1037,7 @@ local locations = {
 	["Petal Shop"] = Vector3.new(-500, 50, 450),
 	EventShop = Vector3.new(-230, 16, 400),
 	BasicEggShop = Vector3.new(-140, 2, 240),
+	TreatShop = Vector3.new(-228.2, 5, 89.4),
 	BasicShop = Vector3.new(77, 5, 293),
 	ProShop = Vector3.new(165, 69, -155),
 	BlueHQ = Vector3.new(282, 5, 83),
@@ -2211,6 +2215,10 @@ do
 				TextLabel3.Parent = ScrollingFrame
 				table.insert(consoleLabels, TextLabel3)
 
+				if logger.hudPush then
+					logger.hudPush(level, match)
+				end
+
 				if not state.disconnect and not (not cfg.webhook.dashboard or cfg.webhook.key == "") then
 					local insert = table.insert
 					local v77 = pendingLogs
@@ -2296,6 +2304,319 @@ do
 
 	logger.table = function(...)
 		logger.print("Table", Color3.fromRGB(255, 255, 255), ...)
+	end
+
+	do
+		-- Compact, calm, draggable Activity & Debug HUD (toggleable via Debug > Show Activity HUD)
+		if ScreenGui:FindFirstChild("ActivityHud") then
+			ScreenGui.ActivityHud:Destroy()
+		end
+
+		local HUD_W = 336
+		local HUD_H = 176
+		local HUD_COLLAPSED_H = 26
+		local hudCollapsed = false
+		local hudHistory = {}
+		local hudAction = "Idle"
+		local hudMode = ""
+
+		local hudFrame = Instance.new("Frame")
+		hudFrame.Name = "ActivityHud"
+		hudFrame.Active = true
+		hudFrame.BackgroundColor3 = Color3.fromRGB(24, 28, 34)
+		hudFrame.BackgroundTransparency = 0.12
+		hudFrame.BorderSizePixel = 0
+		hudFrame.ClipsDescendants = true
+		hudFrame.Position = UDim2.new(0, 14, 0, 56)
+		hudFrame.Size = UDim2.new(0, HUD_W, 0, HUD_H)
+		hudFrame.Visible = false
+		hudFrame.ZIndex = 20
+		hudFrame.Parent = ScreenGui
+
+		local hudCorner = Instance.new("UICorner")
+		hudCorner.CornerRadius = UDim.new(0, 6)
+		hudCorner.Parent = hudFrame
+
+		local hudStroke = Instance.new("UIStroke")
+		hudStroke.Color = Color3.fromRGB(64, 73, 86)
+		hudStroke.Transparency = 0.45
+		hudStroke.Thickness = 1
+		hudStroke.Parent = hudFrame
+
+		local hudBar = Instance.new("Frame")
+		hudBar.Name = "Header"
+		hudBar.BackgroundColor3 = Color3.fromRGB(32, 38, 47)
+		hudBar.BackgroundTransparency = 0.05
+		hudBar.BorderSizePixel = 0
+		hudBar.Size = UDim2.new(1, 0, 0, HUD_COLLAPSED_H)
+		hudBar.ZIndex = 21
+		hudBar.Parent = hudFrame
+
+		local hudBarCorner = Instance.new("UICorner")
+		hudBarCorner.CornerRadius = UDim.new(0, 6)
+		hudBarCorner.Parent = hudBar
+
+		hudBar.InputBegan:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+				if not dragState then
+					dragState = {}
+				end
+				dragState[hudFrame] = { inp.Position, hudFrame.Position }
+			end
+		end)
+
+		local statusDot = Instance.new("Frame")
+		statusDot.BackgroundColor3 = Color3.fromRGB(122, 166, 204)
+		statusDot.BorderSizePixel = 0
+		statusDot.Position = UDim2.new(0, 9, 0.5, -4)
+		statusDot.Size = UDim2.new(0, 8, 0, 8)
+		statusDot.ZIndex = 22
+		statusDot.Parent = hudBar
+		local dotCorner = Instance.new("UICorner")
+		dotCorner.CornerRadius = UDim.new(1, 0)
+		dotCorner.Parent = statusDot
+
+		local hudTitle = Instance.new("TextLabel")
+		hudTitle.BackgroundTransparency = 1
+		hudTitle.Font = Enum.Font.GothamMedium
+		hudTitle.Text = "Activity Monitor"
+		hudTitle.TextColor3 = Color3.fromRGB(224, 230, 238)
+		hudTitle.TextSize = 12
+		hudTitle.TextXAlignment = Enum.TextXAlignment.Left
+		hudTitle.Position = UDim2.new(0, 23, 0, 0)
+		hudTitle.Size = UDim2.new(1, -104, 1, 0)
+		hudTitle.ZIndex = 22
+		hudTitle.Parent = hudBar
+
+		local copyBtn = Instance.new("TextButton")
+		copyBtn.AutoButtonColor = false
+		copyBtn.BackgroundColor3 = Color3.fromRGB(46, 54, 66)
+		copyBtn.BorderSizePixel = 0
+		copyBtn.Font = Enum.Font.GothamMedium
+		copyBtn.Text = "Copy"
+		copyBtn.TextColor3 = Color3.fromRGB(208, 216, 226)
+		copyBtn.TextSize = 11
+		copyBtn.Position = UDim2.new(1, -72, 0.5, -9)
+		copyBtn.Size = UDim2.new(0, 42, 0, 18)
+		copyBtn.ZIndex = 22
+		copyBtn.Parent = hudBar
+		local copyCorner = Instance.new("UICorner")
+		copyCorner.CornerRadius = UDim.new(0, 4)
+		copyCorner.Parent = copyBtn
+
+		local minBtn = Instance.new("TextButton")
+		minBtn.AutoButtonColor = false
+		minBtn.BackgroundColor3 = Color3.fromRGB(46, 54, 66)
+		minBtn.BorderSizePixel = 0
+		minBtn.Font = Enum.Font.GothamBold
+		minBtn.Text = "-"
+		minBtn.TextColor3 = Color3.fromRGB(208, 216, 226)
+		minBtn.TextSize = 12
+		minBtn.Position = UDim2.new(1, -26, 0.5, -9)
+		minBtn.Size = UDim2.new(0, 20, 0, 18)
+		minBtn.ZIndex = 22
+		minBtn.Parent = hudBar
+		local minCorner = Instance.new("UICorner")
+		minCorner.CornerRadius = UDim.new(0, 4)
+		minCorner.Parent = minBtn
+
+		local hudBody = Instance.new("Frame")
+		hudBody.BackgroundTransparency = 1
+		hudBody.Position = UDim2.new(0, 8, 0, 30)
+		hudBody.Size = UDim2.new(1, -16, 1, -34)
+		hudBody.ZIndex = 21
+		hudBody.Parent = hudFrame
+
+		local function makeHudLine(yPos, height, font, size, color, initialText)
+			local lbl = Instance.new("TextLabel")
+			lbl.BackgroundTransparency = 1
+			lbl.Font = font
+			lbl.Text = initialText or ""
+			lbl.TextColor3 = color
+			lbl.TextSize = size
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextTruncate = Enum.TextTruncate.AtEnd
+			lbl.Position = UDim2.new(0, 0, 0, yPos)
+			lbl.Size = UDim2.new(1, 0, 0, height)
+			lbl.ZIndex = 22
+			lbl.Parent = hudBody
+			return lbl
+		end
+
+		local actionLbl = makeHudLine(0, 16, Enum.Font.GothamSemibold, 12, Color3.fromRGB(178, 208, 232), "Now: Idle")
+		local metaLbl = makeHudLine(18, 15, Enum.Font.Gotham, 11, Color3.fromRGB(164, 174, 188), "Field: - | Move: - | Bag: 0% | XYZ: -")
+		local tasksLbl = makeHudLine(34, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
+
+		local divider = Instance.new("Frame")
+		divider.BackgroundColor3 = Color3.fromRGB(60, 69, 82)
+		divider.BackgroundTransparency = 0.45
+		divider.BorderSizePixel = 0
+		divider.Position = UDim2.new(0, 0, 0, 53)
+		divider.Size = UDim2.new(1, 0, 0, 1)
+		divider.ZIndex = 22
+		divider.Parent = hudBody
+
+		local logSlots = {}
+		for i = 1, 5 do
+			logSlots[i] = makeHudLine(58 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
+		end
+
+		local function levelColor(lvl)
+			if lvl == "Error" then
+				return Color3.fromRGB(226, 142, 142)
+			elseif lvl == "Warn" then
+				return Color3.fromRGB(232, 196, 128)
+			end
+			return Color3.fromRGB(204, 211, 220)
+		end
+
+		local function renderHudLogs()
+			local total = #hudHistory
+			local startIdx = math.max(1, total - 4)
+			for slot = 1, 5 do
+				local entry = hudHistory[startIdx + slot - 1]
+				if entry then
+					logSlots[slot].Text = entry.text
+					logSlots[slot].TextColor3 = entry.color
+				else
+					logSlots[slot].Text = ""
+				end
+			end
+		end
+
+		minBtn.MouseButton1Click:Connect(function()
+			hudCollapsed = not hudCollapsed
+			minBtn.Text = hudCollapsed and "+" or "-"
+			hudBody.Visible = not hudCollapsed
+			hudTitle.Text = hudCollapsed and ("Activity: " .. hudAction) or "Activity Monitor"
+			TweenService:Create(
+				hudFrame,
+				TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = UDim2.new(0, HUD_W, 0, hudCollapsed and HUD_COLLAPSED_H or HUD_H) }
+			):Play()
+		end)
+
+		copyBtn.MouseButton1Click:Connect(function()
+			local lines = {
+				"=== Atlas Activity Snapshot ===",
+				actionLbl.Text,
+				metaLbl.Text,
+				tasksLbl.Text,
+				"--- Recent Logs ---",
+			}
+			for _, item in ipairs(hudHistory) do
+				table.insert(lines, item.text)
+			end
+			local okCopy = pcall(function()
+				if setclipboard then
+					setclipboard(table.concat(lines, "\n"))
+				end
+			end)
+			copyBtn.Text = okCopy and "OK" or "Err"
+			task.delay(1.2, function()
+				if copyBtn and copyBtn.Parent then
+					copyBtn.Text = "Copy"
+				end
+			end)
+		end)
+
+		logger.hudVisible = false
+
+		logger.toggleHud = function(show)
+			local isShown = show and true or false
+			logger.hudVisible = isShown
+			hudFrame.Visible = isShown
+		end
+
+		logger.setAction = function(text)
+			if type(text) == "string" and text ~= "" then
+				hudAction = text
+				actionLbl.Text = "Now: " .. text
+				if hudCollapsed then
+					hudTitle.Text = "Activity: " .. text
+				end
+			end
+		end
+
+		logger.setHudMode = function(modeText)
+			hudMode = modeText or ""
+		end
+
+		logger.hudPush = function(level, message)
+			local stamp = os.date("%H:%M:%S")
+			local line = "[" .. stamp .. "] " .. (level == "Warn" and "! " or level == "Error" and "x " or "") .. tostring(message)
+			table.insert(hudHistory, { text = line, color = levelColor(level), level = level })
+			if #hudHistory > 40 then
+				table.remove(hudHistory, 1)
+			end
+			if level == "Error" then
+				statusDot.BackgroundColor3 = Color3.fromRGB(218, 134, 134)
+			elseif level == "Warn" then
+				statusDot.BackgroundColor3 = Color3.fromRGB(224, 184, 112)
+			end
+			renderHudLogs()
+		end
+
+		task.spawn(function()
+			while ScreenGui and ScreenGui.Parent do
+				if hudFrame.Visible then
+					local activeNames = {}
+					if threads and threads.list then
+						for k, co in pairs(threads.list) do
+							if type(k) == "string" and k ~= "Tooltip" and k ~= "ActivityHud" and type(co) == "thread" and coroutine.status(co) ~= "dead" then
+								table.insert(activeNames, k)
+							end
+						end
+					end
+					table.sort(activeNames)
+					local activeStr = #activeNames > 0 and table.concat(activeNames, ", ") or "Idle"
+					tasksLbl.Text = "Active: " .. activeStr
+
+					if #activeNames > 0 then
+						local last = hudHistory[#hudHistory]
+						if not last or (last.level ~= "Error" and last.level ~= "Warn") then
+							statusDot.BackgroundColor3 = Color3.fromRGB(132, 188, 154)
+						end
+					elseif not hudHistory[#hudHistory] or hudHistory[#hudHistory].level == "Info" then
+						statusDot.BackgroundColor3 = Color3.fromRGB(122, 166, 204)
+					end
+
+					local fieldText = currentFieldName or "-"
+					local moveText = (cfg and cfg.vars and cfg.vars.movement) or "-"
+					local bagText = "0%"
+					local posText = "-"
+
+					pcall(function()
+						local cs = localPlayer:FindFirstChild("CoreStats")
+						if cs then
+							local pol = cs:FindFirstChild("Pollen")
+							local cap = cs:FindFirstChild("Capacity")
+							if pol and cap and cap.Value > 0 then
+								bagText = tostring(math.floor(pol.Value / cap.Value * 100)) .. "%"
+							end
+						end
+					end)
+
+					pcall(function()
+						local char = localPlayer.Character
+						local hrp = char and char:FindFirstChild("HumanoidRootPart")
+						if hrp then
+							local p = hrp.Position
+							posText = string.format("%d,%d,%d", math.round(p.X), math.round(p.Y), math.round(p.Z))
+						end
+					end)
+
+					metaLbl.Text = string.format("Field: %s | %s | Bag: %s | XYZ: %s", fieldText, moveText, bagText, posText)
+
+					if hudAction == "Idle" and hudMode ~= "" and #activeNames > 0 then
+						actionLbl.Text = "Now: " .. hudMode .. (fieldText ~= "-" and (" (" .. fieldText .. ")") or "")
+					elseif #activeNames == 0 and hudAction ~= "Idle" and not string.find(hudAction, "Finished", 1, true) then
+						actionLbl.Text = "Now: " .. hudAction
+					end
+				end
+				task.wait(0.5)
+			end
+		end)
 	end
 
 	do
@@ -4709,7 +5030,15 @@ do
 		local selectedTier = cfg.amulet[amuletKey .. "3"]
 
 		if not state.amulets then
-			state.amulets = HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+			local okAmulets, decodedAmulets = pcall(function()
+				return HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+			end)
+			if not okAmulets or type(decodedAmulets) ~= "table" then
+				ui.Notify("Amulets", "Failed to load amulets.json")
+				clone:Destroy()
+				return
+			end
+			state.amulets = decodedAmulets
 		end
 
 		if text ~= "Stick Bug Amulet" then
@@ -4717,6 +5046,11 @@ do
 		end
 
 		local amuletData = state.amulets[v70 and text or selectedTier .. " " .. text]
+		if not amuletData then
+			ui.Notify("Amulets", "Missing amulet data")
+			clone:Destroy()
+			return
+		end
 		local statRows = {}
 
 		local function getStatSuffix(statText, v78)
@@ -4843,7 +5177,7 @@ do
 
 				local sliderValue = statEntry and statEntry[3] or minValue
 				value.Text = sliderValue
-				TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, (math.clamp(tonumber(sliderValue) or 0, minValue, maxValue) - minValue) / (maxValue - minValue) * clone3.AbsoluteSize.X, 0, 20) }):Play()
+				TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, (maxValue > minValue and (math.clamp(tonumber(sliderValue) or 0, minValue, maxValue) - minValue) / (maxValue - minValue) or 1) * clone3.AbsoluteSize.X, 0, 20) }):Play()
 			end
 
 			if v84 then
@@ -5987,7 +6321,7 @@ do
 
 	watchDupedTokens = function(enable)
 		if not enable or connections:Get("dupedtokens") then
-			if not enable and not cfg.autoquest.dupedtokens and not cfg.autofarm.farmdupedtokens then
+			if not enable and not cfg.autoquest.dupedtokens and not cfg.autofarm.farmdupedtokens and (cfg.autofarm.smileyminduped or 0) <= 0 then
 				connections:Cancel("dupedtokens")
 				connections:Cancel("dupedtokens2")
 			end
@@ -5997,7 +6331,11 @@ do
 				return
 			end
 
-			connections:Add("dupedtokens", DupedTokens.ChildAdded:Connect(function(child)
+			local function trackDupedChild(child)
+				if tracked.dupedbear[child] or tracked.dupedsmiley[child] or tracked.dupedtokens[child] then
+					return
+				end
+
 				local FrontDecal = child:FindFirstChild("FrontDecal")
 
 				if not FrontDecal or not (FrontDecal.Texture == "rbxassetid://1472425802" or FrontDecal.Texture == "rbxassetid://1472580249" or FrontDecal.Texture == "rbxassetid://1472532912" or FrontDecal.Texture == "rbxassetid://2032949183" or FrontDecal.Texture == "rbxassetid://1472491940" or FrontDecal.Texture == "rbxassetid://1489734171" or FrontDecal.Texture == "rbxassetid://1837410537") then
@@ -6009,13 +6347,19 @@ do
 				else
 					tracked.dupedbear[child] = os.clock()
 				end
-			end))
+			end
+
+			connections:Add("dupedtokens", DupedTokens.ChildAdded:Connect(trackDupedChild))
 
 			connections:Add("dupedtokens2", DupedTokens.ChildRemoved:Connect(function(child)
 				tracked.dupedbear[child] = nil
 				tracked.dupedsmiley[child] = nil
 				tracked.dupedtokens[child] = nil
 			end))
+
+			for _, child in ipairs(DupedTokens:GetChildren()) do
+				trackDupedChild(child)
+			end
 		end
 	end
 
@@ -7223,7 +7567,8 @@ do
 
 		local fieldName = tokenSys.fieldAt(data.Pos)
 		local fieldTable = tokenSys.field[fieldName]
-		local entry = { Name = true, ID = data.ID, Position = data.Pos, Icon = icon, Rainbow = data.Rainbow, Field = fieldName, End = os.clock() + data.Dur }
+		local now = os.clock()
+		local entry = { Name = true, ID = data.ID, Position = data.Pos, Icon = icon, Rainbow = data.Rainbow, Field = fieldName, Start = now, End = now + data.Dur }
 		local cat1, cat2
 		local prio = tokenPriority or { autofarm = {}, sprout = {} }
 
@@ -7377,6 +7722,63 @@ do
 		return dx * dx + dz * dz
 	end
 
+	-- Counts all active Duped Tokens (normal, bear, and other duped smileys) on the same field as smileyPos.
+	-- Works for both visible workspace.Camera.DupedTokens parts and Hide Duped Tokens tracked tables.
+	function tokenSys.countDupedInField(smileyPos, excludeObj)
+		if not tracked or not smileyPos then
+			return 0
+		end
+
+		local targetField = tokenSys.fieldAt(smileyPos)
+		local count = 0
+
+		for _, bucketName in ipairs({ "dupedtokens", "dupedbear", "dupedsmiley" }) do
+			local bucket = tracked[bucketName]
+
+			if bucket then
+				for k, v in pairs(bucket) do
+					local obj = type(k) == "number" and v or k
+
+					if obj and obj ~= excludeObj and (obj.Name == true or obj.Parent ~= nil) then
+						local pos = obj.Position
+
+						if pos then
+							pos = pos - Vector3.new(0, 10, 0)
+
+							if targetField ~= "none" then
+								if tokenSys.fieldAt(pos) == targetField then
+									count += 1
+								end
+							elseif (pos - smileyPos).Magnitude <= 75 then
+								count += 1
+							end
+						end
+					end
+				end
+			end
+		end
+
+		return count
+	end
+
+	-- Digital Bee Smiley Token (asset 5877939956) gate:
+	-- requires BOTH elapsed >= smileytime AND duped tokens on field >= smileyminduped (when smileyminduped > 0).
+	function tokenSys.smileyReady(startTime, smileyPos, excludeObj)
+		local waitSecs = cfg.autofarm.smileytime or 0
+
+		if os.clock() - (startTime or 0) < waitSecs then
+			return false
+		end
+
+		local minDuped = cfg.autofarm.smileyminduped or 0
+
+		if minDuped > 0 and tokenSys.countDupedInField(smileyPos, excludeObj) < minDuped then
+			return false
+		end
+
+		return true
+	end
+
 	-- opts: the pickTarget options. xflame: true while lining up X-Flame (applies opts.range to every token kind).
 	-- Returns bestToken (take it right away) and fallbackToken ({d, v}: only if nothing else needs doing)
 	function tokenSys.pick(opts, xflame)
@@ -7401,6 +7803,10 @@ do
 
 		local function usable(entry, applyRange)
 			local pos = entry.Position
+
+			if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) and not tokenSys.smileyReady(entry.Start, pos, entry) then
+				return false
+			end
 
 			if checkHeight and math.abs(pos.Y - root.Y) >= 6 then
 				return false
@@ -7850,6 +8256,9 @@ do
 
 	goTo = function(target, label, gentleTween)
 		if distanceTo(target) > 10 then
+			if logger.setAction then
+				logger.setAction(string.format("Moving (%s) -> %s (%d,%d,%d)", tostring(cfg.vars.movement), tostring(label or "Target"), math.round(target.X), math.round(target.Y), math.round(target.Z)))
+			end
 			if not state.fasttween then
 				state.stopface = true
 			else
@@ -42887,14 +43296,25 @@ do
 			local popupLines = {}
 
 			for match in string.gmatch(localPlayer.PlayerGui.ScreenGui.RewardsPopUp.AmuletFrame.InfoNew.Text, "[^\r\n]+") do
-				table.insert(popupLines, match)
+				table.insert(popupLines, (string.gsub(match, "<[^>]+>", "")))
 			end
 
 			if not state.amulets then
-				state.amulets = HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+				local okAmulets, decodedAmulets = pcall(function()
+					return HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+				end)
+				if not okAmulets or type(decodedAmulets) ~= "table" then
+					ui.Notify("Auto " .. tostring(amuletTitle), "Failed to load amulets.json")
+					return
+				end
+				state.amulets = decodedAmulets
 			end
 
 			local amuletPools = state.amulets[amuletTitle]
+			if not amuletPools then
+				ui.Notify("Auto " .. tostring(amuletTitle), "Missing amulet data")
+				return
+			end
 			local hasMods = nil
 
 			for _, modGroup in pairs(modConfig) do
@@ -42907,7 +43327,7 @@ do
 			end
 
 			if not hasMods then
-				ui.Notify("Auto " .. amuletPools, "No mods configured")
+				ui.Notify("Auto " .. tostring(amuletTitle), "No mods configured")
 				return
 			end
 
@@ -42929,7 +43349,7 @@ do
 				end
 
 				if select < requiredCount then
-					ui.Notify("Auto " .. amuletPools, "Required mods exceed pool amount")
+					ui.Notify("Auto " .. tostring(amuletTitle), "Required mods exceed pool amount")
 					return
 				end
 
@@ -42945,7 +43365,7 @@ do
 				for k2, wantedMod in pairs(groupMods) do
 					if not (k2 == "Amount" or not wantedMod[1]) then
 						for _, popupLine in ipairs(popupLines) do
-							if string.match(popupLine, "%s(.+)") ~= string.match(k2, "%s(.+)") or amuletStatKind(popupLine) ~= amuletStatKind(k2) then
+							if string.lower(string.match(popupLine, "%s(.+)") or "") ~= string.lower(string.match(k2, "%s(.+)") or "") or amuletStatKind(popupLine) ~= amuletStatKind(k2) then
 								continue
 							end
 							local amountText, percentSign, statName = string.match(string.gsub(popupLine, ",", ""), "([x+%-]?%d+%.?%d*)(%%?) (.+)")
@@ -45870,6 +46290,10 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 	end
 
 	reportStatus = function(laststatus, lastfield)
+		if logger.setHudMode and laststatus then
+			local modeLabel = laststatus == 1 and "Farming" or laststatus == 2 and "Converting at Hive" or laststatus == 3 and "Doing Task / Toy" or ""
+			logger.setHudMode(modeLabel)
+		end
 		if not (not cfg.webhook.graph and not cfg.webhook.dashboard or not discord.hourstart) then
 			if not (not laststatus or discord.laststatus == laststatus) then
 				local hourstart = discord.hourstart
@@ -47648,7 +48072,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 						target3 = k.Position - Vector3.new(0, 10, 0)
 						now = os.clock()
 						start3 = k.Name == true and k.Start or smileyEntry
-						if not (cfg.autofarm.smileytime < now - start3) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+						if not tokenSys.smileyReady(start3, target3, k) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 							continue
 						end
 						return "Duped Smiley", k
@@ -48931,7 +49355,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 								target3 = k.Position - Vector3.new(0, 10, 0)
 								now = os.clock()
 								start3 = k.Name == true and k.Start or smileyEntry
-								if not (cfg.autofarm.smileytime < now - start3) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+								if not tokenSys.smileyReady(start3, target3, k) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 									continue
 								end
 								return "Duped Smiley", k
@@ -50229,7 +50653,7 @@ Content-Disposition: form-data; name="file[0]"; filename="image.png"
 					end
 
 					target3 = k.Position - Vector3.new(0, 10, 0)
-					if not (cfg.autofarm.smileytime < os.clock() - (k.Name == true and k.Start or smileyEntry)) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
+					if not tokenSys.smileyReady(k.Name == true and k.Start or smileyEntry, target3, k) or (not opts.ignorefield or getFieldAt(target3)) and not (not opts.ignorefield and getFieldAt(target3) == currentField) or not (not opts.avoid or not isPathClear(target3, opts.avoid)) then
 						continue
 					end
 					return "Duped Smiley", k
@@ -66509,6 +66933,13 @@ do
 				end, "autofarm", "farmdupedtokens")
 
 				farmFolder.AddSlider("Smiley Token Wait Duration (secs)", nil, 0, 8, "autofarm", "smileytime", { Left = true })
+				farmFolder.AddSlider("Smiley Min Duped Tokens (0 = Off)", function(n)
+					watchDupedTokens((n or 0) > 0)
+				end, 0, 25, "autofarm", "smileyminduped", { Left = true })
+
+				if (cfg.autofarm.smileyminduped or 0) > 0 then
+					watchDupedTokens(true)
+				end
 
 				farmFolder.AddSwitch("Farm Fires", function(n)
 					watchFlames(n)
@@ -68403,6 +68834,11 @@ which bees and get all 3 targets if
 				local hl = cfg.hiveleveler
 				local HiveLeveler = toys.AddFolder("Hive Leveler", true)
 
+				-- Cumulative total bond required to reach Level (index + 1), matching BSS & questData.bond
+				-- Per-level delta = BOND_TABLE[L] - (BOND_TABLE[L - 1] or 0):
+				-- L2:10, L3:40, L4:200, L5:750, L6:4K, L7:15K, L8:60K, L9:270K, L10:450K,
+				-- L11:1.2M, L12:2M, L13:4M, L14:7M, L15:15M, L16:120M, L17:450M,
+				-- L18:1.9B, L19:7.5B, L20:15B, L21:475B, L22:4.5T, L23:95T, L24:900T, L25:9Qd
 				local BOND_TABLE = (questData and questData.bond) or {
 					10, 50, 250, 1000, 5000, 20000, 80000, 350000, 800000,
 					2e6, 4e6, 8e6, 15e6, 30e6, 150e6, 600e6,
@@ -68427,6 +68863,189 @@ which bees and get all 3 targets if
 					return (ok and type(count) == "number") and count or 0
 				end
 
+				-- Live Bond From Treats (%) detection:
+				-- 1) ModifierCaches.Value (engine-computed live total including Gifted Puppy, Moon Amulet, Beequips, Sticker Stack, Buffs)
+				-- 2) Stats GUI (live displayed "Bond From Treats: X%" if populated)
+				-- 3) Direct ClientStatCache breakdown (100% base + Gifted Puppy +20% + Amulets + Equipped Beequip Hive Bonuses)
+				local function readBftFromModifierCache()
+					local ok, mods = pcall(function()
+						return gameApi:Cache({ "ModifierCaches", "Value" })
+					end)
+					if not ok or type(mods) ~= "table" then
+						return nil
+					end
+
+					local raw = nil
+					for _, key in ipairs({ "TreatBond", "BondFromTreats", "BondFromTreat", "BeeBondFromTreats" }) do
+						local entry = mods[key]
+						if entry ~= nil then
+							local v = type(entry) == "table" and (entry._ or entry.Value) or entry
+							if type(v) == "number" then
+								raw = v
+								break
+							end
+						end
+					end
+
+					if type(raw) ~= "number" then
+						for k, entry in pairs(mods) do
+							if type(k) == "string" then
+								local lk = string.lower(k)
+								if string.find(lk, "bond", 1, true) and string.find(lk, "treat", 1, true) then
+									local v = type(entry) == "table" and (entry._ or entry.Value) or entry
+									if type(v) == "number" then
+										raw = v
+										break
+									end
+								end
+							end
+						end
+					end
+
+					if type(raw) ~= "number" or raw <= 0 then
+						return nil
+					end
+
+					if raw >= 100 then
+						return raw
+					elseif raw >= 1 then
+						return raw * 100
+					else
+						return (1 + raw) * 100
+					end
+				end
+
+				local function readBftFromStatsGui()
+					local ok, pct = pcall(function()
+						local screenGui = localPlayer.PlayerGui:FindFirstChild("ScreenGui")
+						local menus = screenGui and screenGui:FindFirstChild("Menus")
+						local children = menus and menus:FindFirstChild("Children")
+						local statsMenu = children and children:FindFirstChild("Stats")
+						if not statsMenu then
+							return nil
+						end
+
+						for _, desc in ipairs(statsMenu:GetDescendants()) do
+							if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+								local txt = desc.Text
+								if type(txt) == "string" and string.find(string.lower(txt), "bond from treats", 1, true) then
+									local num = tonumber(string.match(txt, "([%d%.]+)%%"))
+									if num and num >= 100 then
+										return num
+									end
+									local parent = desc.Parent
+									if parent then
+										for _, sib in ipairs(parent:GetChildren()) do
+											if sib ~= desc and (sib:IsA("TextLabel") or sib:IsA("TextButton")) then
+												local snum = tonumber(string.match(sib.Text or "", "([%d%.]+)%%"))
+												if snum and snum >= 100 then
+													return snum
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+						return nil
+					end)
+					return (ok and type(pct) == "number" and pct >= 100) and pct or nil
+				end
+
+				local function readBftFromPlayerCache()
+					local ok, pct = pcall(function()
+						local playerCache = gameApi:Cache()
+						if type(playerCache) ~= "table" then
+							return nil
+						end
+
+						local bonus = 0
+						local hasGiftedPuppy = false
+						local hc = playerCache.Honeycomb
+
+						if type(hc) == "table" then
+							for _, rows in pairs(hc) do
+								if type(rows) == "table" then
+									for _, bee in pairs(rows) do
+										if type(bee) == "table" then
+											if not hasGiftedPuppy and bee.Type == "Puppy" and type(bee.Traits) == "table" then
+												for _, trait in ipairs(bee.Traits) do
+													if trait == "Gifted" then
+														hasGiftedPuppy = true
+														bonus += 20
+														break
+													end
+												end
+											end
+
+											if type(bee.Equips) == "table" then
+												for _, equip in ipairs(bee.Equips) do
+													local okEq, _, hiveModifiers = pcall(secureCall, equip.GenerateModifiers, equip)
+													if okEq and type(hiveModifiers) == "table" then
+														for _, hiveMod in ipairs(hiveModifiers) do
+															local okTxt, modText = pcall(secureCall, gameApi.StatModifiers, hiveMod)
+															if okTxt and type(modText) == "string" and string.find(string.lower(modText), "bond from treats", 1, true) then
+																local v = tonumber(string.match(modText, "([%d%.]+)%%"))
+																if v then
+																	bonus += v
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+
+						if type(playerCache.Amulets) == "table" then
+							for _, amulet in pairs(playerCache.Amulets) do
+								local okAm, desc = pcall(secureCall, gameApi.Amulets, amulet)
+								if okAm and type(desc) == "string" then
+									for line in string.gmatch(desc, "[^\r\n]+") do
+										if string.find(string.lower(line), "bond from treats", 1, true) then
+											local v = tonumber(string.match(line, "([%d%.]+)%%"))
+											if v then
+												bonus += v
+											end
+										end
+									end
+								end
+							end
+						end
+
+						return 100 + bonus
+					end)
+					return (ok and type(pct) == "number" and pct >= 100) and pct or nil
+				end
+
+				local function getEffectiveBondPct()
+					if hl.autobft == false then
+						return math.max(100, tonumber(hl.bondpct) or 100), "Manual"
+					end
+
+					local cachePct = readBftFromPlayerCache()
+					local floorPct = cachePct or 100
+					local modPct = readBftFromModifierCache()
+					local guiPct = readBftFromStatsGui()
+
+					local chosen = floorPct
+					local source = cachePct and "Auto" or "Base"
+
+					if modPct and modPct >= floorPct then
+						chosen = modPct
+						source = "Auto"
+					elseif guiPct and guiPct >= floorPct then
+						chosen = guiPct
+						source = "Auto"
+					end
+
+					chosen = math.round(chosen * 100) / 100
+					return chosen, source
+				end
+
 				local function calcBondRange(curLvl, curBond, targetLevel)
 					curLvl = tonumber(curLvl) or 1
 					curBond = tonumber(curBond) or 0
@@ -68436,27 +69055,24 @@ which bees and get all 3 targets if
 						return 0
 					end
 
-					local totalBond = 0
-					for lvl = curLvl, targetLevel - 1 do
-						local req = BOND_TABLE[lvl]
-						if not req then
-							break
-						end
-						if lvl == curLvl then
-							totalBond += math.max(0, req - curBond)
-						else
-							totalBond += req
-						end
+					local targetCumBond = BOND_TABLE[targetLevel - 1]
+					if not targetCumBond then
+						return 0
 					end
-					return totalBond
+
+					-- bee.Bond in BSS Honeycomb is cumulative lifetime bond (verified by questData.bond[bee.Lvl] - bee.Bond).
+					-- Clamp to at least the previous level's cumulative threshold so partial/stale values never overcount.
+					local levelFloor = (curLvl > 1 and BOND_TABLE[curLvl - 1]) or 0
+					local effectiveBond = math.max(curBond, levelFloor)
+					return math.max(0, targetCumBond - effectiveBond)
 				end
 
 				local function bondToCost(bondNeeded, bondPct)
 					local pct = math.max(100, tonumber(bondPct) or 100)
-					local bondPerTreat = BASE_BOND_PER_TREAT * (pct / 100)
-					local treatsNeeded = math.ceil(bondNeeded / bondPerTreat)
+					local bondPerTreat = (BASE_BOND_PER_TREAT * pct) / 100
+					local treatsNeeded = bondNeeded > 0 and math.ceil(bondNeeded / bondPerTreat) or 0
 					local honeyNeeded = treatsNeeded * HONEY_PER_TREAT
-					return treatsNeeded, honeyNeeded, bondPerTreat
+					return treatsNeeded, honeyNeeded, bondPerTreat, pct
 				end
 
 				local function calcBeeCost(slotKey, targetLevel, bondPct)
@@ -68472,11 +69088,13 @@ which bees and get all 3 targets if
 						return nil, string.format("Empty slot (%d,%d)", col, row)
 					end
 
+					local livePct, bftSource = getEffectiveBondPct()
+					local effectivePct = bondPct or livePct
 					local curLvl = bee.Lvl or 1
 					local curBond = bee.Bond or 0
 					local clampedTarget = math.clamp(math.floor(tonumber(targetLevel) or 15), 2, MAX_BEE_LEVEL)
 					local bondNeeded = calcBondRange(curLvl, curBond, clampedTarget)
-					local treatsNeeded, honeyNeeded, bondPerTreat = bondToCost(bondNeeded, bondPct)
+					local treatsNeeded, honeyNeeded, bondPerTreat, usedPct = bondToCost(bondNeeded, effectivePct)
 					local ownedTreats = getOwnedTreats()
 					local treatsToBuy = math.max(0, treatsNeeded - ownedTreats)
 					local honeyToBuy = treatsToBuy * HONEY_PER_TREAT
@@ -68489,6 +69107,8 @@ which bees and get all 3 targets if
 						currentLevel = curLvl,
 						currentBond = curBond,
 						targetLevel = clampedTarget,
+						bondPct = usedPct,
+						bftSource = bondPct and "Custom" or bftSource,
 						bondPerTreat = bondPerTreat,
 						bondNeeded = bondNeeded,
 						treatsNeeded = treatsNeeded,
@@ -68524,6 +69144,8 @@ which bees and get all 3 targets if
 						end
 					end
 
+					local livePct, bftSource = getEffectiveBondPct()
+					local effectivePct = bondPct or livePct
 					local clampedTarget = math.clamp(math.floor(tonumber(targetLevel) or 15), 2, MAX_BEE_LEVEL)
 					local bees = {}
 					local totalBees = 0
@@ -68543,7 +69165,7 @@ which bees and get all 3 targets if
 										local curLvl = bee.Lvl or 1
 										local curBond = bee.Bond or 0
 										local bondNeeded = calcBondRange(curLvl, curBond, clampedTarget)
-										local treatsNeeded, honeyNeeded = bondToCost(bondNeeded, bondPct)
+										local treatsNeeded, honeyNeeded = bondToCost(bondNeeded, effectivePct)
 
 										if bondNeeded > 0 then
 											beesNeedUpgrade += 1
@@ -68590,6 +69212,8 @@ which bees and get all 3 targets if
 
 					return {
 						targetLevel = clampedTarget,
+						bondPct = effectivePct,
+						bftSource = bondPct and "Custom" or bftSource,
 						totalBees = totalBees,
 						beesNeedUpgrade = beesNeedUpgrade,
 						totalBond = totalBond,
@@ -68604,9 +69228,17 @@ which bees and get all 3 targets if
 				end
 
 				local statusLabel = HiveLeveler.AddLabel("Status: Idle")
+				local bftLabel = HiveLeveler.AddLabel("BFT: Detecting...")
 				local hiveSummaryLabel = HiveLeveler.AddLabel("Hive: Calculating...")
 				local beeSummaryLabel = HiveLeveler.AddLabel("1 Bee: Select a slot")
 				local slotsSummaryLabel = HiveLeveler.AddLabel("Slots: None selected")
+
+				local function setLevelerStatus(msg)
+					statusLabel.Text = "Status: " .. msg
+					if logger.setAction then
+						logger.setAction("Hive Leveler: " .. msg)
+					end
+				end
 
 				local function getActiveFilter()
 					if hl.mode == "Single Slot" then
@@ -68624,24 +69256,30 @@ which bees and get all 3 targets if
 				end
 
 				local function refreshOverview()
-					local okHive, hiveRes = pcall(calcHiveCost, hl.targetlevel, hl.bondpct, nil, hl.sortmode)
+					local liveBft, bftSource = getEffectiveBondPct()
+					bftLabel.Text = string.format(
+						"BFT: %s%% (%s) | Owned: %s Tr",
+						tostring(liveBft), bftSource, formatNumber(getOwnedTreats())
+					)
+
+					local okHive, hiveRes = pcall(calcHiveCost, hl.targetlevel, liveBft, nil, hl.sortmode)
 					if okHive and hiveRes then
 						hiveSummaryLabel.Text = string.format(
 							"Hive (%d/%d -> L%d): %s Tr | %s H",
 							hiveRes.beesNeedUpgrade, hiveRes.totalBees, hiveRes.targetLevel,
-							formatNumber(hiveRes.totalTreats), formatNumber(hiveRes.honeyToBuy)
+							formatNumber(hiveRes.totalTreats), formatNumber(hiveRes.totalHoney)
 						)
 					else
 						hiveSummaryLabel.Text = "Hive: Waiting for data..."
 					end
 
 					if hl.slot then
-						local okBee, beeRes = pcall(calcBeeCost, hl.slot, hl.targetlevel, hl.bondpct)
+						local okBee, beeRes = pcall(calcBeeCost, hl.slot, hl.targetlevel, liveBft)
 						if okBee and beeRes then
 							beeSummaryLabel.Text = string.format(
 								"1 Bee [%s] L%d->%d: %s Tr | %s H",
 								beeRes.slot, beeRes.currentLevel, beeRes.targetLevel,
-								formatNumber(beeRes.treatsNeeded), formatNumber(beeRes.honeyToBuy)
+								formatNumber(beeRes.treatsNeeded), formatNumber(beeRes.honeyNeeded)
 							)
 						else
 							beeSummaryLabel.Text = "1 Bee [" .. tostring(hl.slot) .. "]: Empty/Unavailable"
@@ -68651,12 +69289,12 @@ which bees and get all 3 targets if
 					end
 
 					if type(hl.slots) == "table" and next(hl.slots) ~= nil then
-						local okSlots, slotsRes = pcall(calcHiveCost, hl.targetlevel, hl.bondpct, hl.slots, hl.sortmode)
+						local okSlots, slotsRes = pcall(calcHiveCost, hl.targetlevel, liveBft, hl.slots, hl.sortmode)
 						if okSlots and slotsRes then
 							slotsSummaryLabel.Text = string.format(
 								"Slots (%d/%d -> L%d): %s Tr | %s H",
 								slotsRes.beesNeedUpgrade, slotsRes.totalBees, slotsRes.targetLevel,
-								formatNumber(slotsRes.totalTreats), formatNumber(slotsRes.honeyToBuy)
+								formatNumber(slotsRes.totalTreats), formatNumber(slotsRes.totalHoney)
 							)
 						else
 							slotsSummaryLabel.Text = "Slots: Unavailable"
@@ -68667,43 +69305,51 @@ which bees and get all 3 targets if
 				end
 
 				local function getTreatShopPosition()
-					local shops = workspace:FindFirstChild("Shops")
-					if shops then
-						for _, shop in ipairs(shops:GetChildren()) do
-							local items = shop:FindFirstChild("Items")
-							local hasTreat = items and items:FindFirstChild("Treat")
-							if hasTreat or string.find(string.lower(shop.Name), "treat", 1, true) then
-								local pad = shop:FindFirstChild("Platform") or shop:FindFirstChild("Circle") or shop:FindFirstChild("Pad")
-								if pad and pad:IsA("BasePart") then
-									return pad.Position
-								end
-								if shop:IsA("Model") then
-									if shop.PrimaryPart then
-										return shop.PrimaryPart.Position
+					local fallbackPos = locations.TreatShop or Vector3.new(-228.2, 5, 89.4)
+
+					local function extractPos(obj)
+						local pad = obj:FindFirstChild("Platform") or obj:FindFirstChild("Circle") or obj:FindFirstChild("Pad")
+						if pad and pad:IsA("BasePart") then
+							return pad.Position
+						end
+						if obj:IsA("Model") then
+							if obj.PrimaryPart then
+								return obj.PrimaryPart.Position
+							end
+							local okPivot, pivot = pcall(obj.GetPivot, obj)
+							if okPivot and pivot then
+								return pivot.Position
+							end
+						elseif obj:IsA("BasePart") then
+							return obj.Position
+						end
+						return nil
+					end
+
+					for _, folderName in ipairs({ "Shops", "Toys" }) do
+						local folder = workspace:FindFirstChild(folderName)
+						if folder then
+							for _, child in ipairs(folder:GetChildren()) do
+								local lname = string.lower(child.Name)
+								if not string.find(lname, "dispenser", 1, true) then
+									local items = child:FindFirstChild("Items")
+									local isTreatShop = (lname == "treat shop" or lname == "treatshop" or (items and items:FindFirstChild("Treat")))
+									if isTreatShop then
+										local pos = extractPos(child)
+										if pos and (pos - fallbackPos).Magnitude <= 40 then
+											return pos
+										end
 									end
-									local okPivot, pivot = pcall(shop.GetPivot, shop)
-									if okPivot and pivot then
-										return pivot.Position
-									end
-								elseif shop:IsA("BasePart") then
-									return shop.Position
 								end
 							end
 						end
 					end
 
-					local npcs = workspace:FindFirstChild("NPCs")
-					local motherBear = npcs and npcs:FindFirstChild("Mother Bear")
-					local mbPlatform = motherBear and motherBear:FindFirstChild("Platform")
-					if mbPlatform and mbPlatform:IsA("BasePart") then
-						return mbPlatform.Position
-					end
-
-					return nil
+					return fallbackPos
 				end
 
 				local function moveToPosition(targetPos, label, maxDist)
-					maxDist = maxDist or 15
+					maxDist = maxDist or 12
 					if not targetPos then
 						return false
 					end
@@ -68725,7 +69371,9 @@ which bees and get all 3 targets if
 				end
 
 				local function buyTreatsAtShop(neededAmount, minHoneyReserve, buyChunk)
-					buyChunk = buyChunk or 100000
+					-- BSS QoL supports custom quantity directly in Treat Shop (like Wind Shrine).
+					-- Default chunkCap = nil buys the exact neededAmount in 1 call, automatically falling back to smaller chunks if capped.
+					local chunkCap = buyChunk
 					minHoneyReserve = math.max(0, tonumber(minHoneyReserve) or 0)
 
 					local spendableHoney = localPlayer.CoreStats.Honey.Value - minHoneyReserve
@@ -68738,8 +69386,10 @@ which bees and get all 3 targets if
 						return 0, "Treat Shop not found"
 					end
 
-					statusLabel.Text = "Status: Moving to Treat Shop..."
-					if not moveToPosition(treatShopPos, "Treat Shop", 15) then
+					setLevelerStatus("Moving to Treat Shop...")
+					logger.log("Hive Leveler: Moving to Treat Shop at", string.format("(%d, %d, %d)", math.round(treatShopPos.X), math.round(treatShopPos.Y), math.round(treatShopPos.Z)))
+					if not moveToPosition(treatShopPos, "Treat Shop", 12) then
+						logger.warn("Hive Leveler: Failed to reach Treat Shop")
 						return 0, "Could not reach Treat Shop"
 					end
 
@@ -68747,9 +69397,9 @@ which bees and get all 3 targets if
 					local boughtTotal = 0
 
 					while boughtTotal < neededAmount do
-						if distanceTo(treatShopPos, true) > 18 then
-							statusLabel.Text = "Status: Moving back to Treat Shop..."
-							if not moveToPosition(treatShopPos, "Treat Shop", 15) then
+						if distanceTo(treatShopPos, true) > 15 then
+							setLevelerStatus("Moving back to Treat Shop...")
+							if not moveToPosition(treatShopPos, "Treat Shop", 12) then
 								break
 							end
 							task.wait(0.25)
@@ -68762,17 +69412,22 @@ which bees and get all 3 targets if
 						end
 
 						local before = getOwnedTreats()
-						local batch = math.min(neededAmount - boughtTotal, maxAffordable, buyChunk)
-						statusLabel.Text = "Status: Buying " .. formatNumber(batch) .. " Treats..."
+						local batch = math.min(neededAmount - boughtTotal, maxAffordable)
+						if chunkCap then
+							batch = math.min(batch, chunkCap)
+						end
+						setLevelerStatus("Buying " .. formatNumber(batch) .. " Treats...")
+						logger.log("Hive Leveler: Purchasing", formatNumber(batch), "Treats at Treat Shop")
 
-						local ok = pcall(function()
-							gameApi:Event("ItemPackageEvent", "Purchase", {
+						local ok, buyRes = pcall(function()
+							return gameApi:Event("ItemPackageEvent", "Purchase", {
 								Type = "Treat",
 								Category = "Eggs",
 								Amount = batch,
 							})
 						end)
 						if not ok then
+							logger.warn("Hive Leveler: Treat purchase error:", tostring(buyRes))
 							break
 						end
 
@@ -68781,14 +69436,29 @@ which bees and get all 3 targets if
 
 						local after = getOwnedTreats()
 						if after <= before then
+							logger.warn("Hive Leveler: Treat batch did not increase inventory (batch=" .. tostring(batch) .. ", res=" .. tostring(buyRes) .. ")")
+							if batch > 1000000 then
+								chunkCap = 1000000
+								continue
+							elseif batch > 100000 then
+								chunkCap = 100000
+								continue
+							elseif batch > 10000 then
+								chunkCap = 10000
+								continue
+							elseif batch > 1000 then
+								chunkCap = 1000
+								continue
+							end
 							break
 						end
 						boughtTotal += (after - before)
 					end
 
 					local hivePos = localPlayer.SpawnPos.Value.Position
-					statusLabel.Text = "Status: Returning to Hive..."
+					setLevelerStatus("Returning to Hive...")
 					if not moveToPosition(hivePos, "Hive", 12) then
+						logger.warn("Hive Leveler: Failed to return to Hive")
 						return boughtTotal, "Could not return to Hive"
 					end
 
@@ -68802,7 +69472,7 @@ which bees and get all 3 targets if
 
 					local hivePos = localPlayer.SpawnPos.Value.Position
 					if distanceTo(hivePos, true) > 12 then
-						statusLabel.Text = "Status: Moving to Hive..."
+						setLevelerStatus("Moving to Hive...")
 						if not moveToPosition(hivePos, "Hive", 12) then
 							return false, "Could not reach Hive"
 						end
@@ -68827,35 +69497,35 @@ which bees and get all 3 targets if
 					local ok, err = pcall(function()
 						local slotFilter, filterErr = getActiveFilter()
 						if filterErr then
-							statusLabel.Text = "Status: " .. filterErr
+							setLevelerStatus(filterErr)
 							ui.Notify("Hive Leveler", filterErr)
 							return
 						end
 
 						local targetLevel = math.clamp(math.floor(tonumber(hl.targetlevel) or 15), 2, MAX_BEE_LEVEL)
-						local bondPct = math.max(100, tonumber(hl.bondpct) or 100)
+						local bondPct = getEffectiveBondPct()
 						local feedChunk = math.max(1, math.floor(tonumber(hl.feedchunk) or 50000))
 
 						local plan, planErr = calcHiveCost(targetLevel, bondPct, slotFilter, hl.sortmode)
 						if not plan then
-							statusLabel.Text = "Status: " .. tostring(planErr)
+							setLevelerStatus(tostring(planErr))
 							ui.Notify("Hive Leveler", tostring(planErr))
 							return
 						end
 
 						if plan.beesNeedUpgrade == 0 then
-							statusLabel.Text = "Status: Already Lvl " .. targetLevel
+							setLevelerStatus("Already Lvl " .. targetLevel)
 							refreshOverview()
 							ui.Notify("Hive Leveler", "All target bees are already Lvl " .. targetLevel)
 							return
 						end
 
-						-- Nếu bật Auto Buy Treats và thiếu Treat: đi ra Treat Shop mua 1 lượt rồi quay về Hive
+						-- Nếu bật Auto Buy Treats và thiếu Treat: đi ra Treat Shop mua đúng số lượng cần rồi quay về Hive
 						local initialShortfall = math.max(0, plan.totalTreats - getOwnedTreats())
 						if initialShortfall > 0 and hl.autobuy then
-							local _, buyErr = buyTreatsAtShop(initialShortfall, hl.reservehoney, 100000)
+							local _, buyErr = buyTreatsAtShop(initialShortfall, hl.reservehoney)
 							if buyErr and buyErr ~= "Not enough Honey" then
-								statusLabel.Text = "Status: " .. buyErr
+								setLevelerStatus(buyErr)
 								ui.Notify("Hive Leveler", buyErr)
 								return
 							end
@@ -68863,9 +69533,9 @@ which bees and get all 3 targets if
 
 						-- Đảm bảo đứng tại Hive (Walk/Tween) trước khi bắt đầu cho ăn
 						if distanceTo(localPlayer.SpawnPos.Value.Position, true) > 12 then
-							statusLabel.Text = "Status: Moving to Hive..."
+							setLevelerStatus("Moving to Hive...")
 							if not moveToPosition(localPlayer.SpawnPos.Value.Position, "Hive", 12) then
-								statusLabel.Text = "Status: Could not reach Hive"
+								setLevelerStatus("Could not reach Hive")
 								ui.Notify("Hive Leveler", "Could not reach Hive")
 								return
 							end
@@ -68873,21 +69543,22 @@ which bees and get all 3 targets if
 
 						for idx, entry in ipairs(plan.bees) do
 							while RunService.Heartbeat:Wait() do
-								local info = calcBeeCost(entry.slot, targetLevel, bondPct)
+								local livePct = getEffectiveBondPct()
+								local info = calcBeeCost(entry.slot, targetLevel, livePct)
 								if not info or info.treatsNeeded <= 0 then
 									break
 								end
 
-								statusLabel.Text = string.format("Leveling [%d/%d] %s (%s L%d->%d)", idx, #plan.bees, entry.slot, info.beeType, info.currentLevel, targetLevel)
+								setLevelerStatus(string.format("Leveling [%d/%d] %s (%s L%d->%d)", idx, #plan.bees, entry.slot, info.beeType, info.currentLevel, targetLevel))
 
 								local owned = getOwnedTreats()
 								local wantFeed = math.min(info.treatsNeeded, feedChunk)
 
 								if owned < wantFeed then
 									if hl.autobuy then
-										local _, buyErr = buyTreatsAtShop(info.treatsNeeded - owned, hl.reservehoney, 100000)
+										local _, buyErr = buyTreatsAtShop(info.treatsNeeded - owned, hl.reservehoney)
 										if buyErr and buyErr ~= "Not enough Honey" then
-											statusLabel.Text = "Status: " .. buyErr
+											setLevelerStatus(buyErr)
 											ui.Notify("Hive Leveler", buyErr)
 											return
 										end
@@ -68897,7 +69568,7 @@ which bees and get all 3 targets if
 								end
 
 								if wantFeed <= 0 then
-									statusLabel.Text = "Status: Out of Treats / Honey"
+									setLevelerStatus("Out of Treats / Honey")
 									refreshOverview()
 									ui.Notify("Hive Leveler", "Out of Treats / Honey at slot " .. entry.slot)
 									return
@@ -68906,7 +69577,7 @@ which bees and get all 3 targets if
 								local fed, feedErr = feedTreatBatch(entry.col, entry.row, wantFeed)
 								if not fed then
 									if feedErr == "Could not reach Hive" then
-										statusLabel.Text = "Status: " .. feedErr
+										setLevelerStatus(feedErr)
 										ui.Notify("Hive Leveler", feedErr)
 										return
 									end
@@ -68920,14 +69591,14 @@ which bees and get all 3 targets if
 							refreshOverview()
 						end
 
-						statusLabel.Text = "Status: Finished (Lvl " .. targetLevel .. ")"
+						setLevelerStatus("Finished (Lvl " .. targetLevel .. ")")
 						refreshOverview()
 						ui.Notify("Hive Leveler", "Finished leveling target bees to Lvl " .. targetLevel)
 					end)
 
 					if not ok then
 						logger.warn("Hive Leveler error:", err)
-						statusLabel.Text = "Status: Error"
+						setLevelerStatus("Error: " .. tostring(err))
 					end
 
 					task.defer(function()
@@ -68969,7 +69640,11 @@ which bees and get all 3 targets if
 
 				HiveLeveler.AddDropdown("Sort Order", { "Lowest Cost", "Lowest Level", "Slot Order" }, nil, nil, "hiveleveler", "sortmode")
 
-				HiveLeveler.AddTextBox("Bond From Treats % (100+)", function(n)
+				HiveLeveler.AddSwitch("Auto Track Bond From Treats", function()
+					refreshOverview()
+				end, "hiveleveler", "autobft", { Tooltip = "Auto-read live Bond From Treats %\n(Gifted Puppy, Moon Amulet, Beequips, Buffs)" })
+
+				HiveLeveler.AddTextBox("Manual BFT % (when Auto off)", function(n)
 					hl.bondpct = math.max(100, n)
 					saveConfig()
 					refreshOverview()
@@ -69035,7 +69710,8 @@ which bees and get all 3 targets if
 				end, 100)
 
 				HiveLeveler.AddButton("Calc 1 Bee Cost", function()
-					local res, err = calcBeeCost(hl.slot, hl.targetlevel, hl.bondpct)
+					refreshOverview()
+					local res, err = calcBeeCost(hl.slot, hl.targetlevel)
 					if not res then
 						beeSummaryLabel.Text = "1 Bee: " .. tostring(err)
 						ui.Notify("1 Bee Cost", tostring(err))
@@ -69044,22 +69720,24 @@ which bees and get all 3 targets if
 					beeSummaryLabel.Text = string.format(
 						"1 Bee [%s] L%d->%d: %s Tr | %s H",
 						res.slot, res.currentLevel, res.targetLevel,
-						formatNumber(res.treatsNeeded), formatNumber(res.honeyToBuy)
+						formatNumber(res.treatsNeeded), formatNumber(res.honeyNeeded)
 					)
 					ui.Notify(
 						"1 Bee Cost",
 						string.format(
-							"[%s] %s Lvl %d -> %d\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
+							"[%s] %s Lvl %d -> %d (BFT: %s%% %s)\nBond: %s | Treats: %s (Total: %s H)\nOwned: %s | Buy: %s Tr (%s H - %s)",
 							res.slot, res.beeType, res.currentLevel, res.targetLevel,
-							formatNumber(res.bondNeeded), formatNumber(res.treatsNeeded), formatNumber(res.ownedTreats),
-							formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
+							tostring(res.bondPct), res.bftSource,
+							formatNumber(res.bondNeeded), formatNumber(res.treatsNeeded), formatNumber(res.honeyNeeded),
+							formatNumber(res.ownedTreats), formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
 							res.canAfford and "Enough Honey" or "Not Enough"
 						)
 					)
 				end, 125)
 
 				HiveLeveler.AddButton("Calc Whole Hive", function()
-					local res, err = calcHiveCost(hl.targetlevel, hl.bondpct, nil, hl.sortmode)
+					refreshOverview()
+					local res, err = calcHiveCost(hl.targetlevel, nil, nil, hl.sortmode)
 					if not res then
 						hiveSummaryLabel.Text = "Hive: " .. tostring(err)
 						ui.Notify("Whole Hive Cost", tostring(err))
@@ -69068,27 +69746,29 @@ which bees and get all 3 targets if
 					hiveSummaryLabel.Text = string.format(
 						"Hive (%d/%d -> L%d): %s Tr | %s H",
 						res.beesNeedUpgrade, res.totalBees, res.targetLevel,
-						formatNumber(res.totalTreats), formatNumber(res.honeyToBuy)
+						formatNumber(res.totalTreats), formatNumber(res.totalHoney)
 					)
 					ui.Notify(
 						"Whole Hive Cost",
 						string.format(
-							"Whole Hive (%d/%d bees -> Lvl %d)\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
+							"Whole Hive (%d/%d bees -> Lvl %d | BFT: %s%% %s)\nBond: %s | Treats: %s (Total: %s H)\nOwned: %s | Buy: %s Tr (%s H - %s)",
 							res.beesNeedUpgrade, res.totalBees, res.targetLevel,
-							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.ownedTreats),
-							formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
+							tostring(res.bondPct), res.bftSource,
+							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.totalHoney),
+							formatNumber(res.ownedTreats), formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
 							res.canAfford and "Enough Honey" or "Not Enough"
 						)
 					)
 				end, 125)
 
 				HiveLeveler.AddButton("Calc Selected Slots", function()
+					refreshOverview()
 					if type(hl.slots) ~= "table" or next(hl.slots) == nil then
 						slotsSummaryLabel.Text = "Slots: None selected"
 						ui.Notify("Selected Slots Cost", "No slots added")
 						return
 					end
-					local res, err = calcHiveCost(hl.targetlevel, hl.bondpct, hl.slots, hl.sortmode)
+					local res, err = calcHiveCost(hl.targetlevel, nil, hl.slots, hl.sortmode)
 					if not res then
 						slotsSummaryLabel.Text = "Slots: " .. tostring(err)
 						ui.Notify("Selected Slots Cost", tostring(err))
@@ -69097,15 +69777,16 @@ which bees and get all 3 targets if
 					slotsSummaryLabel.Text = string.format(
 						"Slots (%d/%d -> L%d): %s Tr | %s H",
 						res.beesNeedUpgrade, res.totalBees, res.targetLevel,
-						formatNumber(res.totalTreats), formatNumber(res.honeyToBuy)
+						formatNumber(res.totalTreats), formatNumber(res.totalHoney)
 					)
 					ui.Notify(
 						"Selected Slots Cost",
 						string.format(
-							"Selected Slots (%d/%d bees -> Lvl %d)\nBond: %s | Treats: %s (Owned: %s)\nNeed Buy: %s | Honey: %s (%s)",
+							"Selected Slots (%d/%d bees -> Lvl %d | BFT: %s%% %s)\nBond: %s | Treats: %s (Total: %s H)\nOwned: %s | Buy: %s Tr (%s H - %s)",
 							res.beesNeedUpgrade, res.totalBees, res.targetLevel,
-							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.ownedTreats),
-							formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
+							tostring(res.bondPct), res.bftSource,
+							formatNumber(res.totalBond), formatNumber(res.totalTreats), formatNumber(res.totalHoney),
+							formatNumber(res.ownedTreats), formatNumber(res.treatsToBuy), formatNumber(res.honeyToBuy),
 							res.canAfford and "Enough Honey" or "Not Enough"
 						)
 					)
@@ -70067,6 +70748,16 @@ more accurate dodging]],
 				Debug.AddSwitch("Show Atlas Console", function(n)
 					logger.toggle(n)
 				end, "misc", "console")
+
+				Debug.AddSwitch("Show Activity HUD", function(n)
+					if logger.toggleHud then
+						logger.toggleHud(n)
+					end
+				end, "misc", "bughud", { Tooltip = "Compact draggable overlay showing current action,\nfield, XYZ coordinates, active tasks & recent logs" })
+
+				if cfg.misc.bughud and logger.toggleHud then
+					logger.toggleHud(true)
+				end
 
 				local now = nil
 				local rejoinSwitch = nil
