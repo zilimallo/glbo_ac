@@ -38,14 +38,14 @@ local userIdFlags = {
 }
 
 -- The one script URL used every time Atlas re-executes itself (server hop, Load Config)
-local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glboal/refs/heads/main/z1_glbo_al.txt"	
+local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/z1_glbo_al.txt"
 
 local function getUrl(fileName, v5)
 	if fileName == "script.lua" then
 	end
 
 	if fileName == "main-deobfuscatedv2" or fileName == "hivehub.lua" then
-		return "https://raw.githubusercontent.com/zilimallo/glboal/refs/heads/main/" .. fileName
+		return "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/" .. fileName
 	end
 
 	if not v5 then
@@ -54,7 +54,7 @@ local function getUrl(fileName, v5)
 		if fileName == "icon.png" and not _G.weburl then
 			return nil
 		end
-		return _G.weburl and _G.weburl .. "/" .. fileName or "" .. fileName
+		return (_G.weburl and (_G.weburl .. "/") or "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/") .. fileName
 	end
 	return _G.serverurl and _G.serverurl .. "/" .. fileName or "" .. fileName
 end
@@ -4698,7 +4698,15 @@ do
 		local selectedTier = cfg.amulet[amuletKey .. "3"]
 
 		if not state.amulets then
-			state.amulets = HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+			local okAmulets, decodedAmulets = pcall(function()
+				return HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+			end)
+			if not okAmulets or type(decodedAmulets) ~= "table" then
+				ui.Notify("Amulets", "Failed to load amulets.json")
+				clone:Destroy()
+				return
+			end
+			state.amulets = decodedAmulets
 		end
 
 		if text ~= "Stick Bug Amulet" then
@@ -4706,6 +4714,11 @@ do
 		end
 
 		local amuletData = state.amulets[v70 and text or selectedTier .. " " .. text]
+		if not amuletData then
+			ui.Notify("Amulets", "Missing amulet data")
+			clone:Destroy()
+			return
+		end
 		local statRows = {}
 
 		local function getStatSuffix(statText, v78)
@@ -4832,7 +4845,7 @@ do
 
 				local sliderValue = statEntry and statEntry[3] or minValue
 				value.Text = sliderValue
-				TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, (math.clamp(tonumber(sliderValue) or 0, minValue, maxValue) - minValue) / (maxValue - minValue) * clone3.AbsoluteSize.X, 0, 20) }):Play()
+				TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, (maxValue > minValue and (math.clamp(tonumber(sliderValue) or 0, minValue, maxValue) - minValue) / (maxValue - minValue) or 1) * clone3.AbsoluteSize.X, 0, 20) }):Play()
 			end
 
 			if v84 then
@@ -42876,14 +42889,25 @@ do
 			local popupLines = {}
 
 			for match in string.gmatch(localPlayer.PlayerGui.ScreenGui.RewardsPopUp.AmuletFrame.InfoNew.Text, "[^\r\n]+") do
-				table.insert(popupLines, match)
+				table.insert(popupLines, (string.gsub(match, "<[^>]+>", "")))
 			end
 
 			if not state.amulets then
-				state.amulets = HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+				local okAmulets, decodedAmulets = pcall(function()
+					return HttpService:JSONDecode(game:HttpGet(getUrl("amulets.json")))
+				end)
+				if not okAmulets or type(decodedAmulets) ~= "table" then
+					ui.Notify("Auto " .. tostring(amuletTitle), "Failed to load amulets.json")
+					return
+				end
+				state.amulets = decodedAmulets
 			end
 
 			local amuletPools = state.amulets[amuletTitle]
+			if not amuletPools then
+				ui.Notify("Auto " .. tostring(amuletTitle), "Missing amulet data")
+				return
+			end
 			local hasMods = nil
 
 			for _, modGroup in pairs(modConfig) do
@@ -42896,7 +42920,7 @@ do
 			end
 
 			if not hasMods then
-				ui.Notify("Auto " .. amuletPools, "No mods configured")
+				ui.Notify("Auto " .. tostring(amuletTitle), "No mods configured")
 				return
 			end
 
@@ -42918,7 +42942,7 @@ do
 				end
 
 				if select < requiredCount then
-					ui.Notify("Auto " .. amuletPools, "Required mods exceed pool amount")
+					ui.Notify("Auto " .. tostring(amuletTitle), "Required mods exceed pool amount")
 					return
 				end
 
@@ -42934,7 +42958,7 @@ do
 				for k2, wantedMod in pairs(groupMods) do
 					if not (k2 == "Amount" or not wantedMod[1]) then
 						for _, popupLine in ipairs(popupLines) do
-							if string.match(popupLine, "%s(.+)") ~= string.match(k2, "%s(.+)") or amuletStatKind(popupLine) ~= amuletStatKind(k2) then
+							if string.lower(string.match(popupLine, "%s(.+)") or "") ~= string.lower(string.match(k2, "%s(.+)") or "") or amuletStatKind(popupLine) ~= amuletStatKind(k2) then
 								continue
 							end
 							local amountText, percentSign, statName = string.match(string.gsub(popupLine, ",", ""), "([x+%-]?%d+%.?%d*)(%%?) (.+)")
