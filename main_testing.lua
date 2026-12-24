@@ -52,7 +52,7 @@ local userIdFlags = {
 }
 
 -- The one script URL used every time Atlas re-executes itself (server hop, Load Config)
-local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/main_testing.txt"
+local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/main_testing.lua"
 
 local function getUrl(fileName, v5)
 	if fileName == "script.lua" then
