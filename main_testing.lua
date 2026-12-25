@@ -684,6 +684,7 @@ local cfg = {
 		progpassive = false,
 		route = false,
 		hiddenstickers = false,
+		hiddentreasures = false,
 		meteor = false,
 		honeystorm = false,
 		wealthclock = false,
@@ -2587,7 +2588,7 @@ do
 		group("Precise & marks","precise precise2 precisemark marks triangulate")
 		group("Field effects","flames balloons bubbles clouds petals fuzzbombs blooms leaves showers")
 		group("Coconuts & abilities","coconuts combococonuts puppyball guiding meteors")
-		group("Field events","planters sprouts puffshrooms stickers fireflies sprinklers totems")
+		group("Field events","planters sprouts puffshrooms stickers fireflies sprinklers totems runes treasures")
 		group("Enemies","mobs aphids vicious giftedvicious windy windymob")
 		group("Bosses","cococrab commando kingbeetle snowbear stumpsnail tunnelbear stickbug mondo")
 		group("Hazards","antfire avoid crabcoconuts grenades cogsaws")
@@ -3263,6 +3264,7 @@ do
 				remaining and (remaining <= (travel or 0)+bufferSecs and "ON" or "OFF") or "unknown"))
 		end
 		logger.sawStatus=function(msg) appendEvent("SYNC",msg) end
+		logger.anomalyEvent=function(msg) appendEvent("ANOMALY",msg) end
 		local function reportObjects()
 			if not tracked then return end
 			for name,label in pairs(lists) do
@@ -3276,6 +3278,25 @@ do
 							if count>0 then table.insert(parts,key.." "..count) end
 						elseif data then
 							table.insert(parts,key.." on")
+						end
+					end
+					if name=="Field events" then
+						if type(tracked.runes)=="table" then
+							local rfields={}
+							for inst,meta in pairs(tracked.runes) do
+								if inst and inst.Parent then
+									local fn=type(meta)=="table" and meta.field or nil
+									if fn and fn~="" then table.insert(rfields,fn) end
+								end
+							end
+							if #rfields>0 then
+								table.sort(rfields)
+								table.insert(parts,"runeFields["..table.concat(rfields,"/").."]")
+							end
+						end
+						local anom=state and state.lastAnomaly
+						if type(anom)=="table" and anom.time and os.time()-anom.time<=120 then
+							table.insert(parts,"anomaly "..tostring(anom.field or "Active"))
 						end
 					end
 					if name=="Token objects" and tokenSys and tokenSys.map then
@@ -7195,6 +7216,8 @@ do
 		sprinklers = {},
 		sprouts = {},
 		stickers = {},
+		runes = {},
+		treasures = {},
 		stumpsnail = {},
 		triangulate = {},
 		tunnelbear = {},
@@ -7323,6 +7346,258 @@ do
 				})
 			end
 		end
+	end
+
+	do
+		local beesmas26 = {
+			treasureCooldown = {},
+			treasureTries = {},
+			eggIconMap = nil,
+		}
+		state.beesmas26 = beesmas26
+
+		function beesmas26.getPos(inst)
+			if not inst then
+				return nil
+			end
+			if inst:IsA("BasePart") then
+				return inst.Position
+			end
+			if inst:IsA("Model") then
+				local ok, cf = pcall(inst.GetPivot, inst)
+				if ok and cf then
+					return cf.Position
+				end
+			end
+			local part = inst:FindFirstChildWhichIsA("BasePart", true)
+			return part and part.Position or nil
+		end
+
+		function beesmas26.isTreasureVisible(inst)
+			if not inst or not inst.Parent then
+				return false
+			end
+			if inst:IsA("BasePart") then
+				return inst.Transparency < 0.9
+			end
+			local part = inst:FindFirstChildWhichIsA("BasePart", true)
+			if part then
+				return part.Transparency < 0.9
+			end
+			return true
+		end
+
+		function beesmas26.getEggIconMap()
+			if beesmas26.eggIconMap then
+				return beesmas26.eggIconMap
+			end
+			local map = {}
+			pcall(function()
+				local mod = ReplicatedStorage:FindFirstChild("EggTypes")
+				local eggTypes = mod and require(mod)
+				local types = eggTypes and eggTypes.GetTypes and eggTypes.GetTypes()
+				if type(types) == "table" then
+					for k, v in pairs(types) do
+						if type(v) == "table" and v.Icon then
+							local id = string.match(tostring(v.Icon), "%d+")
+							if id and not map[id] then
+								map[id] = v.Name or k
+							end
+						end
+					end
+				end
+			end)
+			beesmas26.eggIconMap = map
+			return map
+		end
+
+		function beesmas26.nearestFieldName(pos)
+			if not pos then
+				return "Unknown"
+			end
+			local field = getFieldAt(pos)
+			if field then
+				return field.Name
+			end
+			local fz = workspace:FindFirstChild("FlowerZones")
+			if not fz then
+				return "Unknown"
+			end
+			local bestName, bestDist = "Unknown", math.huge
+			for _, zone in ipairs(fz:GetChildren()) do
+				if zone:IsA("BasePart") then
+					local d = (zone.Position - pos).Magnitude
+					if d < bestDist then
+						bestDist = d
+						bestName = zone.Name
+					end
+				end
+			end
+			return bestName
+		end
+
+		function beesmas26.describeTreasure(inst)
+			local pos = beesmas26.getPos(inst)
+			local iconId = nil
+			if inst then
+				for _, d in ipairs(inst:GetDescendants()) do
+					if (d:IsA("Decal") or d:IsA("Texture")) and d.Texture ~= "" then
+						iconId = string.match(d.Texture, "%d+")
+						if iconId then
+							break
+						end
+					end
+				end
+			end
+			local iconMap = beesmas26.getEggIconMap()
+			local itemName = (iconId and iconMap[iconId]) or (inst and inst.Name) or "Treasure"
+			return {
+				name = itemName,
+				iconId = iconId or "?",
+				pos = pos,
+			}
+		end
+
+		function beesmas26.describeRune(inst)
+			local pos = beesmas26.getPos(inst)
+			local fieldName = beesmas26.nearestFieldName(pos)
+			local timerText = ""
+			local timers = workspace:FindFirstChild("PlayerRuneTimers")
+			local timerObj = timers and inst and timers:FindFirstChild(inst.Name)
+			if timerObj then
+				for _, d in ipairs(timerObj:GetDescendants()) do
+					if d:IsA("TextLabel") and d.Text ~= "" then
+						timerText = d.Text
+						break
+					end
+				end
+			end
+			return {
+				name = inst and inst.Name or "Rune",
+				field = fieldName,
+				pos = pos,
+				timer = timerText,
+			}
+		end
+
+		local function addTreasure(child)
+			if child and (child:IsA("BasePart") or child:IsA("Model")) then
+				tracked.treasures[child] = true
+				if beesmas26.refreshUi then
+					pcall(beesmas26.refreshUi)
+				end
+			end
+		end
+
+		local function bindTreasures(folder)
+			if not folder or connections:Get("treasures") then
+				return
+			end
+			connections:Add("treasures", folder.ChildAdded:Connect(addTreasure))
+			connections:Add("treasures2", folder.ChildRemoved:Connect(function(child)
+				tracked.treasures[child] = nil
+				beesmas26.treasureCooldown[child] = nil
+				beesmas26.treasureTries[child] = nil
+				if beesmas26.refreshUi then
+					pcall(beesmas26.refreshUi)
+				end
+			end))
+			for _, child in ipairs(folder:GetChildren()) do
+				addTreasure(child)
+			end
+		end
+
+		local function addRune(child, announce)
+			if not child then
+				return
+			end
+			local info = beesmas26.describeRune(child)
+			tracked.runes[child] = info
+			if announce then
+				logger.log(string.format("Rune appeared: %s (%s)", tostring(info.name), tostring(info.field)))
+				if logger.anomalyEvent then
+					logger.anomalyEvent(string.format("RUNE_SPAWN %s field=%s", tostring(info.name), tostring(info.field)))
+				end
+			end
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+		end
+
+		local function bindRunes(folder)
+			if not folder or connections:Get("runes") then
+				return
+			end
+			connections:Add("runes", folder.ChildAdded:Connect(function(child)
+				task.defer(function()
+					if child and child.Parent then
+						addRune(child, true)
+					end
+				end)
+			end))
+			connections:Add("runes2", folder.ChildRemoved:Connect(function(child)
+				tracked.runes[child] = nil
+				if beesmas26.refreshUi then
+					pcall(beesmas26.refreshUi)
+				end
+			end))
+			for _, child in ipairs(folder:GetChildren()) do
+				addRune(child, false)
+			end
+		end
+
+		bindTreasures(workspace:FindFirstChild("TreasureCollectibles"))
+		bindRunes(workspace:FindFirstChild("PlayerRunes"))
+
+		connections:Add("beesmas26Ws", workspace.ChildAdded:Connect(function(child)
+			if child.Name == "TreasureCollectibles" then
+				bindTreasures(child)
+			elseif child.Name == "PlayerRunes" then
+				bindRunes(child)
+			end
+		end))
+
+		local function bindAnomalyAlerts()
+			if connections:Get("anomalyAlerts") then
+				return
+			end
+			local screenGui = localPlayer.PlayerGui:FindFirstChild("ScreenGui")
+			local alerts = screenGui and screenGui:FindFirstChild("Alerts")
+			if not alerts then
+				return
+			end
+			connections:Add("anomalyAlerts", alerts.ChildAdded:Connect(function(child)
+				task.defer(function()
+					RunService.Heartbeat:Wait()
+					if not child or not child.Parent or not (child:IsA("TextLabel") or child:IsA("TextButton")) then
+						return
+					end
+					local text = tostring(child.Text or "")
+					if string.find(text, "has triggered an Anomaly in the ", 1, true) then
+						local who, fieldName = string.match(text, "^(.-)%s+has triggered an Anomaly in the%s+(.-)%.+$")
+						if not fieldName then
+							fieldName = string.match(text, "has triggered an Anomaly in the%s+(.+)") or "Unknown"
+							fieldName = string.gsub(fieldName, "%.+$", "")
+						end
+						state.lastAnomaly = {
+							text = text,
+							player = who or "?",
+							field = fieldName,
+							time = os.time(),
+						}
+						logger.log("Anomaly triggered: " .. text)
+						if logger.anomalyEvent then
+							logger.anomalyEvent(text)
+						end
+						if beesmas26.refreshUi then
+							pcall(beesmas26.refreshUi)
+						end
+					end
+				end)
+			end))
+		end
+
+		bindAnomalyAlerts()
 	end
 
 	do
@@ -49332,6 +49607,11 @@ end
 				["6299503651"] = true,
 				["2306224708"] = true,
 				["1674871631"] = true,
+				["104576490572761"] = true,
+				["109523888477729"] = true,
+				["102919124614648"] = true,
+				["131089799487446"] = true,
+				["136537739343771"] = true,
 			},
 		}
 
@@ -58451,6 +58731,66 @@ if BlenderCommand then
 
 					task.wait(1)
 					tracked.stickers[stickerPart] = nil
+					error("return", 0)
+				end
+			end
+
+			if cfg.toys.hiddentreasures and state.beesmas26 then
+				local b26 = state.beesmas26
+				local nowT = os.clock()
+				local closestTreasure = nil
+
+				for inst in pairs(tracked.treasures) do
+					if not inst or not inst.Parent then
+						tracked.treasures[inst] = nil
+					elseif b26.isTreasureVisible(inst) and (not b26.treasureCooldown[inst] or b26.treasureCooldown[inst] <= nowT) then
+						local pos = b26.getPos(inst)
+						if pos then
+							local dist = distanceTo(pos)
+							if not closestTreasure or dist < closestTreasure.d then
+								closestTreasure = { d = dist, inst = inst, pos = pos }
+							end
+						end
+					end
+				end
+
+				if closestTreasure then
+					local inst = closestTreasure.inst
+					local pos = closestTreasure.pos
+					local info = b26.describeTreasure(inst)
+					logger.log("Collecting hidden treasure: " .. tostring(info.name))
+
+					local okMove = pcall(goTo, pos, "Hidden Treasure: " .. tostring(info.name))
+					if okMove and inst.Parent and b26.isTreasureVisible(inst) then
+						if cfg.vars.movement == "Tween" and distanceTo(pos) > 4 then
+							pcall(tweenTo, pos)
+						end
+						local touchStart = os.clock()
+						while inst.Parent and b26.isTreasureVisible(inst) and os.clock() - touchStart < 2.5 do
+							local hum = getHumanoid()
+							if hum then
+								hum:MoveTo(pos)
+							end
+							RunService.Heartbeat:Wait()
+						end
+					end
+
+					if not inst.Parent or not b26.isTreasureVisible(inst) then
+						tracked.treasures[inst] = nil
+						b26.treasureTries[inst] = nil
+						b26.treasureCooldown[inst] = nil
+						logger.log("Collected hidden treasure: " .. tostring(info.name))
+					else
+						local tries = (b26.treasureTries[inst] or 0) + 1
+						b26.treasureTries[inst] = tries
+						if tries >= 2 then
+							b26.treasureCooldown[inst] = os.clock() + 600
+							b26.treasureTries[inst] = 0
+							logger.log("Skipped unreachable treasure for 10m: " .. tostring(info.name))
+						else
+							b26.treasureCooldown[inst] = os.clock() + 15
+						end
+					end
 					error("return", 0)
 				end
 			end
@@ -70123,6 +70463,21 @@ which bees and get all 3 targets if
 					Neonberry = "6087992633",
 					Bitterberry = "6087985073",
 					Honey = "1952683491",
+					["Rune Shards"] = "104576490572761",
+					["Slot Swapper"] = "109523888477729",
+					["Bloom Shaker"] = "102919124614648",
+					["Nectar Shower Vial"] = "131089799487446",
+					["Choose-A-Mythic Egg"] = "136537739343771",
+				}
+
+				local keepInSprout = {
+					Neonberry = true,
+					Bitterberry = true,
+					["Rune Shards"] = true,
+					["Slot Swapper"] = true,
+					["Bloom Shaker"] = true,
+					["Nectar Shower Vial"] = true,
+					["Choose-A-Mythic Egg"] = true,
 				}
 
 				local combinedIconIds = {}
@@ -70141,7 +70496,7 @@ which bees and get all 3 targets if
 					end
 
 					for P, G in pairs(treatIconIds) do
-						if P == "Neonberry" or P == "Bitterberry" then
+						if keepInSprout[P] then
 							tokenPriority.autofarm[G] = n[P] and true or nil
 						elseif n[P] then
 							tokenPriority.autofarm[G] = true
@@ -73149,6 +73504,155 @@ which bees and get all 3 targets if
 				end)
 			end)()
 
+			;(function()
+				local trFolder = toys.AddFolder("Treasures & Runes", true)
+				local statusLbl = trFolder.AddLabel("Treasures: ? | Live Runes: ?")
+				local anomalyLbl = trFolder.AddLabel("Last Anomaly: None")
+
+				local function countClaimedTreasures()
+					local claimed = 0
+					pcall(function()
+						local t = gameApi:Cache({ "Treasures" })
+						if type(t) == "table" then
+							for _ in pairs(t) do
+								claimed += 1
+							end
+						end
+					end)
+					return claimed
+				end
+
+				local function refreshStatus()
+					local b26 = state.beesmas26
+					local uncollected = 0
+					for inst in pairs(tracked.treasures) do
+						if inst and inst.Parent and (not b26 or b26.isTreasureVisible(inst)) then
+							uncollected += 1
+						end
+					end
+					local liveRunes = 0
+					for inst in pairs(tracked.runes) do
+						if inst and inst.Parent then
+							liveRunes += 1
+						end
+					end
+					local claimed = countClaimedTreasures()
+					statusLbl.Text = string.format("Treasures left: %d (Claimed: %d) | Live Runes: %d", uncollected, claimed, liveRunes)
+
+					local anom = state.lastAnomaly
+					if type(anom) == "table" and anom.field then
+						local ago = math.max(0, os.time() - (anom.time or os.time()))
+						anomalyLbl.Text = string.format("Last Anomaly: %s (%s, %ds ago)", tostring(anom.field), tostring(anom.player or "?"), ago)
+					else
+						anomalyLbl.Text = "Last Anomaly: None"
+					end
+					return uncollected, claimed, liveRunes
+				end
+
+				if state.beesmas26 then
+					state.beesmas26.refreshUi = refreshStatus
+				end
+
+				trFolder.AddSwitch("Auto Collect Hidden Treasures", nil, "toys", "hiddentreasures", {
+					Tooltip = "Requires Toys enabled. Walks or Tweens to\nuncollected hidden map tokens in\nworkspace.TreasureCollectibles.\nAutomatically skips unreachable/gated spots.",
+				})
+
+				trFolder.AddButton("Scan Hidden Treasures", function()
+					local b26 = state.beesmas26
+					local found = {}
+					local folder = workspace:FindFirstChild("TreasureCollectibles")
+					if folder then
+						for _, child in ipairs(folder:GetChildren()) do
+							if (child:IsA("BasePart") or child:IsA("Model")) and (not b26 or b26.isTreasureVisible(child)) then
+								tracked.treasures[child] = true
+								local info = b26 and b26.describeTreasure(child) or { name = child.Name, pos = nil }
+								local dist = info.pos and math.floor(distanceTo(info.pos)) or -1
+								table.insert(found, {
+									name = info.name,
+									pos = info.pos,
+									dist = dist,
+								})
+							end
+						end
+					end
+					table.sort(found, function(a, b)
+						return a.dist < b.dist
+					end)
+					local _, claimed = refreshStatus()
+					if #found == 0 then
+						logger.log(string.format("Hidden Treasures: 0 left on map (%d claimed).", claimed))
+						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed total: %d", claimed))
+						return
+					end
+					local preview = {}
+					for i, item in ipairs(found) do
+						local coord = item.pos and string.format("%.0f, %.0f, %.0f", item.pos.X, item.pos.Y, item.pos.Z) or "?"
+						local line = string.format("%s (%d st @ %s)", tostring(item.name), item.dist, coord)
+						logger.log("Treasure #" .. i .. ": " .. line)
+						if i <= 6 then
+							table.insert(preview, line)
+						end
+					end
+					if #found > 6 then
+						table.insert(preview, string.format("...and %d more (see Console)", #found - 6))
+					end
+					ui.Notify("Hidden Treasures (" .. #found .. " left)", table.concat(preview, "\n"))
+				end)
+
+				trFolder.AddButton("Scan Live Runes", function()
+					local b26 = state.beesmas26
+					local found = {}
+					local folder = workspace:FindFirstChild("PlayerRunes")
+					if folder then
+						for _, child in ipairs(folder:GetChildren()) do
+							local info = b26 and b26.describeRune(child) or { name = child.Name, field = "?", timer = "" }
+							tracked.runes[child] = info
+							table.insert(found, info)
+						end
+					end
+					local comboDiscovered, comboActive = 0, 0
+					pcall(function()
+						local hc = gameApi:Cache({ "HiveCombos" })
+						if type(hc) == "table" then
+							if type(hc.Discovered) == "table" then
+								for _ in pairs(hc.Discovered) do
+									comboDiscovered += 1
+								end
+							end
+							if type(hc.Active) == "table" then
+								for _ in pairs(hc.Active) do
+									comboActive += 1
+								end
+							end
+						end
+					end)
+					refreshStatus()
+					if #found == 0 then
+						local msg = string.format("No active Runes right now.\nHive Combos: %d active / %d discovered", comboActive, comboDiscovered)
+						logger.log(msg)
+						ui.Notify("Live Runes", msg)
+						return
+					end
+					local lines = {}
+					for i, r in ipairs(found) do
+						local coord = r.pos and string.format("%.0f, %.0f, %.0f", r.pos.X, r.pos.Y, r.pos.Z) or "?"
+						local tStr = (r.timer and r.timer ~= "") and (" | " .. r.timer) or ""
+						local line = string.format("%s @ %s%s (%s)", tostring(r.name), tostring(r.field), tStr, coord)
+						logger.log("Rune #" .. i .. ": " .. line)
+						if i <= 6 then
+							table.insert(lines, line)
+						end
+					end
+					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
+					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+				end)
+
+				task.spawn(function()
+					task.wait(2)
+					refreshStatus()
+				end)
+			end)()
+
 			do
 				local rbcFolder = controls.rbc.AddFolder("Robo Bear Challenge")
 				local rbcQuestFolder = controls.rbc.AddFolder("Quest Settings", true)
@@ -75018,6 +75522,11 @@ Are you sure you want to enable it?]])
 					Glitter = "2542899798",
 					Glue = "2504978518",
 					Oil = "2545746569",
+					["Rune Shards"] = "104576490572761",
+					["Slot Swapper"] = "109523888477729",
+					["Bloom Shaker"] = "102919124614648",
+					["Nectar Shower Vial"] = "131089799487446",
+					["Choose-A-Mythic Egg"] = "136537739343771",
 				}
 
 				detectedFolder.AddDropdown("Rares List", eggIconIds, true, function(selectedRares)
