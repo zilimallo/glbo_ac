@@ -44611,15 +44611,41 @@ do
 			end
 		end,
 		StationSpawn = function(stationData)
-			tracked.marks[stationData.Id] = { Position = stationData.Model.Base.Position, Size = Vector2.new(stationData.Radius, 0) }
-			local now = os.clock()
-
-			while not stationData.Model:FindFirstChild("Sign") and os.clock() - now < 1 do
-				RunService.Heartbeat:Wait()
+			if type(stationData) ~= "table" or stationData.Id == nil then
+				return
 			end
+			local model = stationData.Model
+			local base = model and model:FindFirstChild("Base")
+			local pos = (base and base.Position) or stationData.Position or stationData.Pos
+			if not pos then
+				return
+			end
+			local now = os.clock()
+			local expires = now + 25
+			local serverTime = workspace:FindFirstChild("ServerTime")
+			if type(stationData.EndTime) == "number" and serverTime then
+				local left = stationData.EndTime - serverTime.Value
+				if left > 0 and left < 120 then
+					expires = now + left + 2
+				end
+			elseif type(stationData.Duration) == "number" and stationData.Duration > 0 then
+				expires = now + stationData.Duration + 2
+			elseif type(stationData.Dur) == "number" and stationData.Dur > 0 then
+				expires = now + stationData.Dur + 2
+			end
+			-- AreaRing.Size.X is diameter (2 * Radius); store diameter here so overlap and questTasks:check match.
+			local diameter = (tonumber(stationData.Radius) or 10) * 2
+			tracked.marks[stationData.Id] = { Position = pos, Size = Vector2.new(diameter, 0), Expires = expires }
 
-			if not (not tracked or stationData.Model.Sign.FrontDecal.Texture ~= "http://www.roblox.com/asset/?id=8173559749") then
-				tracked.precisemark[stationData.Id] = true
+			if model then
+				while not model:FindFirstChild("Sign") and os.clock() - now < 1 do
+					RunService.Heartbeat:Wait()
+				end
+				local sign = model:FindFirstChild("Sign")
+				local decal = sign and sign:FindFirstChild("FrontDecal")
+				if tracked and decal and decal.Texture == "http://www.roblox.com/asset/?id=8173559749" then
+					tracked.precisemark[stationData.Id] = true
+				end
 			end
 		end,
 		TokenSpawn = function(tokenData)
@@ -49083,7 +49109,7 @@ end
 			end
 
 			for _, item in ipairs(quest.items) do
-				local radius = quest.itemtype == "marks" and item.Size.X / 2 - 2 or 10
+				local radius = quest.itemtype == "marks" and math.max(4, item.Size.X / 2 - 2) or 10
 				if not (math.abs(queryPosition.X - item.Position.X) < radius) then
 					continue
 				end
@@ -49186,52 +49212,57 @@ end
 						elseif not cfg.autofarm.farmmarks then
 							quest.items = nil
 						else
+							local now = os.clock()
+							local activeMarks = {}
+							local staleKeys = {}
+
 							for k, mark in pairs(tracked.marks) do
-								if type(k) == "number" then
-									k = mark
+								local entry = type(mark) == "table" and mark or k
+								local alive = entry ~= nil and ((typeof(entry) == "Instance" and entry.Parent ~= nil) or (type(entry) == "table" and (not entry.Expires or now < entry.Expires)))
+								if not alive then
+									table.insert(staleKeys, k)
+								elseif entry.Position and entry.Size and getFieldAt(entry.Position) == currentField then
+									table.insert(activeMarks, entry)
+								end
+							end
+
+							for _, staleKey in ipairs(staleKeys) do
+								tracked.marks[staleKey] = nil
+								tracked.precisemark[staleKey] = nil
+							end
+
+							for _, m1 in ipairs(activeMarks) do
+								local group = {}
+
+								for _, m2 in ipairs(activeMarks) do
+									if (m1.Position - m2.Position).magnitude < m1.Size.X / 2 + m2.Size.X / 2 then
+										table.insert(group, m2)
+									end
 								end
 
-								if getFieldAt(k.Position) == currentField then
-									local group = {}
+								if #items < #group then
+									items = group
+								elseif #group == #items and #group > 0 then
+									local nearestNew = nil
+									local nearestOverlap = nil
 
-									for k2, mark2 in pairs(tracked.marks) do
-										if type(k2) == "number" then
-											k2 = mark2
-										end
+									for _, candidate in ipairs(group) do
+										local distance = distanceTo(candidate.Position, true)
 
-										if getFieldAt(k2.Position) == currentField then
-											if (k.Position - k2.Position).magnitude < k.Size.X / 2 + k2.Size.X / 2 then
-												table.insert(group, k2)
-											end
+										if not nearestNew or distance < nearestNew.d then
+											nearestNew = { d = distance, v = candidate }
 										end
 									end
 
-									if not (#items < #group) then
-										if #group == #items then
-											local nearestNew = nil
-											local nearestOverlap = nil
+									for _, item in ipairs(items) do
+										local distance = distanceTo(item.Position, true)
 
-											for _, candidate in ipairs(group) do
-												local distance = distanceTo(candidate.Position, true)
-
-												if not nearestNew or distance < nearestNew.d then
-													nearestNew = { d = distance, v = candidate }
-												end
-											end
-
-											for _, item in ipairs(items) do
-												local distance = distanceTo(item.Position, true)
-
-												if not nearestOverlap or distance < nearestOverlap.d then
-													nearestOverlap = { d = distance, v = item }
-												end
-											end
+										if not nearestOverlap or distance < nearestOverlap.d then
+											nearestOverlap = { d = distance, v = item }
 										end
-									else
-										items = group
 									end
 
-									if not (not nearestnew or not nearestoverlap or not (nearestnew.d < nearestoverlap.d)) then
+									if nearestNew and nearestOverlap and nearestNew.d < nearestOverlap.d then
 										items = group
 									end
 								end
@@ -74263,24 +74294,26 @@ Are you sure you want to enable it?]])
 							local L = require(ReplicatedStorage.ClientScripts.Listeners.StationsListener).Actions
 
 							if not isfunctionhooked(L.Spawn) then
-								local l
+								local origSpawn
 
-								l = hookfunction(L.Spawn, function(u)
+								origSpawn = hookfunction(L.Spawn, function(u)
 									if tracked then
 										tokenFilter.StationSpawn(u)
 									else
-										return l(l)
+										return origSpawn(u)
 									end
 								end)
 
-								local l
+								local origDestroy
 
-								l = hookfunction(L.AnimDestroy, function(u)
+								origDestroy = hookfunction(L.AnimDestroy, function(u)
 									if tracked then
-										tracked.precisemark[u.Id] = nil
-										tracked.marks[u.Id] = nil
+										if type(u) == "table" and u.Id ~= nil then
+											tracked.precisemark[u.Id] = nil
+											tracked.marks[u.Id] = nil
+										end
 									else
-										return l(l)
+										return origDestroy(u)
 									end
 								end)
 
