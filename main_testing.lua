@@ -7355,6 +7355,7 @@ do
 			treasureTries = {},
 			eggIconMap = nil,
 			anomalyLog = {},
+			remoteLog = {},
 			captureActive = false,
 			captureStart = 0,
 			captureEnd = 0,
@@ -7484,6 +7485,7 @@ do
 				field = fieldName,
 				pos = pos,
 				timer = timerText,
+				shape = inst and inst:GetAttribute("Shape") or nil,
 			}
 		end
 
@@ -7657,6 +7659,17 @@ do
 			end
 		end
 
+		local function pushRemoteLine(msg)
+			local stamp = beesmas26.captureActive and string.format("[+%.1fs]", os.clock() - beesmas26.captureStart) or os.date("[%H:%M:%S]")
+			table.insert(beesmas26.remoteLog, stamp .. " " .. tostring(msg))
+			if #beesmas26.remoteLog > 200 then
+				table.remove(beesmas26.remoteLog, 1)
+			end
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+		end
+
 		local ignoredNames = {
 			C = true,
 			["Smoke Puff"] = true,
@@ -7666,6 +7679,9 @@ do
 			Orb = true,
 			PopStars = true,
 			WTs = true,
+			Thorn = true,
+			WarningDisk = true,
+			Giftbox = true,
 		}
 
 		function beesmas26.stopAnomalyCapture(notifyDone)
@@ -7724,9 +7740,10 @@ do
 							if ignoredNames[n] then
 								return
 							end
-							if label == "Particles" and n == "Part" then
-								beesmas26.captureNoiseCount.pPart = (beesmas26.captureNoiseCount.pPart or 0) + 1
-								if beesmas26.captureNoiseCount.pPart > 5 then
+							if label == "Particles" then
+								local pKey = "p_" .. n
+								beesmas26.captureNoiseCount[pKey] = (beesmas26.captureNoiseCount[pKey] or 0) + 1
+								if beesmas26.captureNoiseCount[pKey] > 6 then
 									return
 								end
 							end
@@ -7754,7 +7771,7 @@ do
 						end
 						local ln = string.lower(d.Name)
 						if string.find(ln, "minigame", 1, true) or string.find(ln, "anomaly", 1, true) or string.find(ln, "sunflower", 1, true) or string.find(ln, "beam", 1, true) or string.find(ln, "bamboo", 1, true) or string.find(ln, "bramble", 1, true) then
-							pushAnomalyLine("GUI " .. d:GetFullName() .. "[" .. d.ClassName .. "]")
+							pushRemoteLine("GUI " .. d:GetFullName() .. "[" .. d.ClassName .. "]")
 						end
 					end))
 				end
@@ -7795,9 +7812,17 @@ do
 			else
 				table.insert(out, "LiveRunes: 0")
 			end
-			table.insert(out, "--- CAPTURED EVENTS (" .. #beesmas26.anomalyLog .. ") ---")
+			table.insert(out, "--- REMOTE & GUI EVENTS (" .. #beesmas26.remoteLog .. ") ---")
+			if #beesmas26.remoteLog == 0 then
+				table.insert(out, "(No remote/GUI anomaly events yet)")
+			else
+				for _, line in ipairs(beesmas26.remoteLog) do
+					table.insert(out, line)
+				end
+			end
+			table.insert(out, "--- WORLD OBJECTS (" .. #beesmas26.anomalyLog .. ") ---")
 			if #beesmas26.anomalyLog == 0 then
-				table.insert(out, "(No anomaly events captured yet)")
+				table.insert(out, "(No world events captured yet)")
 			else
 				for _, line in ipairs(beesmas26.anomalyLog) do
 					table.insert(out, line)
@@ -7830,7 +7855,7 @@ do
 						if triggerEvents[evName] and not beesmas26.captureActive then
 							beesmas26.startAnomalyCapture("Remote: " .. evName, 60, false)
 						end
-						pushAnomalyLine("EVENT " .. evName .. "(" .. table.concat(parts, " | ") .. ")")
+						pushRemoteLine("EVENT " .. evName .. "(" .. table.concat(parts, " | ") .. ")")
 					end))
 				end
 			end
@@ -73820,7 +73845,7 @@ which bees and get all 3 targets if
 					statusLbl.Text = string.format("Treasures left: %d (Claimed: %d) | Live Runes: %d", uncollected, claimed, liveRunes)
 
 					local anom = state.lastAnomaly
-					local logCount = (b26 and type(b26.anomalyLog) == "table") and #b26.anomalyLog or 0
+					local logCount = (b26 and type(b26.anomalyLog) == "table" and #b26.anomalyLog or 0) + (b26 and type(b26.remoteLog) == "table" and #b26.remoteLog or 0)
 					if b26 and b26.captureActive then
 						local rem = math.max(0, math.ceil((b26.captureEnd or os.clock()) - os.clock()))
 						anomalyLbl.Text = string.format("Capturing Anomaly (%ds) | Log: %d lines", rem, logCount)
@@ -73908,7 +73933,8 @@ which bees and get all 3 targets if
 					for i, r in ipairs(found) do
 						local coord = r.pos and string.format("%.0f, %.0f, %.0f", r.pos.X, r.pos.Y, r.pos.Z) or "?"
 						local tStr = (r.timer and r.timer ~= "") and (" | " .. r.timer) or ""
-						local line = string.format("%s @ %s%s (%s)", tostring(r.name), tostring(r.field), tStr, coord)
+						local sStr = r.shape and (" | Shape=" .. tostring(r.shape)) or ""
+						local line = string.format("%s @ %s%s%s (%s)", tostring(r.name), tostring(r.field), tStr, sStr, coord)
 						logger.log((silentIfEmpty and "[Auto Rune Scan] " or "Rune #" .. i .. ": ") .. line)
 						if i <= 6 then
 							table.insert(lines, line)
@@ -73987,9 +74013,10 @@ which bees and get all 3 targets if
 					end
 					local text = b26.formatAnomalyExport()
 					local copyFn = setclipboard or toclipboard
+					local totalLines = #b26.anomalyLog + #(b26.remoteLog or {})
 					if copyFn then
 						pcall(copyFn, text)
-						ui.Notify("Anomaly Log", string.format("Copied %d lines to clipboard!", #b26.anomalyLog))
+						ui.Notify("Anomaly Log", string.format("Copied %d lines (%d remote) to clipboard!", totalLines, #(b26.remoteLog or {})))
 					else
 						print(text)
 						ui.Notify("Anomaly Log", "Clipboard unsupported; printed to console.")
@@ -74009,6 +74036,7 @@ which bees and get all 3 targets if
 					local b26 = state.beesmas26
 					if b26 then
 						b26.anomalyLog = {}
+						b26.remoteLog = {}
 					end
 					table.clear(seenRuneSnapshots)
 					state.lastAnomaly = nil
