@@ -7353,6 +7353,12 @@ do
 			treasureCooldown = {},
 			treasureTries = {},
 			eggIconMap = nil,
+			anomalyLog = {},
+			captureActive = false,
+			captureStart = 0,
+			captureEnd = 0,
+			captureToken = 0,
+			captureNoiseCount = {},
 		}
 		state.beesmas26 = beesmas26
 
@@ -7589,6 +7595,7 @@ do
 						if logger.anomalyEvent then
 							logger.anomalyEvent(text)
 						end
+						beesmas26.startAnomalyCapture("Alert: " .. tostring(fieldName), 60, false)
 						if beesmas26.refreshUi then
 							pcall(beesmas26.refreshUi)
 						end
@@ -7597,7 +7604,239 @@ do
 			end))
 		end
 
+		local function serVal(v, depth)
+			if depth <= 0 then
+				return type(v)
+			end
+			local tv = typeof(v)
+			if tv == "Vector3" then
+				return string.format("V3(%.1f,%.1f,%.1f)", v.X, v.Y, v.Z)
+			elseif tv == "CFrame" then
+				local p = v.Position
+				return string.format("CF(%.1f,%.1f,%.1f)", p.X, p.Y, p.Z)
+			elseif tv == "Instance" then
+				return v:GetFullName() .. "[" .. v.ClassName .. "]"
+			elseif type(v) == "table" then
+				local parts, n = {}, 0
+				for k, val in pairs(v) do
+					n += 1
+					if n > 12 then
+						table.insert(parts, "...")
+						break
+					end
+					table.insert(parts, tostring(k) .. "=" .. serVal(val, depth - 1))
+				end
+				return "{" .. table.concat(parts, ", ") .. "}"
+			end
+			return tostring(v)
+		end
+
+		local function fmtInstPos(inst)
+			if inst:IsA("BasePart") then
+				local p = inst.Position
+				return string.format("%.1f,%.1f,%.1f (sz=%.1f,%.1f,%.1f)", p.X, p.Y, p.Z, inst.Size.X, inst.Size.Y, inst.Size.Z)
+			elseif inst:IsA("Model") then
+				local ok, cf = pcall(inst.GetPivot, inst)
+				if ok and cf then
+					local p = cf.Position
+					return string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z)
+				end
+			end
+			return "?"
+		end
+
+		local function pushAnomalyLine(msg)
+			local stamp = beesmas26.captureActive and string.format("[+%.1fs]", os.clock() - beesmas26.captureStart) or os.date("[%H:%M:%S]")
+			table.insert(beesmas26.anomalyLog, stamp .. " " .. tostring(msg))
+			if #beesmas26.anomalyLog > 250 then
+				table.remove(beesmas26.anomalyLog, 1)
+			end
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+		end
+
+		local ignoredNames = {
+			C = true,
+			["Smoke Puff"] = true,
+			Snowflakes = true,
+			DustBunnyInstance = true,
+			OilGlob = true,
+			Orb = true,
+			PopStars = true,
+			WTs = true,
+		}
+
+		function beesmas26.stopAnomalyCapture(notifyDone)
+			beesmas26.captureActive = false
+			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapRunes", "anomalyCapGui" }) do
+				connections:Cancel(key)
+			end
+			for _, c in ipairs(workspace:GetChildren()) do
+				local ln = string.lower(c.Name)
+				if string.find(ln, "sun", 1, true) or string.find(ln, "beam", 1, true) or string.find(ln, "ray", 1, true) or string.find(ln, "anom", 1, true) or string.find(ln, "bamboo", 1, true) or string.find(ln, "bramble", 1, true) or string.find(ln, "shoot", 1, true) then
+					pushAnomalyLine("SNAP WS." .. c.Name .. "[" .. c.ClassName .. "] pos=" .. fmtInstPos(c))
+				end
+			end
+			pushAnomalyLine("=== CAPTURE END ===")
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+			if notifyDone then
+				local text = beesmas26.formatAnomalyExport()
+				local copyFn = setclipboard or toclipboard
+				if copyFn then
+					pcall(copyFn, text)
+				end
+				if ui and ui.Notify then
+					ui.Notify("Anomaly Capture Done", string.format("Captured %d lines%s", #beesmas26.anomalyLog, copyFn and " & copied to clipboard!" or "."))
+				end
+			end
+		end
+
+		function beesmas26.startAnomalyCapture(reason, durationSec, notifyWhenDone)
+			local dur = tonumber(durationSec) or 60
+			local nowC = os.clock()
+			beesmas26.captureToken += 1
+			local myToken = beesmas26.captureToken
+			beesmas26.captureEnd = math.max(beesmas26.captureEnd, nowC + dur)
+
+			if not beesmas26.captureActive then
+				beesmas26.captureActive = true
+				beesmas26.captureStart = nowC
+				beesmas26.captureNoiseCount = {}
+				table.insert(beesmas26.anomalyLog, string.format("=== ANOMALY CAPTURE (%s @ %s) ===", tostring(reason or "Auto"), os.date("%H:%M:%S")))
+				if #beesmas26.anomalyLog > 250 then
+					table.remove(beesmas26.anomalyLog, 1)
+				end
+
+				local function watchCap(connKey, label, folder)
+					if not folder then
+						return
+					end
+					connections:Add(connKey, folder.ChildAdded:Connect(function(c)
+						task.defer(function()
+							if not beesmas26.captureActive or not c or not c.Parent then
+								return
+							end
+							local n = c.Name
+							if ignoredNames[n] then
+								return
+							end
+							if label == "Particles" and n == "Part" then
+								beesmas26.captureNoiseCount.pPart = (beesmas26.captureNoiseCount.pPart or 0) + 1
+								if beesmas26.captureNoiseCount.pPart > 5 then
+									return
+								end
+							end
+							local kids = {}
+							for _, d in ipairs(c:GetDescendants()) do
+								if #kids < 8 then
+									table.insert(kids, d.Name .. "[" .. d.ClassName .. "]")
+								end
+							end
+							pushAnomalyLine("ADD " .. label .. "." .. n .. "[" .. c.ClassName .. "] pos=" .. fmtInstPos(c) .. (#kids > 0 and (" kids=" .. table.concat(kids, ",")) or ""))
+						end)
+					end))
+				end
+
+				watchCap("anomalyCapWS", "WS", workspace)
+				watchCap("anomalyCapParticles", "Particles", workspace:FindFirstChild("Particles"))
+				watchCap("anomalyCapHappenings", "Happenings", workspace:FindFirstChild("Happenings"))
+				watchCap("anomalyCapRunes", "PlayerRunes", workspace:FindFirstChild("PlayerRunes"))
+
+				local pg = localPlayer:FindFirstChild("PlayerGui")
+				if pg then
+					connections:Add("anomalyCapGui", pg.DescendantAdded:Connect(function(d)
+						if not beesmas26.captureActive then
+							return
+						end
+						local ln = string.lower(d.Name)
+						if string.find(ln, "minigame", 1, true) or string.find(ln, "anomaly", 1, true) or string.find(ln, "sunflower", 1, true) or string.find(ln, "beam", 1, true) or string.find(ln, "bamboo", 1, true) or string.find(ln, "bramble", 1, true) then
+							pushAnomalyLine("GUI " .. d:GetFullName() .. "[" .. d.ClassName .. "]")
+						end
+					end))
+				end
+
+				logger.log(string.format("Anomaly capture started (%s, %ds)", tostring(reason or "Auto"), dur))
+			end
+
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+
+			task.delay(dur, function()
+				if beesmas26.captureActive and beesmas26.captureToken == myToken then
+					beesmas26.stopAnomalyCapture(notifyWhenDone)
+				end
+			end)
+		end
+
+		function beesmas26.formatAnomalyExport()
+			local out = { "=== BEESMAS 2026 ANOMALY & RUNE LOG ===" }
+			local anom = state.lastAnomaly
+			if type(anom) == "table" and anom.field then
+				table.insert(out, string.format("LastAnomaly: %s | player=%s | text=%s", tostring(anom.field), tostring(anom.player), tostring(anom.text)))
+			else
+				table.insert(out, "LastAnomaly: None")
+			end
+			local runesFolder = workspace:FindFirstChild("PlayerRunes")
+			if runesFolder and #runesFolder:GetChildren() > 0 then
+				for _, r in ipairs(runesFolder:GetChildren()) do
+					local info = beesmas26.describeRune(r)
+					local attrs = {}
+					for k, v in pairs(r:GetAttributes()) do
+						table.insert(attrs, tostring(k) .. "=" .. tostring(v))
+					end
+					local coord = info.pos and string.format("%.1f,%.1f,%.1f", info.pos.X, info.pos.Y, info.pos.Z) or "?"
+					table.insert(out, string.format("LiveRune: %s @ %s | timer=%s | pos=%s | attrs={%s}", tostring(info.name), tostring(info.field), tostring(info.timer), coord, table.concat(attrs, ",")))
+				end
+			else
+				table.insert(out, "LiveRunes: 0")
+			end
+			table.insert(out, "--- CAPTURED EVENTS (" .. #beesmas26.anomalyLog .. ") ---")
+			if #beesmas26.anomalyLog == 0 then
+				table.insert(out, "(No anomaly events captured yet)")
+			else
+				for _, line in ipairs(beesmas26.anomalyLog) do
+					table.insert(out, line)
+				end
+			end
+			return table.concat(out, "\n")
+		end
+
+		local function bindAnomalyRemotes()
+			local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
+			if not eventsFolder then
+				return
+			end
+			local triggerEvents = {
+				SunflowerBeamsAnomalyEvent = true,
+				BambooMinigameEvent = true,
+				BrambleAnomalyEvent = true,
+				RuneActivatedEvent = true,
+				AnomalyRankRewardEvent = true,
+			}
+			for _, evName in ipairs({ "SunflowerBeamsAnomalyEvent", "BambooMinigameEvent", "BrambleAnomalyEvent", "RuneActivatedEvent", "AnomalyRankRewardEvent", "RuneEvent" }) do
+				local connKey = "anomEv_" .. evName
+				local ev = eventsFolder:FindFirstChild(evName)
+				if ev and ev:IsA("RemoteEvent") and not connections:Get(connKey) then
+					connections:Add(connKey, ev.OnClientEvent:Connect(function(...)
+						local parts = {}
+						for _, a in ipairs({ ... }) do
+							table.insert(parts, serVal(a, 2))
+						end
+						if triggerEvents[evName] and not beesmas26.captureActive then
+							beesmas26.startAnomalyCapture("Remote: " .. evName, 60, false)
+						end
+						pushAnomalyLine("EVENT " .. evName .. "(" .. table.concat(parts, " | ") .. ")")
+					end))
+				end
+			end
+		end
+
 		bindAnomalyAlerts()
+		bindAnomalyRemotes()
 	end
 
 	do
@@ -73580,11 +73819,15 @@ which bees and get all 3 targets if
 					statusLbl.Text = string.format("Treasures left: %d (Claimed: %d) | Live Runes: %d", uncollected, claimed, liveRunes)
 
 					local anom = state.lastAnomaly
-					if type(anom) == "table" and anom.field then
+					local logCount = (b26 and type(b26.anomalyLog) == "table") and #b26.anomalyLog or 0
+					if b26 and b26.captureActive then
+						local rem = math.max(0, math.ceil((b26.captureEnd or os.clock()) - os.clock()))
+						anomalyLbl.Text = string.format("Capturing Anomaly (%ds) | Log: %d lines", rem, logCount)
+					elseif type(anom) == "table" and anom.field then
 						local ago = math.max(0, os.time() - (anom.time or os.time()))
-						anomalyLbl.Text = string.format("Last Anomaly: %s (%s, %ds ago)", tostring(anom.field), tostring(anom.player or "?"), ago)
+						anomalyLbl.Text = string.format("Last: %s (%s, %ds) | Log: %d", tostring(anom.field), tostring(anom.player or "?"), ago, logCount)
 					else
-						anomalyLbl.Text = "Last Anomaly: None"
+						anomalyLbl.Text = string.format("Last Anomaly: None | Log: %d lines", logCount)
 					end
 					return uncollected, claimed, liveRunes
 				end
@@ -73685,6 +73928,42 @@ which bees and get all 3 targets if
 					end
 					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
 					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+				end)
+
+				trFolder.AddButton("Copy Anomaly Log", function()
+					local b26 = state.beesmas26
+					if not b26 or not b26.formatAnomalyExport then
+						ui.Notify("Anomaly Log", "Recorder unavailable.")
+						return
+					end
+					local text = b26.formatAnomalyExport()
+					local copyFn = setclipboard or toclipboard
+					if copyFn then
+						pcall(copyFn, text)
+						ui.Notify("Anomaly Log", string.format("Copied %d lines to clipboard!", #b26.anomalyLog))
+					else
+						print(text)
+						ui.Notify("Anomaly Log", "Clipboard unsupported; printed to console.")
+					end
+				end)
+
+				trFolder.AddButton("Capture 45s Now", function()
+					local b26 = state.beesmas26
+					if not b26 or not b26.startAnomalyCapture then
+						return
+					end
+					b26.startAnomalyCapture("Manual", 45, true)
+					ui.Notify("Anomaly Capture", "Recording for 45s...\nAuto-copies to clipboard when done.")
+				end)
+
+				trFolder.AddButton("Clear Anomaly Log", function()
+					local b26 = state.beesmas26
+					if b26 then
+						b26.anomalyLog = {}
+					end
+					state.lastAnomaly = nil
+					refreshStatus()
+					ui.Notify("Anomaly Log", "Cleared captured log.")
 				end)
 
 				task.spawn(function()
