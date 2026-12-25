@@ -160,6 +160,7 @@ local cfg = {
 		precisemin = 30,
 		farmpuppyball = true,
 		farmshowers = true,
+		farmlobs = false,
 		farmtriangulate = false,
 		farmclouds = true,
 		farmballoons2 = false,
@@ -2591,7 +2592,7 @@ do
 		group("Token objects","tokens tokenlink")
 		group("Dupes & Smiley","dupedbear dupedsmiley dupedtokens")
 		group("Precise & marks","precise precise2 precisemark marks triangulate")
-		group("Field effects","flames balloons bubbles clouds petals fuzzbombs blooms leaves showers")
+		group("Field effects","flames balloons bubbles clouds petals fuzzbombs blooms leaves showers lobs")
 		group("Coconuts & abilities","coconuts combococonuts puppyball guiding meteors")
 		group("Field events","planters sprouts puffshrooms stickers fireflies sprinklers totems runes treasures")
 		group("Enemies","mobs aphids vicious giftedvicious windy windymob")
@@ -7240,6 +7241,7 @@ do
 		puffshrooms = {},
 		puppyball = {},
 		showers = {},
+		lobs = {},
 		slots = {},
 		snowbear = {},
 		sprinklers = {},
@@ -8039,6 +8041,89 @@ do
 
 		bindAnomalyAlerts()
 		bindAnomalyRemotes()
+
+		local function bindLobFx()
+			local fxEv = ReplicatedStorage:FindFirstChild("Events") and ReplicatedStorage.Events:FindFirstChild("LocalFX")
+			if not fxEv or not fxEv:IsA("RemoteEvent") or connections:Get("lobFx") then
+				return
+			end
+			local lobPathMod = nil
+			pcall(function()
+				local m = ReplicatedStorage:FindFirstChild("LobPath")
+				if m then
+					lobPathMod = require(m)
+				end
+			end)
+			local loggedLobSchema = false
+			connections:Add("lobFx", fxEv.OnClientEvent:Connect(function(effectName, effectData)
+				if effectName ~= "Lob" or not cfg.autofarm.farmlobs or type(effectData) ~= "table" then
+					return
+				end
+				if not loggedLobSchema then
+					loggedLobSchema = true
+					local ks = {}
+					for k, v in pairs(effectData) do
+						if #ks < 16 then
+							table.insert(ks, tostring(k) .. "=" .. serVal(v, 1))
+						end
+					end
+					table.sort(ks)
+					logger.log("Lob FX schema: {" .. table.concat(ks, ", ") .. "}")
+				end
+				if effectData.Player and effectData.Player ~= localPlayer then
+					return
+				end
+				if effectData.Owner and effectData.Owner ~= localPlayer then
+					return
+				end
+				if effectData.UserId and effectData.UserId ~= localPlayer.UserId then
+					return
+				end
+				if typeof(effectData.Target) == "Instance" and effectData.Target:IsA("Player") and effectData.Target ~= localPlayer then
+					return
+				end
+
+				local landPos = nil
+				if lobPathMod and lobPathMod.CatchSpotAt then
+					local okSpot, spot = pcall(lobPathMod.CatchSpotAt, effectData)
+					if okSpot and typeof(spot) == "Vector3" then
+						landPos = spot
+					end
+				end
+				if not landPos then
+					for _, key in ipairs({ "EndPos", "TargetPos", "LandPos", "CatchPos", "End", "To", "Dest", "Pos", "Target" }) do
+						if typeof(effectData[key]) == "Vector3" then
+							landPos = effectData[key]
+							break
+						end
+					end
+				end
+				if not landPos then
+					return
+				end
+
+				local dur = tonumber(effectData.FlightTime or effectData.Dur or effectData.Duration)
+					or (lobPathMod and tonumber(lobPathMod.FLIGHT_TIME))
+					or 2
+				local nowC = os.clock()
+				local lobEntry = {
+					Name = true,
+					Position = landPos,
+					Start = nowC,
+					Expires = nowC + dur + 0.6,
+					kind = "fx",
+				}
+				tracked.lobs[lobEntry] = lobEntry
+				threadCount += 1
+				threads.list[threadCount] = task.delay(dur + 0.6, function()
+					if tracked and tracked.lobs then
+						tracked.lobs[lobEntry] = nil
+					end
+				end)
+			end))
+		end
+
+		bindLobFx()
 	end
 
 	do
@@ -8302,6 +8387,24 @@ do
 			tracked.avoid[n] = 22
 		elseif L == "PetalPart" and (cfg.autofarm.farmpetals or cfg.autoquest.blooms) then
 			tracked.petals[n] = true
+		elseif L == "ShadowDisc" and cfg.autofarm.farmlobs then
+			tracked.lobs[n] = { start = os.clock(), kind = "disc" }
+		elseif L == "Ball" and cfg.autofarm.farmlobs then
+			task.defer(function()
+				if n and n.Parent and tracked and tracked.lobs and (n:FindFirstChild("FrontDecal") or n:FindFirstChild("BackDecal")) then
+					tracked.lobs[n] = { start = os.clock(), kind = "ball" }
+				end
+			end)
+		elseif cfg.autofarm.farmlobs and (n:IsA("Model") or n:IsA("Folder")) then
+			task.defer(function()
+				if not n or not n.Parent or not tracked or not tracked.lobs then
+					return
+				end
+				local disc = n:FindFirstChild("ShadowDisc", true)
+				if disc and disc:IsA("BasePart") then
+					tracked.lobs[disc] = { start = os.clock(), kind = "disc", owner = n }
+				end
+			end)
 		end
 	end))
 
@@ -8351,6 +8454,14 @@ do
 			tracked.avoid[n] = nil
 		elseif H == "PetalPart" then
 			tracked.petals[n] = nil
+		elseif H == "ShadowDisc" or H == "Ball" then
+			tracked.lobs[n] = nil
+		elseif n:IsA("Model") or n:IsA("Folder") then
+			for k, meta in pairs(tracked.lobs) do
+				if type(meta) == "table" and meta.owner == n then
+					tracked.lobs[k] = nil
+				end
+			end
 		end
 	end))
 
@@ -51315,6 +51426,13 @@ end
 					end
 				end
 
+				if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
+					local lobTarget = state.beesmas26.pickLob(opts)
+					if lobTarget then
+						return "Lob", lobTarget
+					end
+				end
+
 				if not (not bestPrecise or not (bestPrecise.name == "Precise" or not not (preciseCount > 2))) then
 					return bestPrecise.name, bestPrecise.v
 				end
@@ -52586,6 +52704,13 @@ end
 
 							if bestTarget then
 								return "Shower", bestTarget.v
+							end
+						end
+
+						if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
+							local lobTarget = state.beesmas26.pickLob(opts)
+							if lobTarget then
+								return "Lob", lobTarget
 							end
 						end
 
@@ -53877,6 +54002,13 @@ end
 
 				if bestTarget then
 					return "Shower", bestTarget.v
+				end
+			end
+
+			if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
+				local lobTarget = state.beesmas26.pickLob(opts)
+				if lobTarget then
+					return "Lob", lobTarget
 				end
 			end
 
@@ -55611,6 +55743,97 @@ end
 			return tokenSys.collect(token)
 		end
 
+		if state.beesmas26 then
+			local b26Lob = state.beesmas26
+
+			b26Lob.pickLob = function(opts)
+				if not tracked or not tracked.lobs then
+					return nil
+				end
+				local nowC = os.clock()
+				local ws = math.max(16, getHumanoid().WalkSpeed)
+				local hasDiscOnField = false
+				local validList = {}
+
+				for k, meta in pairs(tracked.lobs) do
+					local isFx = type(k) == "table" and k.Name == true
+					local alive = isFx and (not k.Expires or nowC < k.Expires) or (not isFx and k and k.Parent ~= nil)
+					local startT = isFx and k.Start or (type(meta) == "table" and meta.start or nowC)
+					if not alive or nowC - startT > 8 then
+						tracked.lobs[k] = nil
+					else
+						local pos = k.Position
+						local okField = (opts.ignorefield and getFieldAt(pos) ~= nil) or (not opts.ignorefield and getFieldAt(pos) == currentField)
+						if okField and (not opts.avoid or not isPathClear(pos, opts.avoid)) then
+							local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
+							if kind == "disc" then
+								hasDiscOnField = true
+							end
+							table.insert(validList, { target = k, pos = pos, kind = kind, startT = startT, expires = isFx and k.Expires or (startT + 2.6) })
+						end
+					end
+				end
+
+				local bestTarget, bestScore = nil, math.huge
+				for _, item in ipairs(validList) do
+					if hasDiscOnField and item.kind ~= "disc" then
+						continue
+					end
+					local dist = distanceTo(item.pos, true)
+					local walkTime = dist / ws
+					local remaining = math.max(0.25, item.expires - nowC)
+					if walkTime <= remaining + 0.65 then
+						local score = walkTime + (item.kind == "disc" and 0 or 0.4)
+						if score < bestScore then
+							bestScore = score
+							bestTarget = item.target
+						end
+					end
+				end
+				return bestTarget
+			end
+
+			b26Lob.collectLob = function(targetObject)
+				if not targetObject then
+					return false
+				end
+				local isFx = type(targetObject) == "table" and targetObject.Name == true
+				local startC = os.clock()
+				while true do
+					if state.stop then
+						return false
+					end
+					local alive = isFx and (tracked.lobs[targetObject] ~= nil and (not targetObject.Expires or os.clock() < targetObject.Expires))
+						or (not isFx and targetObject.Parent ~= nil)
+					if not alive then
+						break
+					end
+					if os.clock() - startC > 3.5 then
+						if isFx then
+							tracked.lobs[targetObject] = nil
+						end
+						break
+					end
+					local root = getRootPart()
+					local hum = getHumanoid()
+					if not root or not hum or hum.Health == 0 then
+						return false
+					end
+					local pos = targetObject.Position
+					local groundPos = Vector3.new(pos.X, root.Position.Y, pos.Z)
+					local horizDist = Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z).Magnitude
+					if horizDist > 3.5 then
+						hum:MoveTo(groundPos)
+						logger.moveSource("Lob", groundPos)
+					end
+					if not RunService.Heartbeat:Wait() then
+						return false
+					end
+				end
+				return true
+			end
+		end
+
 		collectTarget = function(options)
 			logger.startPick(options)
 			local targetKind, targetObject = pickTarget(options)
@@ -55626,6 +55849,10 @@ end
 
 			if targetKind == "Shower" then
 				return collectObject(targetObject, "showers", 5, true, nil, cfg.detected.fastshowertween)
+			end
+
+			if targetKind == "Lob" and state.beesmas26 and state.beesmas26.collectLob then
+				return state.beesmas26.collectLob(targetObject)
 			end
 
 			if targetKind == "Combo Coconut" then
@@ -71256,6 +71483,22 @@ which bees and get all 3 targets if
 				end, "autofarm", "farmpuppyball")
 
 				farmFolder.AddSwitch("Farm Showers", nil, "autofarm", "farmshowers")
+				farmFolder.AddSwitch("Farm Lobs", function(enabled)
+					if enabled and tracked and tracked.lobs then
+						local p = workspace:FindFirstChild("Particles")
+						if p then
+							for _, child in ipairs(p:GetChildren()) do
+								if child.Name == "ShadowDisc" and child:IsA("BasePart") then
+									tracked.lobs[child] = { start = os.clock(), kind = "disc" }
+								end
+							end
+						end
+					elseif not enabled and tracked and tracked.lobs then
+						table.clear(tracked.lobs)
+					end
+				end, "autofarm", "farmlobs", {
+					Tooltip = "Catches airborne Hive Combo Lobs/Globs\n(tracks ShadowDisc, Ball & LocalFX.Lob)\nusing pure Walk movement.",
+				})
 				farmFolder.AddSwitch("Farm Triangulate", nil, "autofarm", "farmtriangulate")
 
 				farmFolder.AddSwitch("Farm Under Clouds", function(n)
