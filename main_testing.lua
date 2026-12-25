@@ -57483,7 +57483,11 @@ if BlenderCommand then
 			local toyObject, position2, toyText, toyColor, text2, matchedKey, timeText, timeDigits, hours, minutes, strippedText, colonCount, seconds, now, ok2, ok3, activateButton, text, v155, v156, v157, v158, v159, v160, v161, v162, v163, now2, v164, now3, options, now4, v166, v167, v168, minigameLayer, now5, GuiGrid, v169, now6, now7, ok4, result, now8, ok5, result2
 
 			if name == "Ant Pass Dispenser" or name == "Robo Pass Dispenser" then
-				toyObject = workspace.Toys[name]
+				toyObject = workspace.Toys:FindFirstChild(name)
+				if not toyObject or not toyObject:FindFirstChild("Platform") then
+					toySelf.time[name] = os.clock()
+					return
+				end
 				position2 = toyObject.Platform.Position
 				if not ((name ~= "Free Ant Pass Dispenser" or not inventory:Has({ ["Ant Pass"] = 10 })) and (name ~= "Free Robo Pass Dispenser" or not inventory:Has({ ["Robo Pass"] = 10 }))) then
 					toySelf.time[name] = os.clock()
@@ -57787,32 +57791,31 @@ if BlenderCommand then
 							if name == "Honey Wreath" then
 								return true
 							end
-						elseif name == "Honeystorm" then
-							now8 = os.clock()
-							setField("Clover Field")
-							tokenPriority.sprout["1472135114"] = true
+							elseif name == "Honeystorm" then
+								now8 = os.clock()
+								setField("Clover Field")
+								local hadHoneyPrio = tokenPriority.sprout["1472135114"]
+								tokenPriority.sprout["1472135114"] = true
 
-							while os.clock() - now8 < 35 do
-								local heartbeat = RunService.Heartbeat
-								if not heartbeat:Wait() then
-									break
+								while os.clock() - now8 < 35 do
+									local heartbeat = RunService.Heartbeat
+									if not heartbeat:Wait() then
+										break
+									end
+
+									ok5, result2 = pcall(function()
+										goToField()
+										farmStep({ loot = true, loot2 = true })
+									end)
+
+									if not ok5 and not (result2 == "return" or string.find(result2, "invalid key to 'next'", 1, true)) then
+										task.wait()
+										logger.warn(result2)
+										task.wait(1)
+									end
 								end
 
-								ok5, result2 = pcall(function()
-									goToField()
-									farmStep({ loot = true, loot2 = true })
-								end)
-
-								if not ok5 and not (result2 == "return" or string.find(result2, "invalid key to 'next'", 1, true)) then
-									task.wait()
-									logger.warn(result2)
-									task.wait(1)
-								end
-							end
-
-							if not (not cfg.autofarm.prioritytokens or cfg.autofarm.prioritytokens["1472135114"]) then
-								tokenPriority.sprout["1472135114"] = nil
-							end
+								tokenPriority.sprout["1472135114"] = hadHoneyPrio
 						elseif name ~= "Snow Machine" then
 							if name ~= "Sprout Summoner" or not cfg.sprouts.enabled then
 								if string.find(name, "Instant Converter") then
@@ -57873,6 +57876,7 @@ if BlenderCommand then
 						else
 							now7 = os.clock()
 							setField("Blue Flower Field")
+							local hadSnowPrio = tokenPriority.sprout["6087969886"]
 							tokenPriority.sprout["6087969886"] = true
 
 							while os.clock() - now7 < 35 do
@@ -57893,7 +57897,7 @@ if BlenderCommand then
 								end
 							end
 
-							if not (not cfg.autofarm.prioritytokens or cfg.autofarm.prioritytokens["6087969886"]) then
+							if not hadSnowPrio and not (cfg.autofarm.prioritytokens and cfg.autofarm.prioritytokens.Snowflake) then
 								tokenPriority.sprout["6087969886"] = nil
 							end
 						end
@@ -57918,7 +57922,11 @@ if BlenderCommand then
 
 			if ok then
 				if not getTimer(name) or not (os.time() < getTimer(name)) then
-					toyObject = workspace.Toys[name]
+					toyObject = workspace.Toys:FindFirstChild(name)
+					if not toyObject or not toyObject:FindFirstChild("Platform") then
+						toySelf.time[name] = os.clock()
+						return
+					end
 					position2 = toyObject.Platform.Position
 					if not ((name ~= "Free Ant Pass Dispenser" or not inventory:Has({ ["Ant Pass"] = 10 })) and (name ~= "Free Robo Pass Dispenser" or not inventory:Has({ ["Robo Pass"] = 10 }))) then
 						toySelf.time[name] = os.clock()
@@ -58124,7 +58132,7 @@ if BlenderCommand then
 							v156 = string.gsub(string.gsub(text, "%(%d+ royal jell", ""), "%(rank", "")
 							v157 = string.match(v156, "%(([^)]+)%)")
 							if not v157 then
-								logger.warn(v156, color)
+								logger.warn(v156, tostring(activateButton.BackgroundColor3))
 								return
 							end
 							v158 = string.gsub(v157, "s", "")
@@ -58212,6 +58220,7 @@ if BlenderCommand then
 							elseif name == "Honeystorm" then
 								now8 = os.clock()
 								setField("Clover Field")
+								local hadHoneyPrio = tokenPriority.sprout["1472135114"]
 								tokenPriority.sprout["1472135114"] = true
 
 								while os.clock() - now8 < 35 do
@@ -58231,9 +58240,7 @@ if BlenderCommand then
 									end
 								end
 
-								if not (not cfg.autofarm.prioritytokens or cfg.autofarm.prioritytokens["1472135114"]) then
-									tokenPriority.sprout["1472135114"] = nil
-								end
+								tokenPriority.sprout["1472135114"] = hadHoneyPrio
 							elseif name ~= "Snow Machine" then
 								if name ~= "Sprout Summoner" or not cfg.sprouts.enabled then
 									if string.find(name, "Instant Converter") then
@@ -58294,6 +58301,7 @@ if BlenderCommand then
 							else
 								now7 = os.clock()
 								setField("Blue Flower Field")
+								local hadSnowPrio = tokenPriority.sprout["6087969886"]
 								tokenPriority.sprout["6087969886"] = true
 
 								while os.clock() - now7 < 35 do
@@ -58313,7 +58321,7 @@ if BlenderCommand then
 									end
 								end
 
-								if not (not cfg.autofarm.prioritytokens or cfg.autofarm.prioritytokens["6087969886"]) then
+								if not hadSnowPrio and not (cfg.autofarm.prioritytokens and cfg.autofarm.prioritytokens.Snowflake) then
 									tokenPriority.sprout["6087969886"] = nil
 								end
 							end
@@ -58347,7 +58355,7 @@ if BlenderCommand then
 				toyUse:Do("Glue Dispenser")
 			end
 
-			if not (not cfg.beesmas.gummybeacon or not cfg.beesmas.gummybeacon2 or not cfg.vars.cannon and cfg.vars.movement ~= "Tween") then
+			if state.beesmas and not (not cfg.beesmas.gummybeacon or not cfg.beesmas.gummybeacon2 or not cfg.vars.cannon and cfg.vars.movement ~= "Tween") then
 				toyUse:Do("Gummy Beacon")
 			end
 
@@ -58355,7 +58363,7 @@ if BlenderCommand then
 				toyUse:Do("Free Royal Jelly Dispenser")
 			end
 
-			if cfg.beesmas.gingerbreadhouse then
+			if state.beesmas and cfg.beesmas.gingerbreadhouse then
 				toyUse:Do("Gingerbread House")
 			end
 
@@ -58363,7 +58371,7 @@ if BlenderCommand then
 				toyUse:Do("Wealth Clock")
 			end
 
-			if cfg.beesmas.stockings then
+			if state.beesmas and cfg.beesmas.stockings then
 				toyUse:Do("Stockings")
 			end
 
@@ -58371,7 +58379,7 @@ if BlenderCommand then
 				toyUse:Do("Honeystorm")
 			end
 
-			if bees >= 15 and cfg.beesmas.snowmachine then
+			if state.beesmas and bees >= 15 and cfg.beesmas.snowmachine then
 				toyUse:Do("Snow Machine")
 			end
 
@@ -58379,11 +58387,11 @@ if BlenderCommand then
 				toyUse:Do("Blueberry Dispenser")
 			end
 
-			if bees >= 15 and cfg.beesmas.beesmasfeast then
+			if state.beesmas and bees >= 15 and cfg.beesmas.beesmasfeast then
 				toyUse:Do("Beesmas Feast")
 			end
 
-			if bees >= 30 and cfg.beesmas.onettlidart then
+			if state.beesmas and bees >= 30 and cfg.beesmas.onettlidart then
 				toyUse:Do("Onett's Lid Art")
 			end
 
@@ -58463,7 +58471,7 @@ if BlenderCommand then
 				toyUse:Do("Treat Dispenser")
 			end
 
-			if bees >= 15 and cfg.beesmas.samovar then
+			if state.beesmas and bees >= 15 and cfg.beesmas.samovar then
 				toyUse:Do("Samovar")
 			end
 
@@ -58580,7 +58588,7 @@ if BlenderCommand then
 				end
 			end
 
-			if bees >= 15 and cfg.beesmas.wintermm then
+			if state.beesmas and bees >= 15 and cfg.beesmas.wintermm then
 				toyUse:Do("Winter Memory Match")
 			end
 
@@ -58614,7 +58622,7 @@ if BlenderCommand then
 				toyUse:Do("Mega Memory Match")
 			end
 
-			if bees >= 15 and not (not cfg.beesmas.candles or not state.redhq) then
+			if state.beesmas and bees >= 15 and not (not cfg.beesmas.candles or not state.redhq) then
 				toyUse:Do("Honeyday Candles")
 			end
 
@@ -58707,7 +58715,7 @@ if BlenderCommand then
 		shouldConvert = function(v124, v125)
 			local bagFill = bagPercent()
 
-			if not (not v124 or not cfg.convert.convertHoney or not (not buffs.FestiveBlessing and not not (cfg.convert.convertHoneyAt <= bagFill))) then
+			if v124 and cfg.convert.convertHoney and not buffs.FestiveBlessing then
 				local ok25 = not cache.Materials.coconut
 
 				if not ok25 then
@@ -58724,7 +58732,7 @@ if BlenderCommand then
 					end
 
 					if ok24 then
-						if not (not cfg.beesmas.snowflake or not (not buffs.CoolBreeze and not not (cfg.beesmas.snowflakeAt <= bagFill))) then
+						if state.beesmas and cfg.beesmas.snowflake and not buffs.CoolBreeze and (cfg.beesmas.snowflakeAt or 95) <= bagFill then
 							local ok23 = not cache.Materials.snowflake
 
 							if not ok23 then
@@ -58740,7 +58748,7 @@ if BlenderCommand then
 							end
 						end
 
-						if not (not cfg.convert.coconut or not (cfg.convert.coconutAt <= bagFill)) then
+						if cfg.convert.coconut and (cfg.convert.coconutAt or 75) <= bagFill then
 							local ok22 = not cache.Materials.coconut
 
 							if not ok22 then
@@ -59275,7 +59283,7 @@ if BlenderCommand then
 						useItems({ Skip = true, Enzymes = true })
 					end
 
-					if not (not cfg.beesmas.coolbreeze or buffs.CoolBreeze) then
+					if state.beesmas and not (not cfg.beesmas.coolbreeze or buffs.CoolBreeze) then
 						local ok = not cache.Materials.snowflake
 
 						if not ok then
@@ -61645,7 +61653,7 @@ do
 				killCommando()
 			end
 
-			if not (not cfg.beesmas.snowbear or not (bees >= 5)) then
+			if state.beesmas and not (not cfg.beesmas.snowbear or not (bees >= 5)) then
 				local v131 = nil
 				local v132 = nil
 
@@ -61729,7 +61737,7 @@ do
 					setField("Spider Field")
 					local now = os.clock()
 
-					while not (not v131.Parent or not (os.clock() - now < 60)) do
+					while not (not v131.Parent or not (os.clock() - now < 95)) do
 						if not RunService.Heartbeat:Wait() then
 							break
 						end
@@ -61742,18 +61750,21 @@ do
 							useItems({ Skip = true, Stingers = snowbear, Starsaw = snowbear2 })
 						end
 
-						farmStep({ combatStep = true, loot = true, avoid = { [v132.Position] = v132.Size.X + 20 } })
+						local snowRoot = v131:FindFirstChild("HumanoidRootPart") or v132
+						farmStep({ combatStep = true, loot = true, avoid = snowRoot and { [snowRoot.Position] = snowRoot.Size.X + 20 } or nil })
 					end
 
-					local options = { ignoreprio = true, loot = true }
-					local now2 = os.clock()
+					if not v131.Parent then
+						local options = { ignoreprio = true, loot = true }
+						local now2 = os.clock()
 
-					while os.clock() - now2 < 8 do
-						if not RunService.Heartbeat:Wait() then
-							break
+						while os.clock() - now2 < 8 do
+							if not RunService.Heartbeat:Wait() then
+								break
+							end
+							goToField()
+							farmStep(options)
 						end
-						goToField()
-						farmStep(options)
 					end
 				end
 			end
@@ -62274,7 +62285,7 @@ do
 				"Grey Bloom",
 				"Violet Bloom",
 				"Pink Bloom",
-				"Merigold Bloom",
+				"Marigold Bloom",
 				"Periwinkle Bloom",
 			},
 			tools = {
@@ -62519,7 +62530,7 @@ do
 				Cyan = { "Stump Field", "Pumpkin Patch", "Pineapple Patch", "Blue Flower Field" },
 				Scarlet = { "Pepper Patch", "Mountain Top Field", "Rose Field" },
 				Violet = { "Rose Field", "Clover Field" },
-				Merigold = { "Mountain Top Field" },
+				Marigold = { "Mountain Top Field" },
 			},
 			Status = function(v132, ...)
 				local v133 = {}
@@ -62644,6 +62655,9 @@ do
 							v132(k)
 						end
 					else
+						if not state.beesmas then
+							continue
+						end
 						if not questData.beebear then
 							for _, child in ipairs(workspace.NPCs:GetChildren()) do
 								if string.find(child.Name, "Bee Bear") then
@@ -62679,7 +62693,7 @@ do
 					for _, v135 in ipairs(v134.Quests.Active) do
 						local v136 = secureCall(gameApi.Quests.Get, nil, v135.Name)
 
-						if not (not v136 or not (not v136.Hidden and not ((not autoquest.xmas or v136.Theme ~= "Xmas") and v136.Theme == "Xmas"))) then
+						if not (not v136 or not (not v136.Hidden and not (((not state.beesmas or not autoquest.xmas) or v136.Theme ~= "Xmas") and v136.Theme == "Xmas"))) then
 							local npc = v136.NPC
 
 							if not (not npc or (npc ~= "Black Bear" or not (not v136.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not v136.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
@@ -66625,8 +66639,10 @@ do
 							local alreadyDelivered = true
 
 							if label == "Robo Bear" or label == "Bucko Bee" or label == "Riley Bee" then
+								local questPrefix = label == "Robo Bear" and "RoboBear" or label == "Bucko Bee" and "Bucko" or "Riley"
+								local fullPrefix = string.gsub(label, " ", "")
 								for _, completedQuest in ipairs(playerData.Quests and playerData.Quests.Completed or {}) do
-									if string.gsub(label, " ", "") .. "Xmas25" == completedQuest then
+									if completedQuest == questPrefix .. "Xmas26" or completedQuest == questPrefix .. "Xmas25" or completedQuest == fullPrefix .. "Xmas26" or completedQuest == fullPrefix .. "Xmas25" then
 										alreadyDelivered = nil
 										break
 									end
@@ -66637,7 +66653,7 @@ do
 
 							if not alreadyDelivered then
 								for _, playerFlag in ipairs(playerData.Flags or {}) do
-									if label .. "Xmas2025" == playerFlag then
+									if playerFlag == label .. "Xmas2026" or playerFlag == label .. "Xmas2025" then
 										alreadyDelivered = true
 										break
 									end
@@ -66651,9 +66667,13 @@ do
 							local OnettWithStickers
 
 							if label ~= "Onett" then
-								OnettWithStickers = workspace.NPCs[label]
+								OnettWithStickers = workspace.NPCs:FindFirstChild(label)
 							else
-								OnettWithStickers = workspace.NPCs:FindFirstChild("Onett With Stickers") or workspace.NPCs.Onett
+								OnettWithStickers = workspace.NPCs:FindFirstChild("Onett With Stickers") or workspace.NPCs:FindFirstChild("Onett")
+							end
+
+							if not OnettWithStickers or not OnettWithStickers:FindFirstChild("Platform") then
+								continue
 							end
 
 							logger.log("Auto Progression: Delivering Present to", label)
@@ -67113,7 +67133,7 @@ do
 	}
 
 	local function v134()
-		if cfg.beesmas.roboparty then
+		if state.beesmas and cfg.beesmas.roboparty then
 			doRoboParty()
 		end
 
@@ -67428,7 +67448,7 @@ do
 					v129(options)
 				end
 
-				if not (not cfg.beesmas.gummybeacon or not tracked.gummybeacon or not (not cfg.beesmas.gummybeacon3 or not cfg.beesmas.gummybeacon3[tracked.gummybeacon])) then
+				if state.beesmas and not (not cfg.beesmas.gummybeacon or not tracked.gummybeacon or not (not cfg.beesmas.gummybeacon3 or not cfg.beesmas.gummybeacon3[tracked.gummybeacon])) then
 					setField(tracked.gummybeacon)
 				end
 
@@ -69819,13 +69839,10 @@ do
 				cache.Materials = {}
 			end
 
-			if not state.beesmas then
-				cfg.autoquest.beebear = false
-				cfg.autoquest.gummybear = false
-				cfg.autoquest.stickbug = false
-				cfg.autoquest.xmas = false
+			-- Re-check Beesmas after game UI finishes loading; never wipe saved cfg.beesmas on disk if Toys streamed late.
+			state.beesmas = workspace.Toys:FindFirstChild("Beesmas Tree") ~= nil
+			if type(cfg.beesmas) ~= "table" then
 				cfg.beesmas = {}
-				saveConfig()
 			end
 
 			-- Keep re-execution available while waiting for a hive.
