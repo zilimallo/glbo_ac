@@ -686,6 +686,8 @@ local cfg = {
 		hiddenstickers = false,
 		hiddentreasures = false,
 		autoscanrunes = false,
+		autobramble = false,
+		autojoinanomaly = false,
 		meteor = false,
 		honeystorm = false,
 		wealthclock = false,
@@ -7356,6 +7358,7 @@ do
 			eggIconMap = nil,
 			anomalyLog = {},
 			remoteLog = {},
+			activeAnomaly = nil,
 			captureActive = false,
 			captureStart = 0,
 			captureEnd = 0,
@@ -7598,6 +7601,12 @@ do
 						if logger.anomalyEvent then
 							logger.anomalyEvent(text)
 						end
+						local lowerField = string.lower(tostring(fieldName))
+						local kind = string.find(lowerField, "rose", 1, true) and "Bramble" or (string.find(lowerField, "sunflower", 1, true) and "Sunflower" or (string.find(lowerField, "bamboo", 1, true) and "Bamboo" or nil))
+						if kind and beesmas26.noteAnomaly then
+							local normField = kind == "Bramble" and "Rose Field" or (kind == "Sunflower" and "Sunflower Field" or "Bamboo Field")
+							beesmas26.noteAnomaly(kind, normField, "active")
+						end
 						beesmas26.startAnomalyCapture("Alert: " .. tostring(fieldName), 60, false)
 						if beesmas26.refreshUi then
 							pcall(beesmas26.refreshUi)
@@ -7684,9 +7693,82 @@ do
 			Giftbox = true,
 		}
 
+		function beesmas26.noteAnomaly(kind, fieldName, phase, extra)
+			local nowC = os.clock()
+			local cur = beesmas26.activeAnomaly
+			if not cur or cur.kind ~= kind then
+				cur = {
+					kind = kind,
+					field = fieldName,
+					phase = phase or "active",
+					started = nowC,
+					lastEvent = nowC,
+					endAt = nowC + 195,
+					popAt = nil,
+					lootUntil = nil,
+					dangerPos = {},
+				}
+				beesmas26.activeAnomaly = cur
+			else
+				cur.lastEvent = nowC
+				if fieldName and fieldName ~= "" then
+					cur.field = fieldName
+				end
+			end
+			if phase == "endshow" then
+				local untilPop = (type(extra) == "table" and tonumber(extra.UntilPop)) or 3.25
+				cur.phase = "endshow"
+				cur.popAt = nowC + untilPop
+				cur.lootUntil = cur.popAt + 26
+				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+			elseif phase == "loot" then
+				local lootDur = kind == "Bramble" and 26 or 20
+				cur.phase = "loot"
+				cur.lootUntil = math.max(cur.lootUntil or 0, nowC + lootDur)
+				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+			elseif phase == "active" and cur.phase ~= "endshow" and cur.phase ~= "loot" then
+				cur.phase = "active"
+			end
+			if type(extra) == "table" and typeof(extra.At) == "Vector3" then
+				cur.dangerPos[extra.At] = nowC + 2.2
+			end
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+		end
+
+		function beesmas26.getActiveAnomaly()
+			local cur = beesmas26.activeAnomaly
+			if not cur then
+				return nil
+			end
+			local nowC = os.clock()
+			if cur.phase == "endshow" and cur.popAt and nowC >= cur.popAt then
+				cur.phase = "loot"
+			end
+			if cur.phase == "loot" then
+				if cur.lootUntil and nowC >= cur.lootUntil then
+					beesmas26.activeAnomaly = nil
+					if beesmas26.refreshUi then
+						pcall(beesmas26.refreshUi)
+					end
+					return nil
+				end
+				return cur
+			end
+			if (cur.endAt and nowC >= cur.endAt) or (cur.lastEvent and nowC - cur.lastEvent > 45) then
+				beesmas26.activeAnomaly = nil
+				if beesmas26.refreshUi then
+					pcall(beesmas26.refreshUi)
+				end
+				return nil
+			end
+			return cur
+		end
+
 		function beesmas26.stopAnomalyCapture(notifyDone)
 			beesmas26.captureActive = false
-			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapRunes", "anomalyCapGui" }) do
+			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapPoppable", "anomalyCapBrickBlooms", "anomalyCapRunes", "anomalyCapGui" }) do
 				connections:Cancel(key)
 			end
 			for _, c in ipairs(workspace:GetChildren()) do
@@ -7740,10 +7822,10 @@ do
 							if ignoredNames[n] then
 								return
 							end
-							if label == "Particles" then
-								local pKey = "p_" .. n
+							if label == "Particles" or label == "PoppablePlants" or label == "BrickBlooms" then
+								local pKey = label .. "_" .. n
 								beesmas26.captureNoiseCount[pKey] = (beesmas26.captureNoiseCount[pKey] or 0) + 1
-								if beesmas26.captureNoiseCount[pKey] > 6 then
+								if beesmas26.captureNoiseCount[pKey] > (label == "Particles" and 6 or 10) then
 									return
 								end
 							end
@@ -7758,9 +7840,12 @@ do
 					end))
 				end
 
+				local hap = workspace:FindFirstChild("Happenings")
 				watchCap("anomalyCapWS", "WS", workspace)
 				watchCap("anomalyCapParticles", "Particles", workspace:FindFirstChild("Particles"))
-				watchCap("anomalyCapHappenings", "Happenings", workspace:FindFirstChild("Happenings"))
+				watchCap("anomalyCapHappenings", "Happenings", hap)
+				watchCap("anomalyCapPoppable", "PoppablePlants", hap and hap:FindFirstChild("PoppablePlants"))
+				watchCap("anomalyCapBrickBlooms", "BrickBlooms", hap and hap:FindFirstChild("BrickBlooms"))
 				watchCap("anomalyCapRunes", "PlayerRunes", workspace:FindFirstChild("PlayerRunes"))
 
 				local pg = localPlayer:FindFirstChild("PlayerGui")
@@ -7848,6 +7933,25 @@ do
 				local ev = eventsFolder:FindFirstChild(evName)
 				if ev and ev:IsA("RemoteEvent") and not connections:Get(connKey) then
 					connections:Add(connKey, ev.OnClientEvent:Connect(function(...)
+						local firstArg = select(1, ...)
+						if evName == "BrambleAnomalyEvent" and type(firstArg) == "table" then
+							local act = firstArg.Action
+							if act == "EndShow" then
+								beesmas26.noteAnomaly("Bramble", "Rose Field", "endshow", firstArg)
+							elseif act == "End" then
+								beesmas26.noteAnomaly("Bramble", "Rose Field", "loot", firstArg)
+							elseif act == "WaveHit" then
+								beesmas26.noteAnomaly("Bramble", "Rose Field", "active", firstArg)
+							else
+								beesmas26.noteAnomaly("Bramble", "Rose Field", "active", firstArg)
+							end
+						elseif evName == "SunflowerBeamsAnomalyEvent" then
+							local act = type(firstArg) == "table" and firstArg.Action or nil
+							beesmas26.noteAnomaly("Sunflower", "Sunflower Field", act == "End" and "loot" or "active", firstArg)
+						elseif evName == "BambooMinigameEvent" then
+							local act = type(firstArg) == "table" and firstArg.Action or nil
+							beesmas26.noteAnomaly("Bamboo", "Bamboo Field", act == "End" and "loot" or "active", firstArg)
+						end
 						local parts = {}
 						for _, a in ipairs({ ... }) do
 							table.insert(parts, serVal(a, 2))
@@ -67777,9 +67881,225 @@ do
 		end,
 	}
 
+	if state.beesmas26 then
+		local b26 = state.beesmas26
+		local ROSEBUD_CENTER = Vector3.new(-330, 20, 126)
+		local ANOMALY_LOOT_IDS = {
+			"2495935291", -- Red Extract
+			"2314214749", -- Stinger
+			"8277778300", -- Soft Wax
+			"8277780065", -- Hard Wax
+			"8277781666", -- Caustic Wax
+			"8277783113", -- Swirled Wax
+			"104576490572761", -- Rune Shards
+			"109523888477729", -- Slot Swapper
+			"102919124614648", -- Bloom Shaker
+			"1952740625", -- Strawberry
+			"2542899798", -- Glitter
+		}
+
+		local function collectBrambleHazards(anom)
+			local avoidMap = {}
+			local nearestWavePos, nearestWaveDist = nil, math.huge
+			local root = getRootPart()
+			local myPos = root and root.Position or nil
+			local particles = workspace:FindFirstChild("Particles")
+			if particles then
+				for _, child in ipairs(particles:GetChildren()) do
+					if child.Name == "BrambleWave" or child.Name == "BrambleClump" then
+						local isWave = child.Name == "BrambleWave"
+						local partsAdded = 0
+						for _, d in ipairs(child:GetChildren()) do
+							if d:IsA("BasePart") then
+								local p = d.Position
+								if partsAdded < 6 then
+									avoidMap[p] = 16
+									partsAdded += 1
+								end
+								if isWave and myPos then
+									local hd = Vector3.new(p.X - myPos.X, 0, p.Z - myPos.Z).Magnitude
+									if hd < nearestWaveDist then
+										nearestWaveDist = hd
+										nearestWavePos = p
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			if anom and type(anom.dangerPos) == "table" then
+				local nowC = os.clock()
+				for p, exp in pairs(anom.dangerPos) do
+					if exp <= nowC then
+						anom.dangerPos[p] = nil
+					else
+						avoidMap[p] = 16
+					end
+				end
+			end
+			return avoidMap, nearestWavePos, nearestWaveDist
+		end
+
+		local function isNearHazard(pos, avoidMap)
+			for hp, rad in pairs(avoidMap) do
+				if Vector3.new(pos.X - hp.X, 0, pos.Z - hp.Z).Magnitude < (rad or 16) then
+					return true
+				end
+			end
+			return false
+		end
+
+		local function findSafeBrambleTarget(avoidMap)
+			local hap = workspace:FindFirstChild("Happenings")
+			local plants = hap and hap:FindFirstChild("PoppablePlants")
+			if not plants then
+				return nil
+			end
+			local bestPos, bestDist = nil, math.huge
+			for _, child in ipairs(plants:GetChildren()) do
+				local ln = string.lower(child.Name)
+				if not string.find(ln, "rosebud", 1, true) then
+					local pos = b26.getPos(child)
+					if pos then
+						local f = getFieldAt(pos)
+						if f and f.Name == "Rose Field" and not isNearHazard(pos, avoidMap) then
+							local d = distanceTo(pos, true)
+							if d < bestDist then
+								bestDist = d
+								bestPos = pos
+							end
+						end
+					end
+				end
+			end
+			return bestPos, bestDist
+		end
+
+		b26.runAnomaly = function()
+			local anom = b26.getActiveAnomaly()
+			if not anom or state.stop then
+				return
+			end
+			local enabledForKind = (anom.kind == "Bramble" and cfg.toys.autobramble)
+				or ((anom.kind == "Sunflower" or anom.kind == "Bamboo") and cfg.toys.autojoinanomaly)
+			if not enabledForKind then
+				return
+			end
+			local bees = state.bees or 0
+			if (anom.field == "Rose Field" and bees < 15) or (anom.field == "Bamboo Field" and bees < 5) then
+				return
+			end
+
+			local savedPrio = {}
+			for _, id in ipairs(ANOMALY_LOOT_IDS) do
+				savedPrio[id] = tokenPriority.sprout[id]
+				tokenPriority.sprout[id] = true
+			end
+			local enabledBloomsHere = false
+			if anom.kind == "Bramble" and not connections:Get("blooms") then
+				watchBlooms(true)
+				enabledBloomsHere = true
+			end
+
+			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
+			local lastDodge = 0
+			local okRun, errRun = pcall(function()
+				while true do
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+					if state.stop then
+						break
+					end
+					anom = b26.getActiveAnomaly()
+					if not anom then
+						break
+					end
+					if anom.kind == "Bramble" and not cfg.toys.autobramble then
+						break
+					elseif anom.kind ~= "Bramble" and not cfg.toys.autojoinanomaly then
+						break
+					end
+
+					setField(anom.field)
+					if getFieldAt(getRootPart().Position) ~= currentField then
+						goToField()
+					end
+					if cfg.autofarm.autosprinkler and farmState.field ~= anom.field then
+						pcall(farmState.Handle, farmState)
+					end
+
+					if anom.kind == "Bramble" then
+						if anom.phase == "endshow" then
+							local hum = getHumanoid()
+							if hum and distanceTo(ROSEBUD_CENTER, true) > 10 then
+								hum:MoveTo(ROSEBUD_CENTER)
+							end
+							farmStep({ loot = true })
+						elseif anom.phase == "loot" then
+							farmStep({ loot = true, loot2 = true })
+						else
+							if shouldConvert() then
+								convertHoney()
+							else
+								local avoidMap, wavePos, waveDist = collectBrambleHazards(anom)
+								local hum = getHumanoid()
+								local root = getRootPart()
+								if hum and root and wavePos and waveDist < 16 and os.clock() - lastDodge > 0.35 then
+									lastDodge = os.clock()
+									hum.Jump = true
+									local away = Vector3.new(root.Position.X - wavePos.X, 0, root.Position.Z - wavePos.Z)
+									if away.Magnitude < 0.1 then
+										away = Vector3.new(1, 0, 0)
+									end
+									local dodgePos = root.Position + away.Unit * 14
+									local clampedX = math.clamp(dodgePos.X, -384, -276)
+									local clampedZ = math.clamp(dodgePos.Z, 94, 160)
+									hum:MoveTo(Vector3.new(clampedX, root.Position.Y, clampedZ))
+								else
+									local bPos, bDist = findSafeBrambleTarget(avoidMap)
+									if hum and bPos and bDist and bDist > 6 and bDist < 90 then
+										hum:MoveTo(bPos)
+									end
+									farmStep({ avoid = avoidMap, blooms = true, loot = true })
+								end
+							end
+						end
+					else
+						if anom.phase == "loot" then
+							farmStep({ loot = true, loot2 = true })
+						else
+							if shouldConvert() then
+								convertHoney()
+							else
+								farmStep({ loot = true })
+							end
+						end
+					end
+				end
+			end)
+
+			for _, id in ipairs(ANOMALY_LOOT_IDS) do
+				tokenPriority.sprout[id] = savedPrio[id]
+			end
+			if enabledBloomsHere and not cfg.autofarm.farmblooms and not cfg.face.blooms then
+				watchBlooms(false)
+			end
+			if not okRun and errRun ~= "return" then
+				logger.warn("Anomaly handler:", errRun)
+			end
+			logger.log("Anomaly: Finished / returned to normal tasks.")
+		end
+	end
+
 	local function v134()
 		if state.beesmas and cfg.beesmas.roboparty then
 			doRoboParty()
+		end
+
+		if state.beesmas26 and state.beesmas26.runAnomaly then
+			state.beesmas26.runAnomaly()
 		end
 
 		if cfg.autofarm.farmmeteorshowers then
@@ -67839,7 +68159,7 @@ do
 			local q=remoteData.queue
 			if os.clock()>=(q.checkAt or 0) then
 				q.checkAt=os.clock()+3
-				remoteData:RunQueue(nil,state.bees>=15 and not workspace.Gates["Badge Build Gate"].Door.CanCollide)
+				remoteData:RunQueue(nil,state.bees>=15 and state.isGateUnlocked and state.isGateUnlocked("Badge Build Gate"))
 			end
 		end
 
@@ -73845,8 +74165,11 @@ which bees and get all 3 targets if
 					statusLbl.Text = string.format("Treasures left: %d (Claimed: %d) | Live Runes: %d", uncollected, claimed, liveRunes)
 
 					local anom = state.lastAnomaly
+					local actAnom = b26 and b26.getActiveAnomaly and b26.getActiveAnomaly() or nil
 					local logCount = (b26 and type(b26.anomalyLog) == "table" and #b26.anomalyLog or 0) + (b26 and type(b26.remoteLog) == "table" and #b26.remoteLog or 0)
-					if b26 and b26.captureActive then
+					if actAnom then
+						anomalyLbl.Text = string.format("ACTIVE: %s (%s) | Log: %d", tostring(actAnom.field), tostring(actAnom.phase), logCount)
+					elseif b26 and b26.captureActive then
 						local rem = math.max(0, math.ceil((b26.captureEnd or os.clock()) - os.clock()))
 						anomalyLbl.Text = string.format("Capturing Anomaly (%ds) | Log: %d lines", rem, logCount)
 					elseif type(anom) == "table" and anom.field then
@@ -73957,6 +74280,14 @@ which bees and get all 3 targets if
 					end
 				end, "toys", "autoscanrunes", {
 					Tooltip = "Automatically scans PlayerRunes every 2 minutes,\nupdates status & anomaly log, and notifies\nwhenever a Rune is active.",
+				})
+
+				trFolder.AddSwitch("Auto Rose Bramble Anomaly", nil, "toys", "autobramble", {
+					Tooltip = "Walks/Tweens to Rose Field during Bramble Anomaly,\nbreaks Brambles, dodges BrambleWaves, and\nloots Rosebud rewards (Red Extracts/Stingers/Wax).",
+				})
+
+				trFolder.AddSwitch("Auto Join Other Anomalies", nil, "toys", "autojoinanomaly", {
+					Tooltip = "Walks/Tweens to Sunflower or Bamboo Field when\nan Anomaly triggers to farm & collect rewards.",
 				})
 
 				trFolder.AddButton("Scan Hidden Treasures", function()
