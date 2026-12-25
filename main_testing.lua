@@ -4429,6 +4429,12 @@ do
 						ui.Notify(text, "Face fires must be enabled")
 						configTable[configKey] = false
 						saveConfig()
+					elseif options and options.BeesmasUnlock and state.isBeesmasToyUnlocked and not state.isBeesmasToyUnlocked(options.BeesmasUnlock) then
+						configTable[configKey] = false
+						saveConfig()
+						if callback then
+							callback(false)
+						end
 					elseif not options or not options.Cannon or cfg.vars.movement ~= "Walk" or cfg.vars.cannon then
 						if not options or not options.Group or localPlayer:IsInGroup(3982592) then
 							isOn = true
@@ -4462,6 +4468,24 @@ do
 						ui.Notify(text, "You must join the bss group")
 					elseif not isOn and options and options.Bee and not cfg.hive.bee then
 						ui.Notify(text, "No bee selected")
+					elseif not isOn and options and options.BeesmasUnlock and state.isBeesmasToyUnlocked then
+						local unlocked, info = state.isBeesmasToyUnlocked(options.BeesmasUnlock)
+						if not unlocked then
+							local bearLabel = (type(info) == "table" and info.bear) or "Bear"
+							ui.Notify(text, "Locked! Complete " .. bearLabel .. "'s Beesmas quest first.")
+							return
+						end
+						isOn = not isOn
+						switch.Text = isOn and utf8.char(10003) or ""
+
+						if configSource then
+							configTable[configKey] = isOn
+							saveConfig()
+						end
+
+						if callback then
+							callback(isOn)
+						end
 					else
 						isOn = not isOn
 						switch.Text = isOn and utf8.char(10003) or ""
@@ -7369,6 +7393,51 @@ do
 			captureNoiseCount = {},
 		}
 		state.beesmas26 = beesmas26
+
+		state.beesmasUnlockMap = {
+			["Auto Beesmas Feast"] = { toy = "Beesmas Feast", quest = "PolarBearXmas26", bear = "Polar Bear", lockedMsg = "an empty plate" },
+			["Auto Candles"] = { toy = "Honeyday Candles", quest = "RileyXmas26", bear = "Riley Bee", lockedMsg = "the red bees are having trouble lighting the candles" },
+			["Auto Gingerbread House"] = { toy = "Gingerbread House", quest = "MotherBearXmas26", bear = "Mother Bear", lockedMsg = "this gingerbread house is far from complete" },
+			["Auto Onett's Lid Art"] = { toy = "Onett's Lid Art", quest = "OnettXmas26", bear = "Onett", lockedMsg = "this art is missing something" },
+			["Auto Samovar"] = { toy = "Samovar", quest = "DapperBearXmas26", bear = "Dapper Bear", lockedMsg = "this strange thing is looking a little rusty" },
+			["Auto Stockings"] = { toy = "Stockings", quest = "BrownBearXmas26", bear = "Brown Bear", lockedMsg = "this mantle looks so barren without stockings on the hooks" },
+			["Auto Snow Machine"] = { toy = "Snow Machine", quest = "BuckoXmas26", bear = "Bucko Bee", lockedMsg = "the snow machine is missing some integral parts" },
+			["Auto Gummy Beacon"] = { toy = "Gummy Beacon", quest = "GummyBearXmas26", bear = "Gummy Bear", lockedMsg = "this satellite dish isn't working" },
+			["Auto Winter Memory Match"] = { toy = "Winter Memory Match", quest = "SpiritBearXmas26", bear = "Winter Memory Match", lockedMsg = "looks like you need a membership of some sort to play winter memory match" },
+			["Auto Snowbear"] = { toy = "Snowbear", quest = "PandaBearXmas26", bear = "Panda Bear", lockedMsg = "last year's snowbear is already complete" },
+			["Auto Spawn Robo Party"] = { toy = "Robo Party Cake", quest = "RoboBearXmas26", bear = "Robo Bear", lockedMsg = "is this unsightly scaffolding" },
+			["Honey Wreath"] = { toy = "Honey Wreath", quest = "BlackBearXmas26", bear = "Black Bear", lockedMsg = "this wreath looks frankly uninspired" },
+		}
+
+		state.isBeesmasToyUnlocked = function(key)
+			local info = state.beesmasUnlockMap and state.beesmasUnlockMap[key]
+			if not info then
+				return true, nil
+			end
+			local toysFolder = workspace:FindFirstChild("Toys")
+			local toyObj = toysFolder and toysFolder:FindFirstChild(info.toy)
+			if toyObj and gameApi and gameApi.ToysText and secureCall then
+				local okText, toyText, toyColor = pcall(secureCall, gameApi.ToysText, localPlayer, toyObj)
+				if okText and type(toyText) == "string" and toyText ~= "" then
+					local lowerText = string.lower(toyText)
+					if toyColor == "Red" and string.find(lowerText, info.lockedMsg, 1, true) then
+						return false, info
+					end
+					return true, info
+				end
+			end
+			local okQuest, done = pcall(function()
+				local completed = gameApi:Cache({ "Quests", "Completed" })
+				if type(completed) == "table" and info.quest then
+					return table.find(completed, info.quest) ~= nil
+				end
+				return false
+			end)
+			if okQuest then
+				return done == true, info
+			end
+			return false, info
+		end
 
 		function beesmas26.getPos(inst)
 			if not inst then
@@ -71323,7 +71392,7 @@ which bees and get all 3 targets if
 				convertFolder.AddDropdown("Default Mask", { "Demon Mask", "Diamond Mask", "Gummy Mask", "Bubble Mask", "Fire Mask" }, nil, nil, "convert", "defaultMask", { Width = 250 })
 
 				if state.beesmas then
-					convertFolder.AddSwitch("Auto Honey Mask For Honey Wreath", nil, "beesmas", "honeymaskforwreath")
+					convertFolder.AddSwitch("Auto Honey Mask For Honey Wreath", nil, "beesmas", "honeymaskforwreath", { BeesmasUnlock = "Honey Wreath" })
 				end
 
 				convertFolder.AddSwitch("Collect Festive Blessing", nil, "convert", "festivegift")
@@ -71807,13 +71876,13 @@ which bees and get all 3 targets if
 
 				if state.beesmas then
 					local Beesmas = combat.AddFolder("Beesmas", true)
-					controls["Auto Snowbear"] = Beesmas.AddSwitch("Auto Snowbear", nil, "beesmas", "snowbear")
+					controls["Auto Snowbear"] = Beesmas.AddSwitch("Auto Snowbear", nil, "beesmas", "snowbear", { BeesmasUnlock = "Auto Snowbear" })
 
 					controls["Auto Robo Party"] = Beesmas.AddSwitch("Auto Robo Party", function(n)
 						watchRbcMobs(n)
 					end, "beesmas", "roboparty")
 
-					Beesmas.AddSwitch("Auto Spawn Robo Party", nil, "beesmas", "partyspawn")
+					Beesmas.AddSwitch("Auto Spawn Robo Party", nil, "beesmas", "partyspawn", { BeesmasUnlock = "Auto Spawn Robo Party" })
 
 					Beesmas.AddDropdown("Mobs To Kill", {
 						"Party Cogmower",
@@ -72321,8 +72390,42 @@ which bees and get all 3 targets if
 						{ "Auto Stockings", "stockings" },
 						{ "Auto Snow Machine", "snowmachine" },
 					}) do
-						controls[beesmasToy[1]] = Beesmas.AddSwitch(beesmasToy[1], nil, "beesmas", beesmasToy[2])
+						controls[beesmasToy[1]] = Beesmas.AddSwitch(beesmasToy[1], nil, "beesmas", beesmasToy[2], { BeesmasUnlock = beesmasToy[1] })
 					end
+
+					Beesmas.AddButton("Check Beesmas Unlocks", function()
+						local unlockedList, lockedList = {}, {}
+						local order = {
+							"Auto Stockings",
+							"Auto Gingerbread House",
+							"Auto Samovar",
+							"Auto Beesmas Feast",
+							"Auto Candles",
+							"Auto Snow Machine",
+							"Auto Onett's Lid Art",
+							"Auto Snowbear",
+							"Auto Winter Memory Match",
+							"Auto Gummy Beacon",
+							"Auto Spawn Robo Party",
+							"Honey Wreath",
+						}
+						for _, key in ipairs(order) do
+							local okUnlock, info = state.isBeesmasToyUnlocked(key)
+							local name = info and info.toy or key
+							if okUnlock then
+								table.insert(unlockedList, name)
+							else
+								table.insert(lockedList, name .. " (" .. (info and info.bear or "?") .. ")")
+							end
+						end
+						logger.log("Beesmas Unlocked (" .. #unlockedList .. "): " .. (#unlockedList > 0 and table.concat(unlockedList, ", ") or "None"))
+						logger.log("Beesmas Locked (" .. #lockedList .. "): " .. (#lockedList > 0 and table.concat(lockedList, ", ") or "None"))
+						ui.Notify(
+							string.format("Beesmas Unlocks (%d/%d)", #unlockedList, #order),
+							"Unlocked: " .. (#unlockedList > 0 and table.concat(unlockedList, ", ") or "None")
+								.. "\nLocked: " .. (#lockedList > 0 and string.format("%d (see Console)", #lockedList) or "None")
+						)
+					end, 170)
 
 					Beesmas.Toggle(true, true)
 
@@ -72330,7 +72433,7 @@ which bees and get all 3 targets if
 						watchAlerts(n)
 					end, "beesmas", "gummybeacon")
 
-					controls["Auto Gummy Beacon"] = beesmas.AddSwitch("Auto Activate", nil, "beesmas", "gummybeacon2")
+					controls["Auto Gummy Beacon"] = beesmas.AddSwitch("Auto Activate", nil, "beesmas", "gummybeacon2", { BeesmasUnlock = "Auto Gummy Beacon" })
 					beesmas.AddDropdown("Allowed Fields", availableFields, true, nil, "beesmas", "gummybeacon3", { Field = true, Multiple = true, Blacklist = true })
 				end
 
@@ -72403,7 +72506,7 @@ which bees and get all 3 targets if
 				memoryMatchFolder.AddSwitch("Auto Extreme Memory Match", nil, "memorymatch", "extreme")
 
 				if state.beesmas then
-					controls["Auto Winter Memory Match"] = memoryMatchFolder.AddSwitch("Auto Winter Memory Match", nil, "beesmas", "wintermm")
+					controls["Auto Winter Memory Match"] = memoryMatchFolder.AddSwitch("Auto Winter Memory Match", nil, "beesmas", "wintermm", { BeesmasUnlock = "Auto Winter Memory Match" })
 				end
 
 				controls["Auto Wind Shrine"] = windShrineFolder.AddSwitch("Auto Wind Shrine", nil, "toys", "windshrine")
