@@ -45962,48 +45962,56 @@ do
 			return
 		end
 		state.hive = localPlayer.Honeycomb.Value
-		local gates = workspace.Gates
-		local gate35 = gates:FindFirstChild("35 Bee Gate")
-		local gate30 = gates:FindFirstChild("30 Bee Gate")
-		local gate25 = gates:FindFirstChild("25 Bee Gate")
-		local gate20 = gates:FindFirstChild("20 Bee Gate")
-		local gate15 = gates:FindFirstChild("15 Bee Gate")
-		local gate10 = gates:FindFirstChild("10 Bee Gate")
-		local gate5 = gates:FindFirstChild("5 Bee Gate")
-		local DapperShop = gates:FindFirstChild("Dapper Shop")
-		local BlueHQGate = gates:FindFirstChild("Blue HQ Gate")
-		local RedHQGate = gates:FindFirstChild("Red HQ Gate")
+		state.isGateUnlocked = function(gateName)
+			local ok, unlocked = pcall(function()
+				local gu = gameApi:Cache("GatesUnlocked")
+				return type(gu) == "table" and gu[gateName] == true
+			end)
+			if ok and unlocked then
+				return true
+			end
+			local gatesFolder = workspace:FindFirstChild("Gates")
+			if gatesFolder then
+				for _, g in ipairs(gatesFolder:GetChildren()) do
+					if g.Name == gateName then
+						local door = g:FindFirstChild("Door")
+						if door and not door.CanCollide then
+							return true
+						end
+					end
+				end
+			end
+			return false
+		end
 
-		if not (not DapperShop or DapperShop.Door.CanCollide) then
+		if state.isGateUnlocked("Dapper Shop") then
 			state.dapper = true
 		end
 
-		if not (not BlueHQGate or BlueHQGate.Door.CanCollide) then
+		if state.isGateUnlocked("Blue HQ Gate") then
 			state.bluehq = true
 		end
 
-		if not (not RedHQGate or RedHQGate.Door.CanCollide) then
+		if state.isGateUnlocked("Red HQ Gate") then
 			state.redhq = true
 		end
 
-		if not (not gate35 or gate35.Door.CanCollide) then
+		if state.isGateUnlocked("35 Bee Gate") then
 			state.bees = 35
-		elseif not (not gate30 or gate30.Door.CanCollide) then
+		elseif state.isGateUnlocked("30 Bee Gate") then
 			state.bees = 30
-		elseif not (not gate25 or gate25.Door.CanCollide) then
+		elseif state.isGateUnlocked("25 Bee Gate") then
 			state.bees = 25
-		elseif not (not gate20 or gate20.Door.CanCollide) then
+		elseif state.isGateUnlocked("20 Bee Gate") then
 			state.bees = 20
-		elseif not (not gate15 or gate15.Door.CanCollide) then
+		elseif state.isGateUnlocked("15 Bee Gate") then
 			state.bees = 15
-		elseif not gate10 or gate10.Door.CanCollide then
-			if not gate5 or gate5.Door.CanCollide then
-				state.bees = 0
-			else
-				state.bees = 5
-			end
-		else
+		elseif state.isGateUnlocked("10 Bee Gate") then
 			state.bees = 10
+		elseif state.isGateUnlocked("5 Bee Gate") then
+			state.bees = 5
+		else
+			state.bees = 0
 		end
 	end
 
@@ -57759,6 +57767,20 @@ if BlenderCommand then
 			["earn 2 goo badges to use the glue dispenser"] = "Auto Glue Dispenser",
 		}
 
+		toyUse.beesmasLockedControls = {
+			["Auto Beesmas Feast"] = true,
+			["Auto Candles"] = true,
+			["Auto Gingerbread House"] = true,
+			["Auto Onett's Lid Art"] = true,
+			["Auto Samovar"] = true,
+			["Auto Stockings"] = true,
+			["Auto Snow Machine"] = true,
+			["Auto Gummy Beacon"] = true,
+			["Auto Winter Memory Match"] = true,
+			["Auto Robo Party"] = true,
+			["Auto Snowbear"] = true,
+		}
+
 		toyUse.Do = function(toySelf, name, v141)
 			local toyObject, position2, toyText, toyColor, text2, matchedKey, timeText, timeDigits, hours, minutes, strippedText, colonCount, seconds, now, ok2, ok3, activateButton, text, v155, v156, v157, v158, v159, v160, v161, v162, v163, now2, v164, now3, options, now4, v166, v167, v168, minigameLayer, now5, GuiGrid, v169, now6, now7, ok4, result, now8, ok5, result2
 
@@ -57829,7 +57851,16 @@ if BlenderCommand then
 						end
 						matchedKey = findMatch(toySelf.messages, text2, true)
 						if matchedKey then
-							controls[toySelf.messages[matchedKey]].Set(false)
+							local ctrlName = toySelf.messages[matchedKey]
+							if toySelf.beesmasLockedControls and toySelf.beesmasLockedControls[ctrlName] then
+								setTimer(name, os.time() + 600)
+								toySelf.time[name] = os.clock()
+								logger.log("Beesmas toy locked (recheck in 10m): " .. tostring(name))
+								return
+							end
+							if controls[ctrlName] then
+								controls[ctrlName].Set(false)
+							end
 							return
 						end
 						timeText = string.match(text2, "%(([^)]+)%)")
@@ -58268,7 +58299,16 @@ if BlenderCommand then
 							end
 							matchedKey = findMatch(toySelf.messages, text2, true)
 							if matchedKey then
-								controls[toySelf.messages[matchedKey]].Set(false)
+								local ctrlName = toySelf.messages[matchedKey]
+								if toySelf.beesmasLockedControls and toySelf.beesmasLockedControls[ctrlName] then
+									setTimer(name, os.time() + 600)
+									toySelf.time[name] = os.clock()
+									logger.log("Beesmas toy locked (recheck in 10m): " .. tostring(name))
+									return
+								end
+								if controls[ctrlName] then
+									controls[ctrlName].Set(false)
+								end
 								return
 							end
 							timeText = string.match(text2, "%(([^)]+)%)")
@@ -63779,7 +63819,7 @@ do
 											end
 										end
 
-										if not workspace.Gates["Badge Build Gate"].Door.CanCollide then
+										if state.isGateUnlocked and state.isGateUnlocked("Badge Build Gate") then
 											useBlender("Gumdrops", v134.Progress[3] - v134.Progress[2], true, "Auto Quest:")
 										elseif v134.Type ~= "Share" or not inventory:Has({ ["Jelly Beans"] = 1 }) then
 											if v134.Type == "Tool" then
@@ -66961,9 +67001,9 @@ do
 			end
 
 			local gooBadgeUnlocked = state.bees >= 15 and playerData.Badges and playerData.Badges.Goo and playerData.Badges.Goo >= 2
-			local badgeGateOpen = state.bees >= 15 and not workspace.Gates["Badge Build Gate"].Door.CanCollide
-			local masterRoomOpen = state.bees >= 15 and not workspace.Gates["Master Room Gate"].Door.CanCollide
-			local dapperShopOpen = state.bees >= 10 and not workspace.Gates["Dapper Shop"].Door.CanCollide
+			local badgeGateOpen = state.bees >= 15 and state.isGateUnlocked and state.isGateUnlocked("Badge Build Gate")
+			local masterRoomOpen = state.bees >= 15 and state.isGateUnlocked and state.isGateUnlocked("Master Room Gate")
+			local dapperShopOpen = state.bees >= 10 and state.isGateUnlocked and state.isGateUnlocked("Dapper Shop")
 			local ipairs_2 = ipairs
 			local route2 = cfg.toys.route or progression.default
 
