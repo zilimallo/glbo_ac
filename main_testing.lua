@@ -685,6 +685,7 @@ local cfg = {
 		route = false,
 		hiddenstickers = false,
 		hiddentreasures = false,
+		autoscanrunes = false,
 		meteor = false,
 		honeystorm = false,
 		wealthclock = false,
@@ -73840,6 +73841,98 @@ which bees and get all 3 targets if
 					Tooltip = "Requires Toys enabled. Walks or Tweens to\nuncollected hidden map tokens in\nworkspace.TreasureCollectibles.\nAutomatically skips unreachable/gated spots.",
 				})
 
+				local seenRuneSnapshots = {}
+
+				local function scanLiveRunes(silentIfEmpty)
+					local b26 = state.beesmas26
+					for inst in pairs(tracked.runes) do
+						if not inst or not inst.Parent then
+							tracked.runes[inst] = nil
+						end
+					end
+					local found = {}
+					local folder = workspace:FindFirstChild("PlayerRunes")
+					if folder then
+						for _, child in ipairs(folder:GetChildren()) do
+							local info = b26 and b26.describeRune(child) or { name = child.Name, field = "?", timer = "" }
+							tracked.runes[child] = info
+							table.insert(found, info)
+							if b26 and type(b26.anomalyLog) == "table" and not seenRuneSnapshots[child] then
+								seenRuneSnapshots[child] = true
+								local attrs, kids = {}, {}
+								for k, v in pairs(child:GetAttributes()) do
+									table.insert(attrs, tostring(k) .. "=" .. tostring(v))
+								end
+								for _, d in ipairs(child:GetDescendants()) do
+									if #kids < 12 then
+										local ex = d:IsA("TextLabel") and ("='" .. d.Text .. "'") or (d:IsA("ValueBase") and ("=" .. tostring(d.Value)) or "")
+										table.insert(kids, d.Name .. "[" .. d.ClassName .. "]" .. ex)
+									end
+								end
+								local coord = info.pos and string.format("%.1f,%.1f,%.1f", info.pos.X, info.pos.Y, info.pos.Z) or "?"
+								table.insert(b26.anomalyLog, string.format("%s RUNE_SCAN %s @ %s | timer=%s | pos=%s | attrs={%s} | kids=%s",
+									os.date("[%H:%M:%S]"), tostring(info.name), tostring(info.field), tostring(info.timer), coord,
+									table.concat(attrs, ","), table.concat(kids, ",")))
+								if #b26.anomalyLog > 250 then
+									table.remove(b26.anomalyLog, 1)
+								end
+							end
+						end
+					end
+					local comboDiscovered, comboActive = 0, 0
+					pcall(function()
+						local hc = gameApi:Cache({ "HiveCombos" })
+						if type(hc) == "table" then
+							if type(hc.Discovered) == "table" then
+								for _ in pairs(hc.Discovered) do
+									comboDiscovered += 1
+								end
+							end
+							if type(hc.Active) == "table" then
+								for _ in pairs(hc.Active) do
+									comboActive += 1
+								end
+							end
+						end
+					end)
+					refreshStatus()
+					if #found == 0 then
+						if not silentIfEmpty then
+							local msg = string.format("No active Runes right now.\nHive Combos: %d active / %d discovered", comboActive, comboDiscovered)
+							logger.log(msg)
+							ui.Notify("Live Runes", msg)
+						end
+						return
+					end
+					local lines = {}
+					for i, r in ipairs(found) do
+						local coord = r.pos and string.format("%.0f, %.0f, %.0f", r.pos.X, r.pos.Y, r.pos.Z) or "?"
+						local tStr = (r.timer and r.timer ~= "") and (" | " .. r.timer) or ""
+						local line = string.format("%s @ %s%s (%s)", tostring(r.name), tostring(r.field), tStr, coord)
+						logger.log((silentIfEmpty and "[Auto Rune Scan] " or "Rune #" .. i .. ": ") .. line)
+						if i <= 6 then
+							table.insert(lines, line)
+						end
+					end
+					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
+					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+				end
+
+				trFolder.AddSwitch("Auto Scan Runes (2m)", function(enabled)
+					threads:Cancel("Auto Scan Runes")
+					if enabled then
+						threads:Add("Auto Scan Runes", function()
+							task.wait(1)
+							while cfg.toys.autoscanrunes do
+								pcall(scanLiveRunes, true)
+								task.wait(120)
+							end
+						end)
+					end
+				end, "toys", "autoscanrunes", {
+					Tooltip = "Automatically scans PlayerRunes every 2 minutes,\nupdates status & anomaly log, and notifies\nwhenever a Rune is active.",
+				})
+
 				trFolder.AddButton("Scan Hidden Treasures", function()
 					local b26 = state.beesmas26
 					local found = {}
@@ -73883,51 +73976,7 @@ which bees and get all 3 targets if
 				end, 170)
 
 				trFolder.AddButton("Scan Live Runes", function()
-					local b26 = state.beesmas26
-					local found = {}
-					local folder = workspace:FindFirstChild("PlayerRunes")
-					if folder then
-						for _, child in ipairs(folder:GetChildren()) do
-							local info = b26 and b26.describeRune(child) or { name = child.Name, field = "?", timer = "" }
-							tracked.runes[child] = info
-							table.insert(found, info)
-						end
-					end
-					local comboDiscovered, comboActive = 0, 0
-					pcall(function()
-						local hc = gameApi:Cache({ "HiveCombos" })
-						if type(hc) == "table" then
-							if type(hc.Discovered) == "table" then
-								for _ in pairs(hc.Discovered) do
-									comboDiscovered += 1
-								end
-							end
-							if type(hc.Active) == "table" then
-								for _ in pairs(hc.Active) do
-									comboActive += 1
-								end
-							end
-						end
-					end)
-					refreshStatus()
-					if #found == 0 then
-						local msg = string.format("No active Runes right now.\nHive Combos: %d active / %d discovered", comboActive, comboDiscovered)
-						logger.log(msg)
-						ui.Notify("Live Runes", msg)
-						return
-					end
-					local lines = {}
-					for i, r in ipairs(found) do
-						local coord = r.pos and string.format("%.0f, %.0f, %.0f", r.pos.X, r.pos.Y, r.pos.Z) or "?"
-						local tStr = (r.timer and r.timer ~= "") and (" | " .. r.timer) or ""
-						local line = string.format("%s @ %s%s (%s)", tostring(r.name), tostring(r.field), tStr, coord)
-						logger.log("Rune #" .. i .. ": " .. line)
-						if i <= 6 then
-							table.insert(lines, line)
-						end
-					end
-					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
-					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+					scanLiveRunes(false)
 				end, 170)
 
 				trFolder.AddButton("Copy Anomaly Log", function()
@@ -73961,6 +74010,7 @@ which bees and get all 3 targets if
 					if b26 then
 						b26.anomalyLog = {}
 					end
+					table.clear(seenRuneSnapshots)
 					state.lastAnomaly = nil
 					refreshStatus()
 					ui.Notify("Anomaly Log", "Cleared captured log.")
