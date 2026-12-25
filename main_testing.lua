@@ -73880,7 +73880,7 @@ which bees and get all 3 targets if
 						table.insert(preview, string.format("...and %d more (see Console)", #found - 6))
 					end
 					ui.Notify("Hidden Treasures (" .. #found .. " left)", table.concat(preview, "\n"))
-				end)
+				end, 170)
 
 				trFolder.AddButton("Scan Live Runes", function()
 					local b26 = state.beesmas26
@@ -73928,7 +73928,7 @@ which bees and get all 3 targets if
 					end
 					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
 					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
-				end)
+				end, 170)
 
 				trFolder.AddButton("Copy Anomaly Log", function()
 					local b26 = state.beesmas26
@@ -73945,7 +73945,7 @@ which bees and get all 3 targets if
 						print(text)
 						ui.Notify("Anomaly Log", "Clipboard unsupported; printed to console.")
 					end
-				end)
+				end, 170)
 
 				trFolder.AddButton("Capture 45s Now", function()
 					local b26 = state.beesmas26
@@ -73954,7 +73954,7 @@ which bees and get all 3 targets if
 					end
 					b26.startAnomalyCapture("Manual", 45, true)
 					ui.Notify("Anomaly Capture", "Recording for 45s...\nAuto-copies to clipboard when done.")
-				end)
+				end, 170)
 
 				trFolder.AddButton("Clear Anomaly Log", function()
 					local b26 = state.beesmas26
@@ -73964,7 +73964,7 @@ which bees and get all 3 targets if
 					state.lastAnomaly = nil
 					refreshStatus()
 					ui.Notify("Anomaly Log", "Cleared captured log.")
-				end)
+				end, 170)
 
 				task.spawn(function()
 					task.wait(2)
