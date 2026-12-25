@@ -686,6 +686,7 @@ local cfg = {
 		hiddenstickers = false,
 		hiddentreasures = false,
 		autoscanrunes = false,
+		autoactivaterune = false,
 		autobramble = false,
 		autojoinanomaly = false,
 		meteor = false,
@@ -748,6 +749,7 @@ local state = {
 	conversions = 0,
 	honeyatstart = localPlayer.CoreStats.Honey.Value,
 	beesmas = workspace.Toys:FindFirstChild("Beesmas Tree") ~= nil,
+	tweenLocked = true,
 	start = os.clock(),
 }
 
@@ -7359,6 +7361,7 @@ do
 			anomalyLog = {},
 			remoteLog = {},
 			activeAnomaly = nil,
+			checkedRunes = {},
 			captureActive = false,
 			captureStart = 0,
 			captureEnd = 0,
@@ -10275,6 +10278,11 @@ end
 
 do
 	tweenTo = function(position2, gentle, skipCaveCheck)
+		if state.tweenLocked then
+			logger.warn("Tween is temporarily locked (Walk-only safety mode)")
+			error("return", 0)
+		end
+
 		if getHumanoid().Health == 0 then
 			error("return", 0)
 		end
@@ -45294,6 +45302,9 @@ do
 		end,
 		TokenSpawn = function(tokenData)
 			-- Rare token fast tween (Teleport To Rares). Normal tokens are tracked by tokenSys.
+			if state.tweenLocked then
+				return
+			end
 			local distance = distanceTo(tokenData.Pos)
 			local tween = TweenService:Create(getRootPart(), TweenInfo.new(distance / 200, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { CFrame = CFrame.new(tokenData.Pos) })
 			stopMovement()
@@ -54969,6 +54980,9 @@ end
 		end
 		
 		collectObject = function(object, trackedKey, reachDistance, longTimeout, keepMoving, useTween, cloudMode, hasId)
+			if state.tweenLocked then
+				useTween = false
+			end
 			if not useTween then
 				if (reachDistance or 5) < distanceTo(object.Position, true) then
 					getHumanoid():MoveTo(object.Position)
@@ -67976,6 +67990,136 @@ do
 			return bestPos, bestDist
 		end
 
+		b26.tryActivateRune = function()
+			if not cfg.toys.autoactivaterune or state.stop or b26.getActiveAnomaly() then
+				return
+			end
+			local runesFolder = workspace:FindFirstChild("PlayerRunes")
+			if not runesFolder then
+				return
+			end
+			local bees = state.bees or 0
+			local nowC = os.clock()
+			local candidate = nil
+			for _, child in ipairs(runesFolder:GetChildren()) do
+				if child and child.Parent then
+					local info = b26.describeRune(child)
+					local fieldName = info and info.field or nil
+					local okField = fieldName == "Rose Field" or fieldName == "Sunflower Field" or fieldName == "Bamboo Field"
+					local okGate = (fieldName == "Sunflower Field")
+						or (fieldName == "Bamboo Field" and bees >= 5)
+						or (fieldName == "Rose Field" and bees >= 15)
+					if okField and okGate and info.pos then
+						local runeKey = tostring(child.Name) .. "|" .. tostring(info.shape or "")
+						local nextCheck = b26.checkedRunes[runeKey]
+						if not nextCheck or nowC >= nextCheck then
+							candidate = { child = child, info = info, key = runeKey }
+							break
+						end
+					end
+				end
+			end
+			if not candidate then
+				return
+			end
+
+			local info = candidate.info
+			local runeKey = candidate.key
+			local fieldPart = workspace.FlowerZones:FindFirstChild(info.field)
+			if not fieldPart then
+				b26.checkedRunes[runeKey] = os.clock() + 300
+				return
+			end
+
+			logger.log(string.format("Rune: Checking %s @ %s", tostring(info.name), tostring(info.field)))
+			local okWalk = pcall(function()
+				setField(info.field)
+				if getFieldAt(getRootPart().Position) ~= currentField then
+					goToField()
+				end
+				local fp, fs = fieldPart.Position, fieldPart.Size
+				local hx = math.max(2, fs.X / 2 - 4)
+				local hz = math.max(2, fs.Z / 2 - 4)
+				local standPos = Vector3.new(
+					math.clamp(info.pos.X, fp.X - hx, fp.X + hx),
+					fp.Y + 3,
+					math.clamp(info.pos.Z, fp.Z - hz, fp.Z + hz)
+				)
+				local hum = getHumanoid()
+				local moveStart = os.clock()
+				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 6 do
+					local d = distanceTo(standPos, true)
+					if d <= 8 then
+						break
+					end
+					local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
+					if actBtn and actBtn.Position.Y.Offset >= 0 then
+						local txt = string.lower(tostring(actBtn.TextBox and actBtn.TextBox.Text or ""))
+						if string.find(txt, "rune", 1, true) then
+							break
+						end
+					end
+					hum:MoveTo(standPos)
+					RunService.Heartbeat:Wait()
+				end
+				task.wait(0.35)
+			end)
+
+			if not okWalk or state.stop or not candidate.child.Parent then
+				b26.checkedRunes[runeKey] = os.clock() + 30
+				return
+			end
+
+			local promptText = ""
+			pcall(function()
+				local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
+				if actBtn and actBtn.Position.Y.Offset >= 0 and actBtn:FindFirstChild("TextBox") then
+					promptText = tostring(actBtn.TextBox.Text or "")
+				end
+			end)
+			if promptText == "" then
+				pcall(function()
+					local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
+					local mod = lr and require(lr)
+					if mod and mod.GetButtonText then
+						promptText = tostring(mod.GetButtonText() or "")
+					end
+				end)
+			end
+
+			local lpTxt = string.lower(promptText)
+			local canActivate = string.find(lpTxt, "activate the rune", 1, true) ~= nil
+				and not string.find(lpTxt, "change", 1, true)
+				and not string.find(lpTxt, "shard", 1, true)
+				and not string.find(lpTxt, "silent", 1, true)
+				and not string.find(lpTxt, "robo bear", 1, true)
+
+			if canActivate then
+				b26.checkedRunes[runeKey] = os.clock() + 180
+				logger.log(string.format("Rune: Activating %s @ %s (%s)", tostring(info.name), tostring(info.field), promptText))
+				pcall(function()
+					input:pressActivateButton(true)
+				end)
+				task.wait(0.6)
+				if candidate.child.Parent and not b26.getActiveAnomaly() then
+					pcall(function()
+						local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
+						local mod = lr and require(lr)
+						if mod and mod.GetButtonText and mod.Press then
+							local t2 = string.lower(tostring(mod.GetButtonText() or ""))
+							if string.find(t2, "activate the rune", 1, true) and not string.find(t2, "change", 1, true) and not string.find(t2, "shard", 1, true) then
+								mod.Press()
+							end
+						end
+					end)
+				end
+				task.wait(1.5)
+			else
+				b26.checkedRunes[runeKey] = os.clock() + 300
+				logger.log(string.format("Rune: Skipped %s @ %s (prompt='%s')", tostring(info.name), tostring(info.field), promptText ~= "" and promptText or "silent"))
+			end
+		end
+
 		b26.runAnomaly = function()
 			local anom = b26.getActiveAnomaly()
 			if not anom or state.stop then
@@ -68096,6 +68240,10 @@ do
 	local function v134()
 		if state.beesmas and cfg.beesmas.roboparty then
 			doRoboParty()
+		end
+
+		if state.beesmas26 and state.beesmas26.tryActivateRune then
+			state.beesmas26.tryActivateRune()
 		end
 
 		if state.beesmas26 and state.beesmas26.runAnomaly then
@@ -74282,6 +74430,10 @@ which bees and get all 3 targets if
 					Tooltip = "Automatically scans PlayerRunes every 2 minutes,\nupdates status & anomaly log, and notifies\nwhenever a Rune is active.",
 				})
 
+				trFolder.AddSwitch("Auto Activate Rune", nil, "toys", "autoactivaterune", {
+					Tooltip = "Walks to live Runes in PlayerRunes and presses [E]\nONLY when prompt says 'Activate the Rune'\n(never spends Rune Shards to change shape).",
+				})
+
 				trFolder.AddSwitch("Auto Rose Bramble Anomaly", nil, "toys", "autobramble", {
 					Tooltip = "Walks/Tweens to Rose Field during Bramble Anomaly,\nbreaks Brambles, dodges BrambleWaves, and\nloots Rosebud rewards (Red Extracts/Stingers/Wax).",
 				})
@@ -74929,7 +75081,23 @@ discord.updateKey(n)
 				local jumpSwitch = nil
 				local tweenSpeedSlider = nil
 
-				local Movement2 = Movement.AddDropdown("Movement", { "Tween", "Walk" }, nil, function(newMovement, oldMovement)
+				if state.tweenLocked then
+					cfg.vars.movement = "Walk"
+					if type(cfg.detected) == "table" then
+						cfg.detected.background = false
+						cfg.detected.fastshowertween = false
+						cfg.detected.fastcoconuttween = false
+						cfg.detected.fastraretween = false
+					end
+					Movement.AddLabel("Tween temporarily locked (Walk-only safety)")
+				end
+
+				local Movement2 = Movement.AddDropdown("Movement", state.tweenLocked and { "Walk" } or { "Tween", "Walk" }, nil, function(newMovement, oldMovement)
+					if state.tweenLocked and newMovement ~= "Walk" then
+						cfg.vars.movement = "Walk"
+						ui.Notify("Movement Locked", "Tween is temporarily locked for safety (Walk-only mode).")
+						return
+					end
 					if cannonSwitch then
 						if oldMovement ~= newMovement and threads:Get("Autofarm") then
 							threads:Cancel("Autofarm")
@@ -76102,7 +76270,16 @@ Are you sure you want to enable it?]])
 					tracked[trackedCategory][target] = nil
 				end
 
-				detectedFolder.AddSwitch("Run without autofarm", function(enabled)
+				local bgFastSwitch = nil
+				bgFastSwitch = detectedFolder.AddSwitch("Run without autofarm", function(enabled)
+					if state.tweenLocked and enabled then
+						threads:Cancel("fasttween")
+						if bgFastSwitch then
+							bgFastSwitch.Set(false)
+						end
+						ui.Notify("Tween Locked", "Fast Tween is temporarily locked for safety.")
+						return
+					end
 					if not enabled or not (not state.stop and not threads:Get("fasttween")) then
 						if not enabled then
 							threads:Cancel("fasttween")
@@ -76194,6 +76371,11 @@ Are you sure you want to enable it?]])
 				local fastShowerSwitch = nil
 
 				fastShowerSwitch = detectedFolder.AddSwitch("Fast Shower Tween", function(n)
+					if state.tweenLocked and n and fastShowerSwitch then
+						fastShowerSwitch.Set(false)
+						ui.Notify("Tween Locked", "Fast Shower Tween is temporarily locked for safety.")
+						return
+					end
 					if n and fastShowerSwitch and (not now2 or os.clock() - now2 > 4) then
 						now2 = os.clock()
 						fastShowerSwitch.Set(false)
@@ -76204,6 +76386,11 @@ Are you sure you want to enable it?]])
 				local fastCoconutSwitch = nil
 
 				fastCoconutSwitch = detectedFolder.AddSwitch("Fast Coconut Tween", function(n)
+					if state.tweenLocked and n and fastCoconutSwitch then
+						fastCoconutSwitch.Set(false)
+						ui.Notify("Tween Locked", "Fast Coconut Tween is temporarily locked for safety.")
+						return
+					end
 					if n and fastCoconutSwitch and (not now2 or os.clock() - now2 > 4) then
 						now2 = os.clock()
 						fastCoconutSwitch.Set(false)
@@ -76214,6 +76401,11 @@ Are you sure you want to enable it?]])
 				local fastRareSwitch = nil
 
 				fastRareSwitch = detectedFolder.AddSwitch("Fast Tween To Rares", function(n)
+					if state.tweenLocked and n and fastRareSwitch then
+						fastRareSwitch.Set(false)
+						ui.Notify("Tween Locked", "Fast Tween To Rares is temporarily locked for safety.")
+						return
+					end
 					if n and fastRareSwitch and (not now2 or os.clock() - now2 > 4) then
 						now2 = os.clock()
 						fastRareSwitch.Set(false)
