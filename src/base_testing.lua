@@ -8826,47 +8826,6 @@ do
 
 	-- @include src/movement/mesh/nodes.lua
 
-	handlers["20BeeGate"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.6, waypoint, 5)
-	end
-
-	handlers["Bamboo Field"] = function(waypoint)
-		state.gliderNav.cannonGlide(1.25, waypoint, 2)
-	end
-
-	handlers["Blue Flower Field"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.7, waypoint, 3.3)
-	end
-
-	handlers["Blue HQ"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.7, waypoint, 4.4)
-	end
-
-	handlers["Brown Bear"] = function(waypoint)
-		state.gliderNav.cannonGlide(1.4, waypoint, 6)
-	end
-
-	handlers["Clover Field"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.5, waypoint, 4)
-	end
-
-	handlers["Mountain Top Field"] = function()
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(2.25)
-	end
-
-	handlers["Spider Field"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.9, waypoint, 0.3)
-	end
-
-	handlers["Star Hall"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.75, waypoint, 4.15)
-	end
-
-	handlers["Strawberry Field"] = function(waypoint)
-		state.gliderNav.cannonGlide(0.7, waypoint, 1.8)
-	end
-
 	buffs = {}
 
 	do

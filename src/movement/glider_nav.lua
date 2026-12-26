@@ -601,47 +601,482 @@
 			logger.endAction("Glide > ")
 		end
 
-		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset)
+		local function getControlsJumpCount()
+			local ctrlFn = getControlsJumpFn()
+			if ctrlFn and debug and debug.getupvalue then
+				local ok, u3 = pcall(debug.getupvalue, ctrlFn, 3)
+				if ok and type(u3) == "number" then
+					return u3
+				end
+			end
+			return nil
+		end
+
+		local function primeCannonJump()
+			if hasActiveGlider() then
+				return true, true
+			end
+			local u3Before = getControlsJumpCount()
+			if u3Before ~= nil and u3Before >= 1 then
+				return true, true
+			end
+			fireJumpOnce()
+			if u3Before == nil then
+				-- Upvalue introspection unavailable: tap once only to guarantee zero early double-tap
+				return true, false
+			end
+			local u3After = getControlsJumpCount()
+			return (u3After ~= nil and u3After >= 1) or hasActiveGlider(), true
+		end
+
+		local function waitForCannonTakeoff(startY, timeout)
+			local root = getRootPart()
+			local hum = getHumanoid()
+			if not root or not hum or hum.Health == 0 then
+				return false, false
+			end
+			if isAirborne(hum) or (root.Position.Y > startY + 2.5) or (root.AssemblyLinearVelocity.Y > 25) then
+				return true, true
+			end
+			local t0 = os.clock()
+			while os.clock() - t0 < (timeout or 0.9) do
+				if state.break1 or hum.Health == 0 then
+					return false, false
+				end
+				if not RunService.Heartbeat:Wait() then
+					return false, false
+				end
+				root = getRootPart()
+				if not root then
+					return false, false
+				end
+				if isAirborne(hum) or (root.Position.Y > startY + 2.5) or (root.AssemblyLinearVelocity.Y > 25) then
+					return true, false
+				end
+			end
+			return false, false
+		end
+
+		local function pickMidAirCannonTarget(curPos, defaultTarget, defaultIdx, finalDest, path, tool)
+			local fallbackIdx = type(defaultIdx) == "number" and defaultIdx or nil
+			local total = type(path) == "table" and #path or 0
+			local isDefFinal = fallbackIdx ~= nil and total > 0 and fallbackIdx >= total
+			if not (cfg and cfg.vars and cfg.vars.glidershortcuts) or not tool or not curPos or total == 0 or not fallbackIdx then
+				return defaultTarget, fallbackIdx, isDefFinal
+			end
+
+			-- Never skip past special interactive handlers (portals, cannons, KingBeetle, Diamond, etc.)
+			local maxWalkIdx = fallbackIdx
+			while maxWalkIdx < total do
+				local nextWp = path[maxWalkIdx + 1]
+				local lbl = nextWp and (nextWp.Label or "") or ""
+				if lbl == "" or lbl == "Jump" or lbl == "Jump1" or lbl == "Drop" or lbl == "Wait" or lbl == "Glide" then
+					maxWalkIdx += 1
+				else
+					break
+				end
+			end
+
+			local function canHit(pos, ratioMult)
+				if not pos then
+					return false
+				end
+				local dropY = curPos.Y - (pos.Y + 2.5)
+				if dropY < 4 then
+					return false
+				end
+				local dx, dz = pos.X - curPos.X, pos.Z - curPos.Z
+				local hd = math.sqrt(dx * dx + dz * dz)
+				if hd < 12 or hd > dropY * (tool.ratio * ratioMult) then
+					return false
+				end
+				return gNav.isAirCorridorClear(curPos, pos, tool.ratio * ratioMult, 0)
+			end
+
+			if maxWalkIdx >= total and finalDest and canHit(finalDest, 0.90) then
+				return finalDest, total, true
+			end
+
+			for k = maxWalkIdx, fallbackIdx + 1, -1 do
+				local wp = path[k]
+				if wp and wp.Position and (wp.Label or "") == "" then
+					local dFromDef = Vector3.new(wp.Position.X - defaultTarget.X, 0, wp.Position.Z - defaultTarget.Z).Magnitude
+					if dFromDef >= 15 and canHit(wp.Position, 0.88) then
+						return wp.Position, k, (k >= total)
+					end
+				end
+			end
+
+			return defaultTarget, fallbackIdx, isDefFinal
+		end
+
+		local function steerControlledLanding(activeTarget, nextSteer, isPrecision, isFinalTarget)
+			local t0 = os.clock()
+			local root = getRootPart()
+			local lastPos = root and root.Position or nil
+			local stillSince = nil
+
+			while os.clock() - t0 < 3.4 do
+				local hum = getHumanoid()
+				if state.break1 or not hum or hum.Health == 0 then
+					break
+				end
+				local st = hum:GetState()
+				local hasPara = hasActiveGlider()
+				local inAir = hum.Jump
+					or st == Enum.HumanoidStateType.Jumping
+					or st == Enum.HumanoidStateType.Freefall
+					or st == Enum.HumanoidStateType.Landed
+					or hasPara
+				if not inAir then
+					break
+				end
+
+				root = getRootPart()
+				if root and activeTarget then
+					local cur = root.Position
+					local dropTarget = activeTarget
+					if not isFinalTarget and not isPrecision and nextSteer and (cur.Y - activeTarget.Y) <= 24 then
+						dropTarget = nextSteer
+					end
+					local dx, dz = dropTarget.X - cur.X, dropTarget.Z - cur.Z
+					local hd = math.sqrt(dx * dx + dz * dz)
+					if hd > 2.5 then
+						hum:MoveTo(Vector3.new(dropTarget.X, cur.Y, dropTarget.Z))
+					else
+						hum:MoveTo(cur)
+					end
+
+					if lastPos and not hasPara then
+						if (cur - lastPos).Magnitude < 0.25 and root.AssemblyLinearVelocity.Magnitude < 1.8 then
+							stillSince = stillSince or os.clock()
+							if os.clock() - stillSince >= 0.45 then
+								hum.Jump = true
+								break
+							end
+						else
+							lastPos = cur
+							stillSince = nil
+						end
+					end
+				end
+
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
+			end
+		end
+
+		local function runCannonGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision)
+			local hum = getHumanoid()
+			local root = getRootPart()
+			if not hum or not root or hum.Health == 0 then
+				return hitIdx, activeTarget
+			end
+
+			local cur0 = root.Position
+			local initHd = Vector3.new(activeTarget.X - cur0.X, 0, activeTarget.Z - cur0.Z).Magnitude
+			local spd = tool and tool.speed or 66
+			local maxDur = math.clamp(math.max(tonumber(maxGlideTime) or 2.0, (initHd / spd) + 2.5), 2.5, 11.5)
+			local hudDest = (state and state.navDest) or "Target"
+			logger.observe("Cannon Glide > " .. tostring(hudDest), math.min(12, maxDur + 2), activeTarget)
+
+			local gStart = os.clock()
+			local lastUpgradeAt = gStart
+			local lastCheckPos = cur0
+			local lastCheckT = gStart
+			local redeployTried = false
+
+			while os.clock() - gStart < maxDur do
+				hum = getHumanoid()
+				root = getRootPart()
+				if state.break1 or not hum or not root or hum.Health == 0 then
+					break
+				end
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
+
+				local now = os.clock()
+				local cur = root.Position
+				local dx, dz = activeTarget.X - cur.X, activeTarget.Z - cur.Z
+				local hd = math.sqrt(dx * dx + dz * dz)
+				local aboveY = cur.Y - activeTarget.Y
+
+				-- Re-check mid-flight every 0.25s in case clearing a ridge opens a direct shot to finalDest or a farther waypoint
+				if not isFinalTarget and tool and cfg.vars.glidershortcuts and (now - lastUpgradeAt >= 0.25) and aboveY > 14 then
+					lastUpgradeAt = now
+					local upgPos, upgIdx, upgFinal = pickMidAirCannonTarget(cur, activeTarget, hitIdx, finalDest, path, tool)
+					if upgPos and upgIdx and (not hitIdx or upgIdx > hitIdx) then
+						activeTarget, hitIdx, isFinalTarget = upgPos, upgIdx, upgFinal
+						dx, dz = activeTarget.X - cur.X, activeTarget.Z - cur.Z
+						hd = math.sqrt(dx * dx + dz * dz)
+						aboveY = cur.Y - activeTarget.Y
+						local needMore = (now - gStart) + (hd / spd) + 2.2
+						if needMore > maxDur then
+							maxDur = math.min(12.5, needMore)
+						end
+						logger.observe("Cannon Glide > " .. tostring(hudDest), math.min(12, maxDur - (now - gStart) + 2), activeTarget)
+					end
+				end
+
+				-- Lookahead MoveTo keeps full 1.0 MoveDirection magnitude; tight direct MoveTo when close
+				if hd > 18 then
+					local inv = 1 / hd
+					hum:MoveTo(Vector3.new(cur.X + dx * inv * math.max(hd, 30), cur.Y, cur.Z + dz * inv * math.max(hd, 30)))
+				else
+					hum:MoveTo(Vector3.new(activeTarget.X, cur.Y, activeTarget.Z))
+				end
+
+				if not redeployTried and not hasActiveGlider() and isAirborne(hum) and (now - gStart) >= 0.14 and hd > 14 and aboveY > 8 then
+					redeployTried = true
+					setGliderState(true)
+				end
+
+				local arriveR = (isPrecision or isFinalTarget) and 6.5 or 8.0
+				if hd <= arriveR then
+					break
+				end
+				if not hasActiveGlider() and not isAirborne(hum) and (now - gStart) > 0.45 then
+					break
+				end
+				if now - lastCheckT >= 0.65 then
+					local moved = Vector3.new(cur.X - lastCheckPos.X, 0, cur.Z - lastCheckPos.Z).Magnitude
+					lastCheckPos = cur
+					lastCheckT = now
+					if moved < 0.8 then
+						break
+					end
+				end
+			end
+
+			setGliderState(false)
+
+			-- Identify safe next walk waypoint for smooth drop blending (wide open intermediate landings only)
+			local nextSteer = nil
+			if not isFinalTarget and not isPrecision and type(path) == "table" and type(hitIdx) == "number" and hitIdx < #path then
+				local nw = path[hitIdx + 1]
+				if nw and nw.Position and (nw.Label or "") == "" then
+					local nd = Vector3.new(nw.Position.X - activeTarget.X, 0, nw.Position.Z - activeTarget.Z).Magnitude
+					if nd <= 45 and math.abs(nw.Position.Y - activeTarget.Y) <= 4 then
+						nextSteer = nw.Position
+					end
+				end
+			end
+
+			steerControlledLanding(activeTarget, nextSteer, isPrecision, isFinalTarget)
+			logger.endAction("Cannon Glide > ")
+			return hitIdx, activeTarget
+		end
+
+		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
+			local rootBefore = getRootPart()
+			local startY = rootBefore and rootBefore.Position.Y or 18
 			useToyAt("Red Cannon", "Fire the Red Cannon")
-			task.wait(launchWait)
-			local targetPos = offset and (waypoint + offset) or waypoint
-			getHumanoid():MoveTo(targetPos)
-			if cfg.vars.glidershortcuts then
+
+			local tookOff, alreadyAirborne = waitForCannonTakeoff(startY, 0.9)
+			if not tookOff then
+				return stepIdx, waypoint
+			end
+
+			local defaultTarget = offset and (waypoint + offset) or waypoint
+			local isPrecision = opts and opts.precision == true
+			local tool = gNav.getTool()
+			local airStart = os.clock()
+			local minWait = math.max(0.25, (tonumber(launchWait) or 0.8) + (alreadyAirborne and 0 or 0.05))
+			local primed = false
+			local primeTries = 0
+			local lastPrimeAt = 0
+
+			-- Pre-prime Controls jump counter (u3: 0 -> 1) during climb + calculus tangent ride optimization
+			while true do
+				local hum = getHumanoid()
+				local root = getRootPart()
+				if state.break1 or not hum or not root or hum.Health == 0 then
+					return stepIdx, defaultTarget
+				end
+
+				local now = os.clock()
+				local elapsed = now - airStart
+				local cur = root.Position
+				local vel = root.AssemblyLinearVelocity
+
+				-- Pre-prime once safely airborne with >= 0.18s remaining so Glider opens in 0ms right at deploy
+				if tool and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.05) and elapsed >= 0.12 and isAirborne(hum) and cur.Y > startY + 6 and (minWait - elapsed) >= 0.18 then
+					primeTries += 1
+					lastPrimeAt = now
+					local okPrime = primeCannonJump()
+					if okPrime then
+						primed = true
+					end
+				end
+
+				-- Anti-Mountain-Top-Slam guard: never let Pineapple/Stump wait drop into Mountain Top floor
+				if elapsed >= 1.55 and vel.Y < -20 and cur.Y < 196 then
+					break
+				end
+
+				if elapsed >= minWait then
+					local aimPos = defaultTarget
+					if cfg.vars.glidershortcuts and finalDest then
+						local dAim = Vector3.new(finalDest.X - defaultTarget.X, 0, finalDest.Z - defaultTarget.Z).Magnitude
+						if dAim <= 140 then
+							aimPos = finalDest
+						end
+					end
+					local dx, dz = aimPos.X - cur.X, aimPos.Z - cur.Z
+					local hd = math.sqrt(dx * dx + dz * dz)
+					local closingRate = (hd > 1) and ((vel.X * dx + vel.Z * dz) / hd) or 0
+
+					-- Keep riding the ~300 st/s Red Cannon while it closes distance strictly faster than Glider
+					local keepRiding = tool
+						and cfg.vars.glidershortcuts
+						and closingRate > (tool.speed * 1.25)
+						and hd > 42
+						and elapsed < 1.72
+						and vel.Y > -35
+						and cur.Y > (aimPos.Y + 35)
+					if not keepRiding then
+						break
+					end
+				end
+
+				if not isAirborne(hum) and elapsed > 0.35 then
+					break
+				end
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
+			end
+
+			local curDeploy = getRootPart() and getRootPart().Position or defaultTarget
+			local activeTarget, hitIdx, isFinalTarget = pickMidAirCannonTarget(curDeploy, defaultTarget, stepIdx, finalDest, path, tool)
+			if hitIdx and stepIdx and hitIdx > stepIdx then
+				isPrecision = isFinalTarget
+			end
+
+			-- Point toward target BEFORE opening Glider so SteeringVelocity snaps immediately onto the exact heading
+			local humDeploy = getHumanoid()
+			if humDeploy and humDeploy.Health > 0 then
+				humDeploy:MoveTo(Vector3.new(activeTarget.X, curDeploy.Y, activeTarget.Z))
+			end
+
+			if tool then
 				setGliderState(true)
-			else
-				input.pressKey(Enum.KeyCode.Space)
-				input.pressKey(Enum.KeyCode.Space)
+				return runCannonGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision)
 			end
-			if cfg.vars.glidershortcuts and maxGlideTime and maxGlideTime > 0 then
-				local gStart = os.clock()
-				while os.clock() - gStart < maxGlideTime do
-					if state.break1 or getHumanoid().Health == 0 then
-						break
-					end
-					if not RunService.Heartbeat:Wait() then
-						break
-					end
-					local root = getRootPart()
-					if root then
-						getHumanoid():MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
-						local hd = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z).Magnitude
-						if hd <= 10 then
-							break
-						end
-						if not hasActiveGlider() and getHumanoid():GetState() ~= Enum.HumanoidStateType.Freefall and os.clock() - gStart > 0.6 then
-							break
-						end
+
+			-- Fallback if player has no Parachute/Glider equipped
+			steerControlledLanding(activeTarget, nil, isPrecision, isFinalTarget)
+			return hitIdx, activeTarget
+		end
+
+		function gNav.mountainTopCannon(waypoint, finalDest, path, stepIdx)
+			local rootBefore = getRootPart()
+			local startY = rootBefore and rootBefore.Position.Y or 18
+			useToyAt("Red Cannon", "Fire the Red Cannon")
+
+			local tookOff, alreadyAirborne = waitForCannonTakeoff(startY, 0.9)
+			if not tookOff then
+				return stepIdx, waypoint
+			end
+
+			local tool = gNav.getTool()
+			local total = type(path) == "table" and #path or 0
+			local wantSkipMountainTop = tool
+				and cfg.vars.glidershortcuts
+				and finalDest
+				and type(stepIdx) == "number"
+				and stepIdx < total
+				and Vector3.new(finalDest.X - waypoint.X, 0, finalDest.Z - waypoint.Z).Magnitude > 55
+			local airStart = os.clock()
+			local maxArcWait = alreadyAirborne and 2.15 or 2.25
+			local primed = false
+			local primeTries = 0
+			local lastPrimeAt = 0
+
+			while os.clock() - airStart < maxArcWait do
+				local hum = getHumanoid()
+				local root = getRootPart()
+				if state.break1 or not hum or not root or hum.Health == 0 then
+					return stepIdx, waypoint
+				end
+				local now = os.clock()
+				local elapsed = now - airStart
+				local cur = root.Position
+				local vel = root.AssemblyLinearVelocity
+
+				if wantSkipMountainTop and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.05) and elapsed >= 0.15 and isAirborne(hum) and cur.Y > startY + 10 then
+					primeTries += 1
+					lastPrimeAt = now
+					local okPrime = primeCannonJump()
+					if okPrime then
+						primed = true
 					end
 				end
-				setGliderState(false)
-			else
-				if maxGlideTime and maxGlideTime > 0 then
-					task.wait(maxGlideTime)
+
+				-- Near apex above Mountain Top: if we can glide directly past Mountain Top to finalDest or a far waypoint, snap Glider open!
+				if wantSkipMountainTop and (elapsed >= 1.72 or (elapsed >= 1.48 and vel.Y < -15 and cur.Y < 210)) then
+					local upgPos, upgIdx, upgFinal = pickMidAirCannonTarget(cur, waypoint, stepIdx, finalDest, path, tool)
+					if upgPos and upgIdx and upgIdx > stepIdx then
+						hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
+						setGliderState(true)
+						return runCannonGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal)
+					end
+					wantSkipMountainTop = false
 				end
-				input.pressKey(Enum.KeyCode.Space)
+
+				-- Final descent onto Mountain Top: steer straight toward our actual Mountain Top goal if close
+				if elapsed >= 1.45 then
+					local landGoal = waypoint
+					if finalDest and Vector3.new(finalDest.X - waypoint.X, 0, finalDest.Z - waypoint.Z).Magnitude <= 65 and math.abs(finalDest.Y - waypoint.Y) <= 15 then
+						landGoal = finalDest
+					elseif type(path) == "table" and type(stepIdx) == "number" and path[stepIdx + 1] and path[stepIdx + 1].Position then
+						local np = path[stepIdx + 1].Position
+						if math.abs(np.Y - waypoint.Y) <= 12 then
+							landGoal = np
+						end
+					end
+					hum:MoveTo(Vector3.new(landGoal.X, cur.Y, landGoal.Z))
+				end
+
+				if elapsed >= 1.25 and not isAirborne(hum) then
+					break
+				end
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
 			end
-			getHumanoid():MoveTo(getRootPart().Position)
-			waitForLanding()
+
+			steerControlledLanding(waypoint, nil, false, (type(stepIdx) == "number" and stepIdx >= total))
+			return stepIdx, waypoint
+		end
+
+		function gNav.simpleCannon(toyName, promptText, waypoint, finalDest, path, stepIdx)
+			useToyAt(toyName, promptText)
+			local root = getRootPart()
+			local hum = getHumanoid()
+			if not root or not hum or hum.Health == 0 then
+				return stepIdx, waypoint
+			end
+
+			local tool = gNav.getTool()
+			if tool and cfg.vars.glidershortcuts and isAirborne(hum) and waypoint then
+				local cur = root.Position
+				local upgPos, upgIdx, upgFinal = pickMidAirCannonTarget(cur, waypoint, stepIdx, finalDest, path, tool)
+				if upgPos and upgIdx and type(stepIdx) == "number" and upgIdx > stepIdx and cur.Y > upgPos.Y + 12 then
+					hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
+					setGliderState(true)
+					return runCannonGlideFlight(upgPos, upgIdx, upgFinal, 5.0, finalDest, path, tool, upgFinal)
+				end
+			end
+
+			if waypoint then
+				steerControlledLanding(waypoint, nil, false, (type(path) == "table" and type(stepIdx) == "number" and stepIdx >= #path))
+			else
+				waitForLanding()
+			end
+			return stepIdx, waypoint
 		end
 
 		function gNav.findHopRun(path, startIdx, root, hum)
