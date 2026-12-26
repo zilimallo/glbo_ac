@@ -1355,20 +1355,12 @@ local function waitForLanding()
 	end
 end
 
+-- Humanoid.Jump = true never fires UserInputService.JumpRequest; calling connection:Disable()
+-- permanently detaches PlayerScripts.Controls on Android executors (breaking both manual & auto Glider).
 local function disableJumpRequests()
-	local disabledConnections = {}
-
-	pcall(function()
-		for _, connection in pairs(getconnections(UserInputService.JumpRequest)) do
-			table.insert(disabledConnections, connection)
-			connection:Disable()
-		end
-	end)
-
-	getHumanoid().Jump = true
-
-	for _, connection in ipairs(disabledConnections) do
-		connection:Enable()
+	local hum = getHumanoid()
+	if hum and hum.Health > 0 then
+		hum.Jump = true
 	end
 end
 
@@ -11048,11 +11040,11 @@ do
 				pcall(function()
 					for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
 						if conn and conn.Enabled then
-							if conn.Fire then
-								pcall(conn.Fire, conn)
-								fired = true
-							elseif conn.Function then
+							if conn.Function then
 								task.spawn(conn.Function)
+								fired = true
+							elseif conn.Fire then
+								pcall(conn.Fire, conn)
 								fired = true
 							end
 						end
