@@ -11228,6 +11228,7 @@ do
 			[3077] = { [3000] = "Glide" }, -- Stump West -> Pineapple East
 			[661]  = { [326] = "Glide" }, -- Clover North -> Blue Flower
 			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus
+			[3414] = { [3077] = "Glide", [2556] = "Glide" }, -- Mountain Top East high rim -> Stump West / Stump NW (clears Pineapple & Stump wall)
 			[3417] = { [1727] = "Glide" }, -- Mountain Top East -> Pineapple
 			[3174] = { [2428] = "Glide", [64] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide" }, -- Mountain Top South -> Spider, Bamboo, Mushroom, Dandelion, Hive
 			[3629] = { [1871] = "Glide", [2673] = "Glide" }, -- 35-Zone Cliff -> Rose, Sunflower
@@ -11988,6 +11989,7 @@ do
 
 		local totalSteps = #path
 		local stepIdx = 1
+		local lastMidGlideAt = 0
 		while stepIdx <= totalSteps do
 			local waypoint = path[stepIdx]
 			if not (not state.break1 and getHumanoid().Health ~= 0) then
@@ -12002,6 +12004,36 @@ do
 				handlers[waypoint.Label](waypoint.Position)
 				stepIdx += 1
 				continue
+			end
+
+			-- Mid-Path Cliff Direct Glide: when walking out to a high ledge overlooking the destination, glide straight over the chasm
+			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 4) then
+				local curMid = getRootPart() and getRootPart().Position or nil
+				local midHum = getHumanoid()
+				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 14 then
+					local remPath = {}
+					for j = stepIdx, totalSteps do
+						table.insert(remPath, path[j])
+					end
+					local okMid, gT, wT, tName = state.gliderNav.shouldGlideDirect(curMid, to, remPath)
+					if okMid then
+						lastMidGlideAt = os.clock()
+						state.gliderNav.executeDirectGlide(to, dest, gT, wT, tName)
+						if state.break1 or getHumanoid().Health == 0 then
+							break
+						end
+						if distanceTo(to) <= 10 then
+							break
+						end
+						local newPath = findPath(getRootPart().Position, to, cannon)
+						if newPath and #newPath > 0 then
+							path = newPath
+							totalSteps = #path
+							stepIdx = 1
+							continue
+						end
+					end
+				end
 			end
 
 			if waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then

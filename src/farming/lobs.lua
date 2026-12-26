@@ -1,0 +1,96 @@
+		if state.beesmas26 then
+			local b26Lob = state.beesmas26
+
+			b26Lob.pickLob = function(opts)
+				if not tracked or not tracked.lobs then
+					return nil
+				end
+				local nowC = os.clock()
+				local ws = math.max(16, getHumanoid().WalkSpeed)
+				local hasFxOnField = false
+				local hasDiscOnField = false
+				local validList = {}
+
+				for k, meta in pairs(tracked.lobs) do
+					local isFx = type(k) == "table" and k.Name == true
+					local alive = isFx and (not k.Expires or nowC < k.Expires) or (not isFx and k and k.Parent ~= nil)
+					local startT = isFx and k.Start or (type(meta) == "table" and meta.start or nowC)
+					if not alive or nowC - startT > 8 then
+						tracked.lobs[k] = nil
+					else
+						local pos = k.Position
+						local okField = (opts.ignorefield and getFieldAt(pos) ~= nil) or (not opts.ignorefield and getFieldAt(pos) == currentField)
+						if okField and (not opts.avoid or not isPathClear(pos, opts.avoid)) then
+							local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
+							if kind == "fx" then
+								hasFxOnField = true
+							elseif kind == "disc" then
+								hasDiscOnField = true
+							end
+							table.insert(validList, { target = k, pos = pos, kind = kind, startT = startT, expires = isFx and k.Expires or (startT + 2.6) })
+						end
+					end
+				end
+
+				local bestTarget, bestScore = nil, math.huge
+				for _, item in ipairs(validList) do
+					-- Prefer exact FX Goal landing spot over moving mid-air ShadowDisc; fall back to disc if no FX lob on field
+					if hasFxOnField and item.kind ~= "fx" then
+						continue
+					elseif not hasFxOnField and hasDiscOnField and item.kind ~= "disc" then
+						continue
+					end
+					local dist = distanceTo(item.pos, true)
+					local walkTime = dist / ws
+					local remaining = math.max(0.25, item.expires - nowC)
+					if walkTime <= remaining + 0.65 then
+						local score = walkTime + (item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45))
+						if score < bestScore then
+							bestScore = score
+							bestTarget = item.target
+						end
+					end
+				end
+				return bestTarget
+			end
+
+			b26Lob.collectLob = function(targetObject)
+				if not targetObject then
+					return false
+				end
+				local isFx = type(targetObject) == "table" and targetObject.Name == true
+				local startC = os.clock()
+				while true do
+					if state.stop then
+						return false
+					end
+					local alive = isFx and (tracked.lobs[targetObject] ~= nil and (not targetObject.Expires or os.clock() < targetObject.Expires))
+						or (not isFx and targetObject.Parent ~= nil)
+					if not alive then
+						break
+					end
+					if os.clock() - startC > 3.5 then
+						if isFx then
+							tracked.lobs[targetObject] = nil
+						end
+						break
+					end
+					local root = getRootPart()
+					local hum = getHumanoid()
+					if not root or not hum or hum.Health == 0 then
+						return false
+					end
+					local pos = targetObject.Position
+					local groundPos = Vector3.new(pos.X, root.Position.Y, pos.Z)
+					local horizDist = Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z).Magnitude
+					if horizDist > 3.5 then
+						hum:MoveTo(groundPos)
+						logger.moveSource("Lob", groundPos)
+					end
+					if not RunService.Heartbeat:Wait() then
+						return false
+					end
+				end
+				return true
+			end
+		end
