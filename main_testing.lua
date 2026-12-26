@@ -9405,7 +9405,10 @@ local function findPath(from, to, useCannon, nodes, links)
 	if not startNode or not goalNode then
 		return
 	end
-	local magnitude = (to - from).magnitude
+	local glideTool = (cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
+	local walkSpd = glideTool and math.max(18, getHumanoid().WalkSpeed) or 28
+	local hScale = glideTool and math.min(1, walkSpd / glideTool.speed) or 1
+	local magnitude = (to - from).magnitude * hScale
 	local goalPosition = nodePositions[goalNode]
 	local openSet = { [startNode] = { 0, magnitude, magnitude } }
 	local closedSet = {}
@@ -9449,11 +9452,21 @@ local function findPath(from, to, useCannon, nodes, links)
 		for k, link in pairs(nodeLinks[currentNode]) do
 			local neighborPosition = nodePositions[k]
 
-			if not closedSet[k] then
+			if neighborPosition and not closedSet[k] then
 				local baseCost = currentG
 				local newCost
 
-				if not useCannon or link.label == "" or link.label == "Jump" or link.label == "Jump1" or link.label == "CoconutJump" or link.label == "MultiJump" or link.label == "Drop" or link.label == "Wait" or (from - to).magnitude < 300 then
+				if link.label == "Glide" then
+					if not glideTool then
+						continue
+					end
+					local gDxz = Vector3.new(neighborPosition.X - currentPosition.X, 0, neighborPosition.Z - currentPosition.Z).Magnitude
+					local gDy = currentPosition.Y - neighborPosition.Y
+					if gDy < 12 or gDxz > (gDy + 7) * glideTool.ratio then
+						continue
+					end
+					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18
+				elseif not useCannon or link.label == "" or link.label == "Jump" or link.label == "Jump1" or link.label == "CoconutJump" or link.label == "MultiJump" or link.label == "Drop" or link.label == "Wait" or (from - to).magnitude < 300 then
 					newCost = baseCost + (neighborPosition - currentPosition).magnitude
 				else
 					newCost = baseCost + (from - currentPosition).magnitude * 0.7
@@ -9461,7 +9474,7 @@ local function findPath(from, to, useCannon, nodes, links)
 
 				if not openSet[k] then
 					local v92 = newCost
-					local magnitude2 = useCannon and 0 or (neighborPosition - goalPosition).magnitude
+					local magnitude2 = useCannon and 0 or ((neighborPosition - goalPosition).magnitude * hScale)
 					openSet[k] = { v92, magnitude2, v92 + magnitude2 }
 					cameFrom[k] = { parent = currentNode, connection = link }
 				elseif newCost < openSet[k][1] then
@@ -10562,6 +10575,55 @@ do
 	do
 		local gNav = state.gliderNav
 		local cachedTool, cachedToolAt = nil, 0
+		local injectedLinks = {}
+
+		-- 24 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
+		gNav.links = {
+			[3257] = { [2501] = "Glide", [2519] = "Glide", [2673] = "Glide" }, -- Red HQ slope -> Strawberry NW/S, Sunflower
+			[3261] = { [2501] = "Glide", [3293] = "Glide" }, -- Red HQ ridge -> Strawberry NW, Strawberry/Spider ledge
+			[3284] = { [1867] = "Glide" }, -- 15-Bee Ridge -> Rose
+			[624]  = { [2428] = "Glide" }, -- Cactus East -> Spider
+			[543]  = { [2508] = "Glide" }, -- Cactus South -> Strawberry
+			[576]  = { [2524] = "Glide" }, -- Cactus -> Strawberry
+			[2991] = { [64] = "Glide", [326] = "Glide" }, -- Pineapple South -> Bamboo, Blue Flower
+			[2910] = { [326] = "Glide" }, -- Pineapple South2 -> Blue Flower
+			[3077] = { [3000] = "Glide" }, -- Stump West -> Pineapple East
+			[661]  = { [326] = "Glide" }, -- Clover North -> Blue Flower
+			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus
+			[3417] = { [1727] = "Glide" }, -- Mountain Top East -> Pineapple
+			[3174] = { [2428] = "Glide", [64] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide" }, -- Mountain Top South -> Spider, Bamboo, Mushroom, Dandelion, Hive
+			[3629] = { [1871] = "Glide", [2673] = "Glide" }, -- 35-Zone Cliff -> Rose, Sunflower
+			[841]  = { [2250] = "Glide" }, -- Coconut North -> Hive
+			[1482] = { [837] = "Glide" }, -- Pepper East -> Coconut
+		}
+
+		function gNav.setPaths(enable)
+			if not pathLinks or not pathNodes then
+				return
+			end
+			if enable and not state.gliderPaths then
+				state.gliderPaths = true
+				injectedLinks = {}
+				for fromId, targets in pairs(gNav.links) do
+					if pathNodes[fromId] and pathLinks[fromId] then
+						for toId, lbl in pairs(targets) do
+							if pathNodes[toId] and not pathLinks[fromId][toId] then
+								pathLinks[fromId][toId] = { bidirectional = false, label = lbl }
+								table.insert(injectedLinks, { fromId, toId })
+							end
+						end
+					end
+				end
+			elseif not enable and state.gliderPaths then
+				state.gliderPaths = nil
+				for _, pair in ipairs(injectedLinks) do
+					if pathLinks[pair[1]] and pathLinks[pair[1]][pair[2]] and pathLinks[pair[1]][pair[2]].label == "Glide" then
+						pathLinks[pair[1]][pair[2]] = nil
+					end
+				end
+				injectedLinks = {}
+			end
+		end
 
 		local function hasActiveGlider()
 			local char = localPlayer.Character
@@ -10611,6 +10673,10 @@ do
 						elseif lbl == "Wait" then
 							penalty += 0.6
 						end
+					elseif lbl == "Glide" then
+						local hd = Vector3.new(pos.X - prev.X, 0, pos.Z - prev.Z).Magnitude
+						local t = gNav.getTool()
+						penalty += 0.75 + hd / (t and t.speed or 52)
 					else
 						-- Cannon or special portal handler
 						penalty += 4.5
@@ -11014,6 +11080,20 @@ do
 
 	handlers["Rose Field"] = function(waypoint)
 		state.gliderNav.cannonGlide(0.55, waypoint, 3)
+	end
+
+	handlers.Glide = function(waypoint)
+		if not state.gliderNav then
+			return
+		end
+		local tool = state.gliderNav.getTool()
+		local root = getRootPart()
+		if not tool or not root then
+			return
+		end
+		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
+		local gTime = 0.75 + hd / tool.speed
+		state.gliderNav.executeDirectGlide(waypoint, "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name)
 	end
 
 	handlers.DiamondGlider = function(waypoint)
@@ -75649,8 +75729,12 @@ discord.updateKey(n)
 					setJumpPaths(n)
 				end, "vars", "jumpshortcuts")
 
-				gliderSwitch = Movement.AddSwitch("Use Glider Shortcuts", nil, "vars", "glidershortcuts", {
-					Tooltip = "Uses equipped Glider/Parachute for time-optimal\ndownhill glides (compares glide time vs A* walk time,\nchecks Raycast clearance, auto-folds on arrival)\nand closed-loop Cannon landings.",
+				gliderSwitch = Movement.AddSwitch("Use Glider Shortcuts", function(n)
+					if state.gliderNav and state.gliderNav.setPaths then
+						state.gliderNav.setPaths(n)
+					end
+				end, "vars", "glidershortcuts", {
+					Tooltip = "Adds 24 optimal downhill Glider edges to A* graph\n(e.g. Rose slope -> Strawberry, MTop/Pepper/Coconut/Pineapple)\nplus time-optimal direct glides & auto-fold Cannon landings.",
 				})
 
 				controls["Use Red Cannon"] = cannonSwitch
