@@ -9746,6 +9746,15 @@ local function findPath(from, to, useCannon, nodes, links)
 		end
 	end
 
+	local toysFolder = workspace:FindFirstChild("Toys")
+	if toysFolder then
+		for _, toy in ipairs(toysFolder:GetChildren()) do
+			if string.find(toy.Name, "Gift Box", 1, true) then
+				table.insert(filterList, toy)
+			end
+		end
+	end
+
 	local raycastParams = RaycastParams.new()
 	raycastParams.FilterDescendantsInstances = { workspace.Map, filterList, workspace.Gates }
 	raycastParams.FilterType = Enum.RaycastFilterType.Include
@@ -11778,24 +11787,79 @@ do
 				end
 			end
 
-			getHumanoid():MoveTo(waypoint.Position)
+			local hum = getHumanoid()
+			hum:MoveTo(waypoint.Position)
+			local progressPos = getRootPart().Position
+			local progressT = os.clock()
+			local escapeAttempts = 0
 
 			while distanceTo(waypoint.Position, true) > 4 do
-				if not RunService.Heartbeat:Wait() then
+				local dt = RunService.Heartbeat:Wait()
+				if not dt or state.break1 or hum.Health == 0 then
 					break
 				end
 
-				if not (distanceTo(position2) < 0.1) then
+				local curNow = getRootPart().Position
+				if (curNow - position2).Magnitude >= 0.1 then
 					stuckTime = 0
 				else
-					stuckTime += RunService.Heartbeat:Wait()
-					if stuckTime > 0.1 then
+					stuckTime += dt
+				end
+
+				local noProgress = false
+				if os.clock() - progressT >= 0.55 then
+					local movedXZ = Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
+					if movedXZ < 1.8 then
+						noProgress = true
+					end
+					progressPos = curNow
+					progressT = os.clock()
+				end
+
+				if stuckTime > 0.22 or noProgress then
+					escapeAttempts += 1
+					stuckTime = 0
+					progressPos = curNow
+					progressT = os.clock()
+
+					if escapeAttempts == 1 then
+						-- Attempt 1: hop straight over low obstacles (planters, rails, Gift Box edges)
+						disableJumpRequests()
+						hum:MoveTo(waypoint.Position)
+					elseif escapeAttempts == 2 or escapeAttempts == 3 then
+						-- Attempt 2/3: sidestep right then left around Beesmas Gift Boxes / walls while jumping
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						local side = escapeAttempts == 2 and 1 or -1
+						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
+						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
+						disableJumpRequests()
+						task.wait(0.38)
+						if not state.break1 and hum.Health > 0 then
+							hum:MoveTo(waypoint.Position)
+						end
+						progressPos = getRootPart().Position
+						progressT = os.clock()
+					elseif escapeAttempts == 4 then
+						-- Attempt 4: back out of tight V-corners (e.g. Gift Box next to awning/wall) and jump
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						local perp = Vector3.new(-dir.Z, 0, dir.X)
+						hum:MoveTo(curNow - dir * 8 + perp * 10)
+						disableJumpRequests()
+						task.wait(0.42)
+						if not state.break1 and hum.Health > 0 then
+							hum:MoveTo(waypoint.Position)
+						end
+						progressPos = getRootPart().Position
+						progressT = os.clock()
+					else
 						stopMovement()
 						return
 					end
 				end
 
-				position2 = getRootPart().Position
+				position2 = curNow
 			end
 			stepIdx += 1
 		end
