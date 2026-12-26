@@ -91,20 +91,39 @@
 				return
 			end
 
+			local function getActivateButtonText()
+				local actBtn = gameGui and gameGui.ActivateButton
+				if typeof(actBtn) ~= "Instance" then
+					local pg = localPlayer:FindFirstChild("PlayerGui")
+					local sg = pg and pg:FindFirstChild("ScreenGui")
+					actBtn = sg and sg:FindFirstChild("ActivateButton") or nil
+				end
+				if typeof(actBtn) == "Instance" and actBtn.Position.Y.Offset >= 0 then
+					local tb = actBtn:FindFirstChild("TextBox")
+					return tostring((tb and tb.Text) or (actBtn:IsA("TextButton") and actBtn.Text) or "")
+				end
+				return ""
+			end
+
 			logger.log(string.format("Rune: Walking to %s @ %s (%s)", tostring(info.name), tostring(info.field), tostring(candidate.remoteText or "check")))
+			local fp, fs = fieldPart.Position, fieldPart.Size
+			local hx = math.max(2, fs.X / 2 - 4)
+			local hz = math.max(2, fs.Z / 2 - 4)
+			local standPos = Vector3.new(
+				math.clamp(info.pos.X, fp.X - hx, fp.X + hx),
+				fp.Y + 3,
+				math.clamp(info.pos.Z, fp.Z - hz, fp.Z + hz)
+			)
+
 			local okWalk, walkErr = pcall(function()
 				setField(info.field)
-				if getFieldAt(getRootPart().Position) ~= currentField then
-					goToField()
+				-- Walk directly to standPos near the Rune (avoid detouring to far field center & falling off ledges)
+				if distanceTo(standPos) > 12 then
+					local okDirect = pcall(goTo, standPos, "Rune @ " .. tostring(info.field))
+					if not okDirect and getFieldAt(getRootPart().Position) ~= currentField then
+						goToField()
+					end
 				end
-				local fp, fs = fieldPart.Position, fieldPart.Size
-				local hx = math.max(2, fs.X / 2 - 4)
-				local hz = math.max(2, fs.Z / 2 - 4)
-				local standPos = Vector3.new(
-					math.clamp(info.pos.X, fp.X - hx, fp.X + hx),
-					fp.Y + 3,
-					math.clamp(info.pos.Z, fp.Z - hz, fp.Z + hz)
-				)
 				local hum = getHumanoid()
 				local moveStart = os.clock()
 				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 6 do
@@ -112,13 +131,9 @@
 					if d <= 8 then
 						break
 					end
-					local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
-					if actBtn and actBtn.Position.Y.Offset >= 0 then
-						local tb = actBtn:FindFirstChild("TextBox")
-						local txt = string.lower(tostring((tb and tb.Text) or (actBtn:IsA("TextButton") and actBtn.Text) or ""))
-						if string.find(txt, "rune", 1, true) then
-							break
-						end
+					local txt = string.lower(getActivateButtonText())
+					if string.find(txt, "rune", 1, true) then
+						break
 					end
 					hum:MoveTo(standPos)
 					RunService.Heartbeat:Wait()
@@ -138,11 +153,7 @@
 			if not promptText or promptText == "" then
 				promptText = ""
 				pcall(function()
-					local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
-					if actBtn and actBtn.Position.Y.Offset >= 0 then
-						local tb = actBtn:FindFirstChild("TextBox")
-						promptText = tostring((tb and tb.Text) or (actBtn:IsA("TextButton") and actBtn.Text) or "")
-					end
+					promptText = getActivateButtonText()
 				end)
 			end
 

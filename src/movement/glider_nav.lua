@@ -1200,7 +1200,7 @@
 				local shd = math.sqrt(sdx * sdx + sdz * sdz)
 				if shd > 2 then
 					local dot = (sdx * dirX + sdz * dirZ) / shd
-					if dot < 0.80 then
+					if dot < 0.85 then
 						break
 					end
 				end
@@ -1208,7 +1208,7 @@
 				local rdz = pos.Z - cur.Z
 				local proj = rdx * dirX + rdz * dirZ
 				local perp = math.abs(rdx * dirZ - rdz * dirX)
-				if proj < runDist - 1 or perp > 9.0 then
+				if proj < runDist - 1 or perp > 6.5 then
 					break
 				end
 				endIdx = j
@@ -1230,9 +1230,18 @@
 				return nil
 			end
 
+			-- Raycast along the ACTUAL chord vector (cur -> targetPos), not just the first segment's tangent
+			local targetPos = path[endIdx].Position
+			local fdx, fdz = targetPos.X - cur.X, targetPos.Z - cur.Z
+			local fhd = math.sqrt(fdx * fdx + fdz * fdz)
+			if fhd < 26 then
+				return nil
+			end
+			local fDirX, fDirZ = fdx / fhd, fdz / fhd
+
 			-- Effective speed accounts for gentle downhill slope (more airtime at 70 st/s!)
-			local totalDrop = math.max(0, cur.Y - path[endIdx].Position.Y)
-			local dropPerHop = math.min(totalDrop, (26 / math.max(26, runDist)) * totalDrop)
+			local totalDrop = math.max(0, cur.Y - targetPos.Y)
+			local dropPerHop = math.min(totalDrop, (26 / math.max(26, fhd)) * totalDrop)
 			local tGlide = (peakH + dropPerHop) / 24.0
 			local vEff = (ws * tRise + 68 * tGlide) / (tRise + tGlide + 0.06)
 			if vEff <= ws * 1.10 then
@@ -1246,10 +1255,10 @@
 				return nil
 			end
 
-			-- 2. Forward low, apex, and +-1.6 st shoulder air-corridor clearance
-			local probeDist = math.min(runDist - 3, 34)
-			local fwdVec = Vector3.new(dirX * probeDist, 0, dirZ * probeDist)
-			local sx, sz = -dirZ * 1.6, dirX * 1.6
+			-- 2. Forward low, apex, and +-1.8 st shoulder clearance along actual flight vector
+			local probeDist = math.min(fhd - 3, 38)
+			local fwdVec = Vector3.new(fDirX * probeDist, 0, fDirZ * probeDist)
+			local sx, sz = -fDirZ * 1.8, fDirX * 1.8
 			if workspace:Raycast(cur + Vector3.new(0, 3.0, 0), fwdVec, rayParams) then
 				return nil
 			end
@@ -1264,12 +1273,12 @@
 			end
 
 			-- 3. Solid landing floor ahead (allows gentle downhill slopes down to -24 st)
-			local floorProbe = cur + Vector3.new(dirX * math.min(runDist - 5, 28), 6, dirZ * math.min(runDist - 5, 28))
+			local floorProbe = cur + Vector3.new(fDirX * math.min(fhd - 5, 28), 6, fDirZ * math.min(fhd - 5, 28))
 			if not workspace:Raycast(floorProbe, Vector3.new(0, -24, 0), rayParams) then
 				return nil
 			end
 
-			return path[endIdx].Position, endIdx, tRise, dirX, dirZ
+			return targetPos, endIdx, tRise, fDirX, fDirZ
 		end
 
 		function gNav.executeGliderHop(targetPos, tRise, startIdx, endIdx, path, dirX, dirZ)
