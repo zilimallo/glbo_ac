@@ -10951,6 +10951,7 @@ do
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
 		local lastHopAt = 0
+		local useConnFire = false
 
 		-- 35 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
 		gNav.links = {
@@ -11005,9 +11006,22 @@ do
 			end
 		end
 
+		-- Instant 0ms client-side check: BSS's Controls creates SteeringVelocity synchronously on Open and destroys it on Close/Land
 		local function hasActiveGlider()
 			local char = localPlayer.Character
-			return char ~= nil and (char:FindFirstChild("Glider") ~= nil or char:FindFirstChild("Parachute") ~= nil)
+			if not char then
+				return false
+			end
+			local root = char.PrimaryPart or char:FindFirstChild("HumanoidRootPart")
+			return root ~= nil and root:FindFirstChild("SteeringVelocity") ~= nil
+		end
+
+		local function isAirborne(hum)
+			if not hum or hum.Health == 0 then
+				return false
+			end
+			local st = hum:GetState()
+			return st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
 		end
 
 		local function waitGliderState(wantOpen, timeout)
@@ -11021,19 +11035,52 @@ do
 			return hasActiveGlider() == wantOpen
 		end
 
+		local function fireJumpOnce()
+			if not useConnFire and firesignal then
+				if pcall(firesignal, UserInputService.JumpRequest) then
+					return true
+				end
+			end
+			if getconnections then
+				local fired = false
+				pcall(function()
+					for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
+						if conn and conn.Enabled then
+							if conn.Fire then
+								pcall(conn.Fire, conn)
+								fired = true
+							elseif conn.Function then
+								task.spawn(conn.Function)
+								fired = true
+							end
+						end
+					end
+				end)
+				if fired then
+					return true
+				end
+			end
+			input.prepareInput()
+			input.pressKey(Enum.KeyCode.Space, true)
+			return true
+		end
+
 		local function takeoffJump()
 			local hum = getHumanoid()
 			if not hum or hum.Health == 0 then
 				return
 			end
-			disableJumpRequests()
+			-- Native jump without disabling JumpRequest, then prime Controls' 1st-jump counter once airborne
+			hum.Jump = true
 			local t0 = os.clock()
 			while os.clock() - t0 < 0.25 do
-				local st = hum:GetState()
-				if st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall then
+				if isAirborne(hum) then
 					break
 				end
 				RunService.Heartbeat:Wait()
+			end
+			if isAirborne(hum) and not hasActiveGlider() then
+				fireJumpOnce()
 			end
 		end
 
@@ -11041,38 +11088,60 @@ do
 			if hasActiveGlider() == wantOpen then
 				return true
 			end
-			if firesignal then
-				if secureCall then
-					pcall(secureCall, firesignal, UserInputService.JumpRequest)
-				else
-					pcall(firesignal, UserInputService.JumpRequest)
+			local hum = getHumanoid()
+			if wantOpen then
+				-- Never fire Open on the ground (prevents desyncing PlayerScripts.Controls up[5] lock)
+				if not isAirborne(hum) then
+					return false
 				end
-				if waitGliderState(wantOpen, 0.26) then
+				fireJumpOnce()
+				if waitGliderState(true, 0.06) then
 					return true
 				end
-			end
-			if getconnections then
-				local firedConn = false
-				pcall(function()
-					for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
-						if conn and conn.Enabled then
-							if conn.Fire then
-								pcall(conn.Fire, conn)
-								firedConn = true
-							elseif conn.Function then
-								task.spawn(conn.Function)
-								firedConn = true
-							end
-						end
+				-- If Controls hadn't counted jump #1 yet (e.g. Red Cannon launch), wait past 0.15s debounce and tap once more
+				local waitStart = os.clock()
+				while os.clock() - waitStart < 0.17 do
+					if hasActiveGlider() then
+						return true
 					end
-				end)
-				if firedConn and waitGliderState(wantOpen, 0.22) then
+					if not isAirborne(hum) or state.break1 or state.stop then
+						return false
+					end
+					RunService.Heartbeat:Wait()
+				end
+				if isAirborne(hum) and not hasActiveGlider() then
+					fireJumpOnce()
+					if waitGliderState(true, 0.06) then
+						return true
+					end
+				end
+				-- Fallback once to getconnections Fire if firesignal was a silent no-op on this executor
+				if not useConnFire and getconnections and isAirborne(hum) and not hasActiveGlider() then
+					useConnFire = true
+					local w2 = os.clock()
+					while os.clock() - w2 < 0.17 do
+						if hasActiveGlider() then
+							return true
+						end
+						if not isAirborne(hum) or state.break1 or state.stop then
+							return false
+						end
+						RunService.Heartbeat:Wait()
+					end
+					if isAirborne(hum) and not hasActiveGlider() then
+						fireJumpOnce()
+						waitGliderState(true, 0.06)
+					end
+				end
+				return hasActiveGlider()
+			else
+				-- Only send Close while SteeringVelocity is genuinely active (0ms truth -> never double-toggles after landing!)
+				if not hasActiveGlider() then
 					return true
 				end
+				fireJumpOnce()
+				return waitGliderState(false, 0.08)
 			end
-			input.prepareInput()
-			input.pressKey(Enum.KeyCode.Space, true)
-			return waitGliderState(wantOpen, 0.18)
 		end
 
 		function gNav.getTool()
@@ -11092,7 +11161,8 @@ do
 			end
 			local ws = math.max(18, getHumanoid().WalkSpeed)
 			if cachedTool == "Glider" then
-				return { name = "Glider", speed = math.max(ws, 52), ratio = 3.1, minDrop = 14 }
+				-- Verified from RS.Parachutes.Get("Glider"): Speed=70, Float=-24 (conservative speed=66, ratio=2.85)
+				return { name = "Glider", speed = math.max(ws, 66), ratio = 2.85, minDrop = 14 }
 			end
 			return { name = "Parachute", speed = math.max(ws, 28), ratio = 1.8, minDrop = 16 }
 		end
@@ -11356,7 +11426,7 @@ do
 				return nil
 			end
 			local ws = hum.WalkSpeed
-			if ws <= 0 or ws >= 47 then
+			if ws <= 0 or ws >= 56 then
 				return nil
 			end
 			local g = workspace.Gravity > 0 and workspace.Gravity or 196.2
@@ -11366,8 +11436,8 @@ do
 			end
 			local tRise = jp / g
 			local peakH = (jp * jp) / (2 * g)
-			local tGlide = peakH / 17.5
-			local vEff = (ws * tRise + 54 * tGlide) / (tRise + tGlide + 0.08)
+			local tGlide = peakH / 24.0
+			local vEff = (ws * tRise + 66 * tGlide) / (tRise + tGlide + 0.08)
 			if vEff <= ws * 1.12 then
 				return nil
 			end
@@ -11495,14 +11565,14 @@ do
 			hum:MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
 			takeoffJump()
 
-			local riseWait = math.clamp((tRise or 0.28) * 0.85, 0.16, 0.30)
+			local riseWait = math.clamp((tRise or 0.28) * 0.85, 0.17, 0.30)
 			local riseStart = os.clock()
 			while os.clock() - riseStart < riseWait do
 				if state.break1 or state.stop or hum.Health == 0 then
 					break
 				end
 				hum:MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
-				if hum:GetState() == Enum.HumanoidStateType.Freefall and os.clock() - riseStart >= 0.15 then
+				if hum:GetState() == Enum.HumanoidStateType.Freefall and os.clock() - riseStart >= 0.17 then
 					break
 				end
 				RunService.Heartbeat:Wait()
