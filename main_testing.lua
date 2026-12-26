@@ -7389,6 +7389,11 @@ do
 			eggIconMap = nil,
 			anomalyLog = {},
 			remoteLog = {},
+			savedLogs = {},
+			selectedLogIdx = 1,
+			captureReason = "",
+			lastBambooSnapAt = 0,
+			lastBambooTokenSnapAt = 0,
 			activeAnomaly = nil,
 			checkedRunes = {},
 			captureActive = false,
@@ -7685,6 +7690,11 @@ do
 							beesmas26.noteAnomaly(kind, normField, "active")
 						end
 						beesmas26.startAnomalyCapture("Alert: " .. tostring(fieldName), 60, false)
+						if kind == "Bamboo" and beesmas26.takeWorldSnapshot then
+							task.delay(6, function()
+								pcall(beesmas26.takeWorldSnapshot, "Auto: Bamboo Alert +6s", false)
+							end)
+						end
 						if beesmas26.refreshUi then
 							pcall(beesmas26.refreshUi)
 						end
@@ -7907,6 +7917,207 @@ do
 			return cur
 		end
 
+		function beesmas26.buildLiveWorldSnapshot()
+			local out = {}
+			local function add(s)
+				if #out < 180 then
+					table.insert(out, tostring(s))
+				end
+			end
+			local function fmtP(p)
+				return string.format("%.1f,%.1f,%.1f", p.X, p.Y, p.Z)
+			end
+			local fz = workspace:FindFirstChild("FlowerZones")
+			local bf = fz and fz:FindFirstChild("Bamboo Field")
+			local bfPos = bf and bf.Position or Vector3.new(130, 20, -25)
+			local bfSz = bf and bf.Size or Vector3.new(110, 4, 80)
+			add("BambooField: pos=" .. fmtP(bfPos) .. " sz=" .. fmtP(bfSz))
+
+			local function inBamboo(p)
+				return math.abs(p.X - bfPos.X) <= bfSz.X / 2 + 18 and math.abs(p.Z - bfPos.Z) <= bfSz.Z / 2 + 18
+			end
+
+			local function dumpInst(tag, inst)
+				local pos, sz = "?", ""
+				if inst:IsA("BasePart") then
+					pos = fmtP(inst.Position)
+					sz = " sz=" .. fmtP(inst.Size)
+				elseif inst:IsA("Model") then
+					local okBb, cf, s = pcall(inst.GetBoundingBox, inst)
+					if okBb and cf then
+						pos = fmtP(cf.Position)
+						sz = " bb=" .. fmtP(s)
+					end
+				end
+				local attrs = {}
+				for k, v in pairs(inst:GetAttributes()) do
+					table.insert(attrs, tostring(k) .. "=" .. tostring(v))
+				end
+				local kids = {}
+				for _, c in ipairs(inst:GetChildren()) do
+					if #kids < 10 then
+						local extra = ""
+						if c:IsA("BasePart") then
+							extra = "@" .. fmtP(c.Position) .. ",sz=" .. fmtP(c.Size)
+						elseif c:IsA("ValueBase") then
+							extra = "=" .. tostring(c.Value)
+						end
+						table.insert(kids, c.Name .. "[" .. c.ClassName .. "]" .. extra)
+					end
+				end
+				local txtParts = {}
+				for _, d in ipairs(inst:GetDescendants()) do
+					if d:IsA("TextLabel") and d.Text ~= "" and #txtParts < 3 then
+						table.insert(txtParts, d.Text)
+					end
+				end
+				local txtStr = #txtParts > 0 and (" txt={" .. table.concat(txtParts, " | ") .. "}") or ""
+				add(string.format("%s.%s[%s] pos=%s%s attrs={%s}%s kids=%s", tag, inst.Name, inst.ClassName, pos, sz, table.concat(attrs, ","), txtStr, table.concat(kids, "; ")))
+			end
+
+			local roots = {
+				{ "Happenings", workspace:FindFirstChild("Happenings"), true },
+				{ "Sprouts", workspace:FindFirstChild("Sprouts"), true },
+				{ "WS", workspace, false },
+				{ "Particles", workspace:FindFirstChild("Particles"), false },
+			}
+			for _, rInfo in ipairs(roots) do
+				local tag, folder, dumpAll = rInfo[1], rInfo[2], rInfo[3]
+				if folder then
+					local subCount = 0
+					for _, c in ipairs(folder:GetChildren()) do
+						local ln = string.lower(c.Name)
+						local matchKw = string.find(ln, "bamboo", 1, true)
+							or string.find(ln, "shoot", 1, true)
+							or string.find(ln, "stalk", 1, true)
+							or string.find(ln, "minigame", 1, true)
+							or string.find(ln, "anom", 1, true)
+							or string.find(ln, "sunflower", 1, true)
+							or string.find(ln, "bramble", 1, true)
+						local inBfTall = false
+						if tag == "WS" and not matchKw and not Players:GetPlayerFromCharacter(c) and (c:IsA("Model") or c:IsA("BasePart")) then
+							if c.Name ~= "Map" and c.Name ~= "Terrain" and c.Name ~= "Baseplate" and c.Name ~= "FlowerZones" and c.Name ~= "Flowers" then
+								local p = beesmas26.getPos(c)
+								if p and inBamboo(p) and (p.Y - bfPos.Y) > 4 then
+									inBfTall = true
+								end
+							end
+						end
+						if dumpAll or matchKw or inBfTall then
+							subCount += 1
+							if subCount <= 20 then
+								dumpInst(tag, c)
+								if c:IsA("Folder") then
+									local n = 0
+									for _, sub in ipairs(c:GetChildren()) do
+										n += 1
+										if n <= 22 then
+											dumpInst(tag .. "." .. c.Name, sub)
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+
+			local col = workspace:FindFirstChild("Collectibles")
+			if col then
+				local elevated = 0
+				for _, c in ipairs(col:GetChildren()) do
+					if c:IsA("BasePart") and inBamboo(c.Position) and (c.Position.Y - bfPos.Y) > 5 then
+						elevated += 1
+						if elevated <= 20 then
+							local dec = c:FindFirstChild("FrontDecal")
+							local tex = dec and dec:IsA("Decal") and dec.Texture or "?"
+							add(string.format("HIGH_TOKEN %s pos=%s dy=+%.1f tr=%.2f tex=%s", c.Name, fmtP(c.Position), c.Position.Y - bfPos.Y, c.Transparency, tex))
+						end
+					end
+				end
+				add("HighTokensInBamboo=" .. elevated)
+			end
+
+			local rsCount = 0
+			for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+				local ln = string.lower(d.Name)
+				if string.find(ln, "bamboo", 1, true) or string.find(ln, "shoot", 1, true) then
+					rsCount += 1
+					if rsCount <= 20 then
+						add("RS " .. d:GetFullName() .. "[" .. d.ClassName .. "]")
+					end
+				end
+			end
+
+			return out
+		end
+
+		function beesmas26.archiveLog(title, text, lineCount)
+			local rec = {
+				time = os.date("%H:%M:%S"),
+				title = tostring(title or "Anomaly Log"),
+				lines = tonumber(lineCount) or 0,
+				text = tostring(text or ""),
+			}
+			table.insert(beesmas26.savedLogs, 1, rec)
+			if #beesmas26.savedLogs > 15 then
+				table.remove(beesmas26.savedLogs)
+			end
+			beesmas26.selectedLogIdx = 1
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+			return rec
+		end
+
+		function beesmas26.takeWorldSnapshot(reason, copyToClipboard)
+			local tag = tostring(reason or "Bamboo Snapshot")
+			local out = { string.format("=== LIVE WORLD SNAPSHOT (%s @ %s) ===", tag, os.date("%H:%M:%S")) }
+			local anom = state.lastAnomaly
+			if type(anom) == "table" and anom.field then
+				table.insert(out, string.format("LastAnomaly: %s | player=%s | text=%s", tostring(anom.field), tostring(anom.player), tostring(anom.text)))
+			end
+			local runesFolder = workspace:FindFirstChild("PlayerRunes")
+			if runesFolder and #runesFolder:GetChildren() > 0 then
+				for _, r in ipairs(runesFolder:GetChildren()) do
+					local info = beesmas26.describeRune(r)
+					local coord = info.pos and string.format("%.1f,%.1f,%.1f", info.pos.X, info.pos.Y, info.pos.Z) or "?"
+					table.insert(out, string.format("LiveRune: %s @ %s | timer=%s | pos=%s | Shape=%s", tostring(info.name), tostring(info.field), tostring(info.timer), coord, tostring(info.shape)))
+				end
+			end
+			local snapLines = beesmas26.buildLiveWorldSnapshot()
+			table.insert(out, "--- WORLD SNAPSHOT (" .. #snapLines .. ") ---")
+			for _, line in ipairs(snapLines) do
+				table.insert(out, line)
+			end
+			local rCount = #beesmas26.remoteLog
+			if rCount > 0 then
+				local startIdx = math.max(1, rCount - 29)
+				table.insert(out, "--- RECENT REMOTE EVENTS (" .. (rCount - startIdx + 1) .. ") ---")
+				for i = startIdx, rCount do
+					table.insert(out, beesmas26.remoteLog[i])
+				end
+			end
+			local text = table.concat(out, "\n")
+			beesmas26.archiveLog(tag, text, #out)
+			pushAnomalyLine(string.format("SNAPSHOT %s (%d lines)", tag, #out))
+			if copyToClipboard then
+				local copyFn = setclipboard or toclipboard
+				if copyFn then
+					pcall(copyFn, text)
+					if ui and ui.Notify then
+						ui.Notify("Bamboo Snapshot", string.format("Captured & copied %d lines (%s)!", #out, tag))
+					end
+				else
+					print(text)
+					if ui and ui.Notify then
+						ui.Notify("Bamboo Snapshot", string.format("Captured %d lines (printed to console).", #out))
+					end
+				end
+			end
+			return text, #out
+		end
+
 		function beesmas26.stopAnomalyCapture(notifyDone)
 			beesmas26.captureActive = false
 			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapPoppable", "anomalyCapBrickBlooms", "anomalyCapRunes", "anomalyCapGui" }) do
@@ -7919,17 +8130,19 @@ do
 				end
 			end
 			pushAnomalyLine("=== CAPTURE END ===")
+			local exportText = beesmas26.formatAnomalyExport()
+			local totalLines = #beesmas26.anomalyLog + #beesmas26.remoteLog
+			beesmas26.archiveLog(beesmas26.captureReason ~= "" and beesmas26.captureReason or "Capture", exportText, totalLines)
 			if beesmas26.refreshUi then
 				pcall(beesmas26.refreshUi)
 			end
 			if notifyDone then
-				local text = beesmas26.formatAnomalyExport()
 				local copyFn = setclipboard or toclipboard
 				if copyFn then
-					pcall(copyFn, text)
+					pcall(copyFn, exportText)
 				end
 				if ui and ui.Notify then
-					ui.Notify("Anomaly Capture Done", string.format("Captured %d lines%s", #beesmas26.anomalyLog, copyFn and " & copied to clipboard!" or "."))
+					ui.Notify("Anomaly Capture Done", string.format("Saved & captured %d lines%s", totalLines, copyFn and " (copied to clipboard)!" or "."))
 				end
 			end
 		end
@@ -7943,6 +8156,7 @@ do
 
 			if not beesmas26.captureActive then
 				beesmas26.captureActive = true
+				beesmas26.captureReason = tostring(reason or "Auto")
 				beesmas26.captureStart = nowC
 				beesmas26.captureNoiseCount = {}
 				table.insert(beesmas26.anomalyLog, string.format("=== ANOMALY CAPTURE (%s @ %s) ===", tostring(reason or "Auto"), os.date("%H:%M:%S")))
@@ -8054,6 +8268,13 @@ do
 					table.insert(out, line)
 				end
 			end
+			local okSnap, snapLines = pcall(beesmas26.buildLiveWorldSnapshot)
+			if okSnap and type(snapLines) == "table" and #snapLines > 0 then
+				table.insert(out, "--- LIVE WORLD SNAPSHOT (" .. #snapLines .. ") ---")
+				for _, line in ipairs(snapLines) do
+					table.insert(out, line)
+				end
+			end
 			return table.concat(out, "\n")
 		end
 
@@ -8092,6 +8313,19 @@ do
 						elseif evName == "BambooMinigameEvent" then
 							local act = type(firstArg) == "table" and firstArg.Action or nil
 							beesmas26.noteAnomaly("Bamboo", "Bamboo Field", act == "End" and "loot" or "active", firstArg)
+							local nowC = os.clock()
+							if type(firstArg) == "table" and firstArg.TokenUp == true and nowC - (beesmas26.lastBambooTokenSnapAt or 0) >= 20 then
+								beesmas26.lastBambooTokenSnapAt = nowC
+								beesmas26.lastBambooSnapAt = nowC
+								task.delay(0.25, function()
+									pcall(beesmas26.takeWorldSnapshot, "Auto: Bamboo TokenUp", false)
+								end)
+							elseif nowC - (beesmas26.lastBambooSnapAt or 0) >= 25 then
+								beesmas26.lastBambooSnapAt = nowC
+								task.delay(0.5, function()
+									pcall(beesmas26.takeWorldSnapshot, "Auto: Bamboo Event", false)
+								end)
+							end
 						end
 						local parts = {}
 						for _, a in ipairs({ ... }) do
@@ -75291,6 +75525,7 @@ which bees and get all 3 targets if
 				local trFolder = toys.AddFolder("Treasures & Runes", true)
 				local statusLbl = trFolder.AddLabel("Treasures: ? | Live Runes: ?")
 				local anomalyLbl = trFolder.AddLabel("Last Anomaly: None")
+				local refreshLogsView = nil
 
 				local function countClaimedTreasures()
 					local claimed = 0
@@ -75339,6 +75574,9 @@ which bees and get all 3 targets if
 						anomalyLbl.Text = string.format("Last: %s (%s, %ds) | Log: %d", tostring(anom.field), tostring(anom.player or "?"), ago, logCount)
 					else
 						anomalyLbl.Text = string.format("Last Anomaly: None | Log: %d lines", logCount)
+					end
+					if refreshLogsView then
+						pcall(refreshLogsView)
 					end
 					return uncollected, claimed, liveRunes
 				end
@@ -75506,6 +75744,15 @@ which bees and get all 3 targets if
 					scanLiveRunes(false)
 				end, 170)
 
+				trFolder.AddButton("Snapshot Bamboo Now", function()
+					local b26 = state.beesmas26
+					if not b26 or not b26.takeWorldSnapshot then
+						ui.Notify("Bamboo Snapshot", "Scanner unavailable.")
+						return
+					end
+					b26.takeWorldSnapshot("Manual Bamboo Scan", true)
+				end, 170)
+
 				trFolder.AddButton("Copy Anomaly Log", function()
 					local b26 = state.beesmas26
 					if not b26 or not b26.formatAnomalyExport then
@@ -75542,7 +75789,152 @@ which bees and get all 3 targets if
 					table.clear(seenRuneSnapshots)
 					state.lastAnomaly = nil
 					refreshStatus()
-					ui.Notify("Anomaly Log", "Cleared captured log.")
+					ui.Notify("Anomaly Log", "Cleared live anomaly log.")
+				end, 170)
+
+				local logsFolder = toys.AddFolder("Recorded Anomaly Logs", true)
+				local savedSummaryLbl = logsFolder.AddLabel("Saved: 0 | Remote: 0 | World: 0")
+				local savedSelectedLbl = logsFolder.AddLabel("Selected: None")
+				local savedSlotLbls = {}
+				for i = 1, 6 do
+					savedSlotLbls[i] = logsFolder.AddLabel(i == 1 and "  (No saved anomaly logs yet)" or "")
+				end
+				logsFolder.AddLabel("--- Latest Live Events ---")
+				local liveSlotLbls = {}
+				for i = 1, 4 do
+					liveSlotLbls[i] = logsFolder.AddLabel(i == 1 and "  (Waiting for anomaly events)" or "")
+				end
+
+				local function clipLine(s, maxLen)
+					local str = tostring(s or "")
+					if #str > maxLen then
+						return string.sub(str, 1, maxLen - 3) .. "..."
+					end
+					return str
+				end
+
+				refreshLogsView = function()
+					local b26 = state.beesmas26
+					local saved = b26 and type(b26.savedLogs) == "table" and b26.savedLogs or {}
+					local rLog = b26 and type(b26.remoteLog) == "table" and b26.remoteLog or {}
+					local wLog = b26 and type(b26.anomalyLog) == "table" and b26.anomalyLog or {}
+					local nSaved = #saved
+					savedSummaryLbl.Text = string.format("Saved: %d | Remote: %d | World: %d", nSaved, #rLog, #wLog)
+					if nSaved == 0 then
+						if b26 then
+							b26.selectedLogIdx = 1
+						end
+						savedSelectedLbl.Text = "Selected: None"
+						for i = 1, 6 do
+							savedSlotLbls[i].Text = i == 1 and "  (No saved anomaly logs yet)" or ""
+						end
+					else
+						local sel = math.clamp(tonumber(b26.selectedLogIdx) or 1, 1, nSaved)
+						b26.selectedLogIdx = sel
+						local curRec = saved[sel]
+						savedSelectedLbl.Text = clipLine(string.format("Selected #%d/%d: [%s] %s (%dL)", sel, nSaved, tostring(curRec.time), tostring(curRec.title), tonumber(curRec.lines) or 0), 54)
+						for i = 1, 6 do
+							local rec = saved[i]
+							if rec then
+								local mark = (i == sel) and "> " or "  "
+								savedSlotLbls[i].Text = clipLine(string.format("%s#%d [%s] %s (%dL)", mark, i, tostring(rec.time), tostring(rec.title), tonumber(rec.lines) or 0), 54)
+							else
+								savedSlotLbls[i].Text = ""
+							end
+						end
+					end
+
+					local recent = {}
+					for i = #rLog, math.max(1, #rLog - 3), -1 do
+						table.insert(recent, rLog[i])
+					end
+					if #recent < 4 then
+						for i = #wLog, math.max(1, #wLog - (3 - #recent)), -1 do
+							table.insert(recent, wLog[i])
+						end
+					end
+					if #recent == 0 then
+						for i = 1, 4 do
+							liveSlotLbls[i].Text = i == 1 and "  (Waiting for anomaly events)" or ""
+						end
+					else
+						for i = 1, 4 do
+							liveSlotLbls[i].Text = recent[i] and clipLine("  " .. recent[i], 54) or ""
+						end
+					end
+				end
+
+				logsFolder.AddButton("Prev Saved Log", function()
+					local b26 = state.beesmas26
+					local n = b26 and type(b26.savedLogs) == "table" and #b26.savedLogs or 0
+					if n == 0 then
+						ui.Notify("Recorded Logs", "No saved logs yet.")
+						return
+					end
+					b26.selectedLogIdx = ((tonumber(b26.selectedLogIdx) or 1) - 2) % n + 1
+					refreshLogsView()
+				end, 170)
+
+				logsFolder.AddButton("Next Saved Log", function()
+					local b26 = state.beesmas26
+					local n = b26 and type(b26.savedLogs) == "table" and #b26.savedLogs or 0
+					if n == 0 then
+						ui.Notify("Recorded Logs", "No saved logs yet.")
+						return
+					end
+					b26.selectedLogIdx = (tonumber(b26.selectedLogIdx) or 1) % n + 1
+					refreshLogsView()
+				end, 170)
+
+				logsFolder.AddButton("Copy Selected Log", function()
+					local b26 = state.beesmas26
+					local saved = b26 and type(b26.savedLogs) == "table" and b26.savedLogs or {}
+					if #saved == 0 then
+						ui.Notify("Recorded Logs", "No saved logs to copy.")
+						return
+					end
+					local sel = math.clamp(tonumber(b26.selectedLogIdx) or 1, 1, #saved)
+					local rec = saved[sel]
+					local copyFn = setclipboard or toclipboard
+					if copyFn then
+						pcall(copyFn, rec.text)
+						ui.Notify("Recorded Logs", string.format("Copied #%d [%s] %s (%dL)!", sel, tostring(rec.time), tostring(rec.title), tonumber(rec.lines) or 0))
+					else
+						print(rec.text)
+						ui.Notify("Recorded Logs", "Clipboard unsupported; printed to console.")
+					end
+				end, 170)
+
+				logsFolder.AddButton("Copy All Saved Logs", function()
+					local b26 = state.beesmas26
+					local saved = b26 and type(b26.savedLogs) == "table" and b26.savedLogs or {}
+					if #saved == 0 then
+						ui.Notify("Recorded Logs", "No saved logs to copy.")
+						return
+					end
+					local blocks = {}
+					for i, rec in ipairs(saved) do
+						table.insert(blocks, string.format("##### SAVED LOG #%d [%s] %s (%d lines) #####\n%s", i, tostring(rec.time), tostring(rec.title), tonumber(rec.lines) or 0, tostring(rec.text)))
+					end
+					local allText = table.concat(blocks, "\n\n")
+					local copyFn = setclipboard or toclipboard
+					if copyFn then
+						pcall(copyFn, allText)
+						ui.Notify("Recorded Logs", string.format("Copied all %d saved logs to clipboard!", #saved))
+					else
+						print(allText)
+						ui.Notify("Recorded Logs", "Clipboard unsupported; printed to console.")
+					end
+				end, 170)
+
+				logsFolder.AddButton("Clear Saved Logs", function()
+					local b26 = state.beesmas26
+					if b26 then
+						b26.savedLogs = {}
+						b26.selectedLogIdx = 1
+					end
+					refreshLogsView()
+					ui.Notify("Recorded Logs", "Cleared saved log archive.")
 				end, 170)
 
 				task.spawn(function()
