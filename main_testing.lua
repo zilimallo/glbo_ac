@@ -113,6 +113,7 @@ local cfg = {
 		movement = "Walk",
 		tweenspeed = 6,
 		jumpshortcuts = false,
+		glidershortcuts = false,
 		cannon = false,
 	},
 	autofarm = {
@@ -1338,7 +1339,7 @@ local function waitForLanding()
 				continue
 			end
 			break
-		elseif localPlayer.Character:FindFirstChild("Glider") then
+		elseif localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute") then
 			if os.clock() - now < 4 then
 				RunService.Heartbeat:Wait()
 				continue
@@ -10556,6 +10557,244 @@ do
 		end
 	end
 
+	state.gliderNav = {}
+	do
+		local gNav = state.gliderNav
+		local cachedTool, cachedToolAt = nil, 0
+
+		local function hasActiveGlider()
+			local char = localPlayer.Character
+			return char ~= nil and (char:FindFirstChild("Glider") ~= nil or char:FindFirstChild("Parachute") ~= nil)
+		end
+
+		function gNav.getTool()
+			local nowC = os.clock()
+			if nowC - cachedToolAt > 10 then
+				cachedToolAt = nowC
+				cachedTool = nil
+				pcall(function()
+					local eq = gameApi:Cache("EquippedParachute")
+					if eq == "Glider" or eq == "Parachute" then
+						cachedTool = eq
+					end
+				end)
+			end
+			if not cachedTool then
+				return nil
+			end
+			local ws = math.max(18, getHumanoid().WalkSpeed)
+			if cachedTool == "Glider" then
+				return { name = "Glider", speed = math.max(ws, 52), ratio = 3.1, minDrop = 14 }
+			end
+			return { name = "Parachute", speed = math.max(ws, 28), ratio = 1.8, minDrop = 16 }
+		end
+
+		function gNav.estimateWalkTime(fromPos, path)
+			if type(path) ~= "table" or #path == 0 then
+				return math.huge, math.huge
+			end
+			local ws = math.max(18, getHumanoid().WalkSpeed)
+			local prev = fromPos
+			local totalDist = 0
+			local penalty = 0
+			for _, wp in ipairs(path) do
+				local pos = wp.Position
+				if pos then
+					local lbl = wp.Label or ""
+					if lbl == "" or lbl == "Jump" or lbl == "Jump1" or lbl == "Drop" or lbl == "Wait" then
+						totalDist += (pos - prev).Magnitude
+						if lbl == "Jump" or lbl == "Jump1" then
+							penalty += 0.35
+						elseif lbl == "Drop" then
+							penalty += 0.5
+						elseif lbl == "Wait" then
+							penalty += 0.6
+						end
+					else
+						-- Cannon or special portal handler
+						penalty += 4.5
+					end
+					prev = pos
+				end
+			end
+			return (totalDist / ws) + penalty, totalDist
+		end
+
+		function gNav.isAirCorridorClear(fromPos, toPos)
+			local rayParams = RaycastParams.new()
+			rayParams.FilterType = Enum.RaycastFilterType.Include
+			local filter = {}
+			if workspace:FindFirstChild("Map") then
+				table.insert(filter, workspace.Map)
+			end
+			if workspace:FindFirstChild("Gates") then
+				table.insert(filter, workspace.Gates)
+			end
+			rayParams.FilterDescendantsInstances = filter
+			pcall(function()
+				rayParams.RespectCanCollide = true
+			end)
+
+			local launch = fromPos + Vector3.new(0, 7.5, 0)
+			local arrive = toPos + Vector3.new(0, 6.5, 0)
+			local mid = launch:Lerp(arrive, 0.5) + Vector3.new(0, 3, 0)
+
+			local seg1 = mid - launch
+			if seg1.Magnitude > 1 and workspace:Raycast(launch, seg1, rayParams) then
+				return false
+			end
+			local seg2 = arrive - mid
+			if seg2.Magnitude > 1 and workspace:Raycast(mid, seg2, rayParams) then
+				return false
+			end
+			local direct = arrive - (fromPos + Vector3.new(0, 4.5, 0))
+			if direct.Magnitude > 1 and workspace:Raycast(fromPos + Vector3.new(0, 4.5, 0), direct, rayParams) then
+				return false
+			end
+			return true
+		end
+
+		function gNav.shouldGlideDirect(fromPos, toPos, walkPath)
+			if not cfg.vars.glidershortcuts then
+				return false
+			end
+			local tool = gNav.getTool()
+			if not tool then
+				return false
+			end
+			local dropY = fromPos.Y - toPos.Y
+			if dropY < tool.minDrop then
+				return false
+			end
+			local horizDist = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z).Magnitude
+			if horizDist < 45 then
+				return false
+			end
+			if horizDist > (dropY + 7) * tool.ratio then
+				return false
+			end
+			local walkTime = gNav.estimateWalkTime(fromPos, walkPath)
+			local glideTime = 0.75 + horizDist / tool.speed
+			if glideTime + 1.2 >= walkTime then
+				return false
+			end
+			if not gNav.isAirCorridorClear(fromPos, toPos) then
+				return false
+			end
+			return true, glideTime, walkTime, tool.name
+		end
+
+		function gNav.executeDirectGlide(toPos, stepLabel, glideTime, walkTime, toolName)
+			local hum = getHumanoid()
+			local root = getRootPart()
+			if not hum or not root or hum.Health == 0 then
+				return
+			end
+			logger.log(string.format("Glider (%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), tostring(stepLabel or "Target"), glideTime, walkTime))
+			logger.observe("Glide / " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
+
+			hum:MoveTo(Vector3.new(toPos.X, root.Position.Y, toPos.Z))
+			task.wait(0.12)
+			input.prepareInput()
+			input.pressKey(Enum.KeyCode.Space)
+			task.wait(0.24)
+			input.prepareInput()
+			input.pressKey(Enum.KeyCode.Space)
+			task.wait(0.15)
+			if not hasActiveGlider() and hum:GetState() == Enum.HumanoidStateType.Freefall then
+				input.prepareInput()
+				input.pressKey(Enum.KeyCode.Space)
+			end
+
+			local startT = os.clock()
+			local maxDur = math.min(10, glideTime + 3.5)
+			local lastCheckPos = root.Position
+			local lastCheckT = startT
+
+			while os.clock() - startT < maxDur do
+				if state.break1 or state.stop or hum.Health == 0 then
+					break
+				end
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
+				local cur = root.Position
+				local horizDist = Vector3.new(toPos.X - cur.X, 0, toPos.Z - cur.Z).Magnitude
+				local aboveY = cur.Y - toPos.Y
+				hum:MoveTo(Vector3.new(toPos.X, cur.Y, toPos.Z))
+
+				if horizDist <= 9 or aboveY <= 3 then
+					if hasActiveGlider() then
+						input.prepareInput()
+						input.pressKey(Enum.KeyCode.Space)
+					end
+					hum:MoveTo(cur)
+					break
+				end
+				if not hasActiveGlider() and hum:GetState() ~= Enum.HumanoidStateType.Freefall and os.clock() - startT > 0.65 then
+					break
+				end
+				if os.clock() - lastCheckT >= 0.65 then
+					local moved = Vector3.new(cur.X - lastCheckPos.X, 0, cur.Z - lastCheckPos.Z).Magnitude
+					lastCheckPos = cur
+					lastCheckT = os.clock()
+					if moved < 0.8 then
+						if hasActiveGlider() then
+							input.prepareInput()
+							input.pressKey(Enum.KeyCode.Space)
+						end
+						break
+					end
+				end
+			end
+
+			if hasActiveGlider() then
+				input.prepareInput()
+				input.pressKey(Enum.KeyCode.Space)
+			end
+			waitForLanding()
+			logger.endAction("Glide / ")
+		end
+
+		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset)
+			useToyAt("Red Cannon", "Fire the Red Cannon")
+			task.wait(launchWait)
+			input.pressKey(Enum.KeyCode.Space)
+			input.pressKey(Enum.KeyCode.Space)
+			local targetPos = offset and (waypoint + offset) or waypoint
+			getHumanoid():MoveTo(targetPos)
+			if cfg.vars.glidershortcuts and maxGlideTime and maxGlideTime > 0 then
+				local gStart = os.clock()
+				while os.clock() - gStart < maxGlideTime do
+					if state.break1 or state.stop or getHumanoid().Health == 0 then
+						break
+					end
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+					local root = getRootPart()
+					if root then
+						getHumanoid():MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
+						local hd = Vector3.new(targetPos.X - root.Position.X, 0, targetPos.Z - root.Position.Z).Magnitude
+						if hd <= 10 then
+							break
+						end
+						if not hasActiveGlider() and getHumanoid():GetState() ~= Enum.HumanoidStateType.Freefall and os.clock() - gStart > 0.6 then
+							break
+						end
+					end
+				end
+			elseif maxGlideTime and maxGlideTime > 0 then
+				task.wait(maxGlideTime)
+			end
+			if not cfg.vars.glidershortcuts or hasActiveGlider() then
+				input.pressKey(Enum.KeyCode.Space)
+			end
+			getHumanoid():MoveTo(getRootPart().Position)
+			waitForLanding()
+		end
+	end
+
 	local function travelTo(to, stepLabel)
 		if getHumanoid().Health == 0 then
 			error("return", 0)
@@ -10565,6 +10804,20 @@ do
 		state.break1 = nil
 		local cannon = cfg.vars.cannon
 		local path = findPath(getRootPart().Position, to, cannon)
+
+		if cfg.vars.glidershortcuts and path and state.gliderNav then
+			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
+			if okGlide then
+				state.gliderNav.executeDirectGlide(to, stepLabel, gTime, wTime, toolName)
+				if state.break1 or getHumanoid().Health == 0 then
+					return
+				end
+				if distanceTo(to) <= 10 then
+					return
+				end
+				path = findPath(getRootPart().Position, to, cannon)
+			end
+		end
 
 		if not path and distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then
 			logger.warn("No path found", stepLabel and "(" .. stepLabel .. ")" or nil)
@@ -10616,7 +10869,7 @@ do
 							continue
 						end
 						break
-					elseif localPlayer.Character:FindFirstChild("Glider") then
+					elseif localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute") then
 						if os.clock() - now < 4 then
 							RunService.Heartbeat:Wait()
 							continue
@@ -10714,75 +10967,27 @@ do
 	end
 
 	handlers["Pineapple Patch"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.85)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint + Vector3.new(0, 0, 20))
-		task.wait(3)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.85, waypoint, 3, Vector3.new(0, 0, 20))
 	end
 
 	handlers["Stump Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.85)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(5.4)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.85, waypoint, 5.4)
 	end
 
 	handlers["Treat Dispenser"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.6)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(2.3)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.6, waypoint, 2.3)
 	end
 
 	handlers["Badge Guild"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.95)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(4.7)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.95, waypoint, 4.7)
 	end
 
 	handlers["Cactus Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.95)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(2.7)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.95, waypoint, 2.7)
 	end
 
 	handlers["Honey Bee"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.15)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(6)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.15, waypoint, 6)
 	end
 
 	handlers["Mythic Meteor Shower"] = function(waypoint)
@@ -10795,51 +11000,19 @@ do
 	end
 
 	handlers["Pine Tree Forest"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.925)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(5)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.925, waypoint, 5)
 	end
 
 	handlers["Polar Bear"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.2)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(1.4)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.2, waypoint, 1.4)
 	end
 
 	handlers["Pumpkin Patch"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.95)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(3.5)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.95, waypoint, 3.5)
 	end
 
 	handlers["Rose Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.55)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(3)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.55, waypoint, 3)
 	end
 
 	handlers.DiamondGlider = function(waypoint)
@@ -43574,75 +43747,27 @@ do
 	}
 
 	handlers["20BeeGate"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.6)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(5)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.6, waypoint, 5)
 	end
 
 	handlers["Bamboo Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.25)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(2)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.25, waypoint, 2)
 	end
 
 	handlers["Blue Flower Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.7)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(3.3)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.7, waypoint, 3.3)
 	end
 
 	handlers["Blue HQ"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.7)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(4.4)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.7, waypoint, 4.4)
 	end
 
 	handlers["Brown Bear"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(1.4)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(6)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(1.4, waypoint, 6)
 	end
 
 	handlers["Clover Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.5)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(4)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.5, waypoint, 4)
 	end
 
 	handlers["Mountain Top Field"] = function()
@@ -43651,39 +43776,15 @@ do
 	end
 
 	handlers["Spider Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.9)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(0.3)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.9, waypoint, 0.3)
 	end
 
 	handlers["Star Hall"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.75)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(4.15)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.75, waypoint, 4.15)
 	end
 
 	handlers["Strawberry Field"] = function(waypoint)
-		useToyAt("Red Cannon", "Fire the Red Cannon")
-		task.wait(0.7)
-		input.pressKey(Enum.KeyCode.Space)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(waypoint)
-		task.wait(1.8)
-		input.pressKey(Enum.KeyCode.Space)
-		getHumanoid():MoveTo(getRootPart().Position)
-		waitForLanding()
+		state.gliderNav.cannonGlide(0.7, waypoint, 1.8)
 	end
 
 	buffs = {}
@@ -75425,6 +75526,7 @@ discord.updateKey(n)
 
 				local cannonSwitch = nil
 				local jumpSwitch = nil
+				local gliderSwitch = nil
 				local tweenSpeedSlider = nil
 
 				if state.tweenLocked then
@@ -75463,6 +75565,9 @@ discord.updateKey(n)
 						local isWalk = newMovement == "Walk"
 						cannonSwitch.SetVisible(isWalk)
 						jumpSwitch.SetVisible(isWalk)
+						if gliderSwitch then
+							gliderSwitch.SetVisible(isWalk)
+						end
 						tweenSpeedSlider.SetVisible(not isWalk)
 						Movement.Refresh()
 
@@ -75501,6 +75606,7 @@ discord.updateKey(n)
 				if cfg.vars.movement == "Tween" then
 					cfg.vars.cannon = false
 					cfg.vars.jumpshortcuts = false
+					cfg.vars.glidershortcuts = false
 				end
 
 				cannonSwitch = Movement.AddSwitch("Use Red Cannon", function(n)
@@ -75510,6 +75616,10 @@ discord.updateKey(n)
 				jumpSwitch = Movement.AddSwitch("Use Jump Shortcuts", function(n)
 					setJumpPaths(n)
 				end, "vars", "jumpshortcuts")
+
+				gliderSwitch = Movement.AddSwitch("Use Glider Shortcuts", nil, "vars", "glidershortcuts", {
+					Tooltip = "Uses equipped Glider/Parachute for time-optimal\ndownhill glides (compares glide time vs A* walk time,\nchecks Raycast clearance, auto-folds on arrival)\nand closed-loop Cannon landings.",
+				})
 
 				controls["Use Red Cannon"] = cannonSwitch
 				local walkSpeedSlider = nil
