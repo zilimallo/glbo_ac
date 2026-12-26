@@ -1,0 +1,690 @@
+	local function travelTo(to, stepLabel)
+		if getHumanoid().Health == 0 then
+			error("return", 0)
+		end
+
+		local dest = logger.resolveDest and logger.resolveDest(to, stepLabel) or tostring(stepLabel or "Target")
+		if logger.setNav then
+			logger.setNav(dest, to, nil, false)
+		end
+
+		waitForLanding()
+		state.break1 = nil
+		local cannon = cfg.vars.cannon
+		local path = findPath(getRootPart().Position, to, cannon)
+
+		if cfg.vars.glidershortcuts and path and state.gliderNav then
+			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
+			if okGlide then
+				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName)
+				if state.break1 or getHumanoid().Health == 0 then
+					if logger.clearNav then logger.clearNav() end
+					return
+				end
+				if distanceTo(to) <= 10 then
+					if logger.clearNav then logger.clearNav() end
+					return
+				end
+				path = findPath(getRootPart().Position, to, cannon)
+			end
+		end
+
+		if not path and distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then
+			if logger.clearNav then logger.clearNav() end
+			logger.warn("No path found", stepLabel and "(" .. stepLabel .. ")" or nil)
+			getHumanoid().Health = 0
+			localPlayer.CharacterAdded:Wait()
+			task.wait(1)
+			error("return", 0)
+		elseif not path then
+			if logger.clearNav then logger.clearNav() end
+			logger.warn("No path found", stepLabel and "(" .. stepLabel .. ")" or nil)
+			task.wait(1)
+			error("return", 0)
+		end
+
+		local totalSteps = #path
+		local stepIdx = 1
+		local lastMidGlideAt = 0
+		while stepIdx <= totalSteps do
+			local waypoint = path[stepIdx]
+			if not (not state.break1 and getHumanoid().Health ~= 0) then
+				break
+			end
+
+			if logger.setNav then
+				logger.setNav(dest, to, string.format("[%d/%d]", stepIdx, totalSteps), false)
+			end
+
+			if not (waypoint.Label == "" or waypoint.Label == "Jump" or waypoint.Label == "Jump1") then
+				handlers[waypoint.Label](waypoint.Position)
+				stepIdx += 1
+				continue
+			end
+
+			-- Mid-Path Cliff Direct Glide: when walking out to a high ledge overlooking the destination, glide straight over the chasm
+			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 4) then
+				local curMid = getRootPart() and getRootPart().Position or nil
+				local midHum = getHumanoid()
+				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 14 then
+					local remPath = {}
+					for j = stepIdx, totalSteps do
+						table.insert(remPath, path[j])
+					end
+					local okMid, gT, wT, tName = state.gliderNav.shouldGlideDirect(curMid, to, remPath)
+					if okMid then
+						lastMidGlideAt = os.clock()
+						state.gliderNav.executeDirectGlide(to, dest, gT, wT, tName)
+						if state.break1 or getHumanoid().Health == 0 then
+							break
+						end
+						if distanceTo(to) <= 10 then
+							break
+						end
+						local newPath = findPath(getRootPart().Position, to, cannon)
+						if newPath and #newPath > 0 then
+							path = newPath
+							totalSteps = #path
+							stepIdx = 1
+							continue
+						end
+					end
+				end
+			end
+
+			-- Mid-Path Valley / Chasm Glider: glide straight over deep valleys, pits, or sunken terrain to a later waypoint
+			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
+				local vTarget, vEndIdx, vGlideT, vWalkT, vTool, vIsValley = state.gliderNav.findValleyGlide(path, stepIdx, getRootPart(), getHumanoid())
+				if vTarget then
+					if logger.setNav then
+						logger.setNav(dest, to, string.format("[%d/%d] %s", stepIdx, totalSteps, vIsValley and "Valley" or "Glide"), false)
+					end
+					state.gliderNav.executeDirectGlide(vTarget, dest, vGlideT, vWalkT, vTool, true)
+					if state.break1 or getHumanoid().Health == 0 then
+						break
+					end
+					if distanceTo(to) <= 10 then
+						break
+					end
+					local curAfterV = getRootPart() and getRootPart().Position or nil
+					if curAfterV then
+						local dArrXZ = Vector3.new(vTarget.X - curAfterV.X, 0, vTarget.Z - curAfterV.Z).Magnitude
+						if dArrXZ <= 15 and math.abs(curAfterV.Y - vTarget.Y) <= 8 then
+							stepIdx = vEndIdx + 1
+							continue
+						end
+						local newPath = findPath(curAfterV, to, cannon)
+						if newPath and #newPath > 0 then
+							path = newPath
+							totalSteps = #path
+							stepIdx = 1
+							continue
+						end
+					end
+				end
+			end
+
+			if waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
+				local hopTarget, hopEndIdx, hopRise, hdx, hdz = state.gliderNav.findHopRun(path, stepIdx, getRootPart(), getHumanoid())
+				if hopTarget then
+					if logger.setNav then
+						logger.setNav(dest, to, string.format("[%d/%d] Hop", stepIdx, totalSteps), false)
+					end
+					local nextIdx = state.gliderNav.executeGliderHop(hopTarget, hopRise, stepIdx, hopEndIdx, path, hdx, hdz)
+					if nextIdx > stepIdx then
+						stepIdx = nextIdx
+						continue
+					end
+				end
+			end
+
+			local position2 = getRootPart().Position
+			local stuckTime = 0
+
+			if not (waypoint.Label ~= "Jump1" or not (getHumanoid().WalkSpeed > 55)) then
+				task.wait(0.1)
+			end
+
+			if waypoint.Label == "Jump" or waypoint.Label == "Jump1" then
+				local now = os.clock()
+				local jRoot = getRootPart()
+				local jLastPos = jRoot and jRoot.Position or nil
+				local jStillSince = nil
+
+				while distanceTo(waypoint.Position, true) > 4 do
+					local jHum = getHumanoid()
+					if not jHum or jHum.Health == 0 or state.break1 then
+						break
+					end
+					local jSt = jHum:GetState()
+					local jHasPara = localPlayer.Character and (localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute")) ~= nil
+					local jAir = jHum.Jump
+						or jSt == Enum.HumanoidStateType.Freefall
+						or jSt == Enum.HumanoidStateType.Landed
+						or jHasPara
+					if not jAir or os.clock() - now >= 4 then
+						break
+					end
+					jRoot = getRootPart()
+					if jRoot and jLastPos and not jHasPara then
+						if (jRoot.Position - jLastPos).Magnitude < 0.25 and jRoot.AssemblyLinearVelocity.Magnitude < 1.8 then
+							jStillSince = jStillSince or os.clock()
+							if os.clock() - jStillSince >= 0.45 then
+								break
+							end
+						else
+							jLastPos = jRoot.Position
+							jStillSince = nil
+						end
+					end
+					RunService.Heartbeat:Wait()
+				end
+
+				if distanceTo(waypoint.Position, true) > 4 or math.abs(position2.Y - waypoint.Position.Y) > 2 then
+					disableJumpRequests()
+				end
+			end
+
+			local hum = getHumanoid()
+			hum:MoveTo(waypoint.Position)
+			local startY = position2.Y
+			local nextWp = (stepIdx < totalSteps and (path[stepIdx + 1].Label or "") == "") and path[stepIdx + 1].Position or nil
+			local progressPos = getRootPart().Position
+			local progressT = os.clock()
+			local escapeAttempts = 0
+
+			while distanceTo(waypoint.Position, true) > 4 do
+				local dt = RunService.Heartbeat:Wait()
+				if not dt or state.break1 or hum.Health == 0 then
+					break
+				end
+
+				local curNow = getRootPart().Position
+				-- If we dropped down past a slope/cliff waypoint and are already closer to the next walk waypoint, advance immediately
+				if nextWp and startY > curNow.Y + 2 then
+					local dCur = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z).Magnitude
+					local dNext = Vector3.new(nextWp.X - curNow.X, 0, nextWp.Z - curNow.Z).Magnitude
+					if dNext < dCur then
+						break
+					end
+				end
+				if (curNow - position2).Magnitude >= 0.1 then
+					stuckTime = 0
+				else
+					stuckTime += dt
+				end
+
+				local noProgress = false
+				if os.clock() - progressT >= 0.55 then
+					local movedXZ = Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
+					if movedXZ < 1.8 then
+						noProgress = true
+					end
+					progressPos = curNow
+					progressT = os.clock()
+				end
+
+				if stuckTime > 0.22 or noProgress then
+					escapeAttempts += 1
+					stuckTime = 0
+					progressPos = curNow
+					progressT = os.clock()
+
+					if escapeAttempts == 1 then
+						-- Attempt 1: hop straight over low obstacles (planters, rails, Gift Box edges)
+						disableJumpRequests()
+						hum:MoveTo(waypoint.Position)
+					elseif escapeAttempts == 2 or escapeAttempts == 3 then
+						-- Attempt 2/3: sidestep right then left around Beesmas Gift Boxes / walls while jumping
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						local side = escapeAttempts == 2 and 1 or -1
+						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
+						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
+						disableJumpRequests()
+						task.wait(0.38)
+						if not state.break1 and hum.Health > 0 then
+							hum:MoveTo(waypoint.Position)
+						end
+						progressPos = getRootPart().Position
+						progressT = os.clock()
+					elseif escapeAttempts == 4 then
+						-- Attempt 4: back out of tight V-corners (e.g. Gift Box next to awning/wall) and jump
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						local perp = Vector3.new(-dir.Z, 0, dir.X)
+						hum:MoveTo(curNow - dir * 8 + perp * 10)
+						disableJumpRequests()
+						task.wait(0.42)
+						if not state.break1 and hum.Health > 0 then
+							hum:MoveTo(waypoint.Position)
+						end
+						progressPos = getRootPart().Position
+						progressT = os.clock()
+					else
+						stopMovement()
+						return
+					end
+				end
+
+				position2 = curNow
+			end
+			stepIdx += 1
+		end
+	end
+
+	goTo = function(target, label, gentleTween)
+		if distanceTo(target) > 10 then
+			local dest = logger.resolveDest and logger.resolveDest(target, label) or tostring(label or "Target")
+			if logger.setNav then
+				logger.setNav(dest, target, nil, true)
+			end
+			if not state.fasttween then
+				state.stopface = true
+			else
+				if logger.clearNav then logger.clearNav() end
+				error("return", 0)
+			end
+
+			if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
+				input.prepareInput()
+				input.pressKey(Enum.KeyCode.LeftShift)
+			end
+
+			if cfg.vars.movement ~= "Tween" then
+				travelTo(target, dest)
+			else
+				target += Vector3.new(0, 7, 0)
+				tweenTo(target, gentleTween)
+			end
+
+			if logger.clearNav then logger.clearNav() end
+			if distanceTo(target) > 10 then
+				error("return", 0)
+			else
+				state.stopface = nil
+			end
+		end
+	end
+
+	goToField = function()
+		if getFieldAt(getRootPart().Position) ~= currentField then
+			local fieldGoal = position + Vector3.new(0, 0, currentFieldName == "Coconut Field" and -10 or 0)
+			local dest = logger.resolveDest and logger.resolveDest(fieldGoal, currentFieldName) or tostring(currentFieldName or "Field")
+			if logger.setNav then
+				logger.setNav(dest, fieldGoal, nil, true)
+			end
+			if not state.fasttween then
+				state.stopface = true
+			else
+				if logger.clearNav then logger.clearNav() end
+				error("return", 0)
+			end
+
+			if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
+				input.prepareInput()
+				input.pressKey(Enum.KeyCode.LeftShift)
+			end
+
+			if cfg.vars.movement ~= "Tween" then
+				travelTo(fieldGoal, dest)
+			else
+				tweenTo(position + Vector3.new(0, (currentFieldName == "Coconut Field" or currentFieldName == "Stump Field") and 16 or 9, currentFieldName == "Coconut Field" and -10 or 0))
+			end
+
+			if logger.clearNav then logger.clearNav() end
+			if getFieldAt(getRootPart().Position) ~= currentField then
+				local field = getFieldAt(getRootPart().Position)
+				logger.warn("Failed to move to", currentFieldName)
+				logger.warn("Player field", field and field.Name or "nil")
+				error("return", 0)
+			else
+				state.stopface = nil
+			end
+		end
+	end
+
+	handlers["Pineapple Patch"] = function(waypoint)
+		state.gliderNav.cannonGlide(1.85, waypoint, 3, Vector3.new(0, 0, 20))
+	end
+
+	handlers["Stump Field"] = function(waypoint)
+		state.gliderNav.cannonGlide(1.85, waypoint, 5.4)
+	end
+
+	handlers["Treat Dispenser"] = function(waypoint)
+		state.gliderNav.cannonGlide(1.6, waypoint, 2.3)
+	end
+
+	handlers["Badge Guild"] = function(waypoint)
+		state.gliderNav.cannonGlide(0.95, waypoint, 4.7)
+	end
+
+	handlers["Cactus Field"] = function(waypoint)
+		state.gliderNav.cannonGlide(0.95, waypoint, 2.7)
+	end
+
+	handlers["Honey Bee"] = function(waypoint)
+		state.gliderNav.cannonGlide(1.15, waypoint, 6)
+	end
+
+	handlers["Mythic Meteor Shower"] = function(waypoint)
+		useToyAt("Red Cannon", "Fire the Red Cannon")
+		task.wait(0.95)
+		input.pressKey(Enum.KeyCode.Space)
+		input.pressKey(Enum.KeyCode.Space)
+		getHumanoid():MoveTo(waypoint)
+		waitForLanding()
+	end
+
+	handlers["Pine Tree Forest"] = function(waypoint)
+		state.gliderNav.cannonGlide(0.925, waypoint, 5)
+	end
+
+	handlers["Polar Bear"] = function(waypoint)
+		state.gliderNav.cannonGlide(1.2, waypoint, 1.4)
+	end
+
+	handlers["Pumpkin Patch"] = function(waypoint)
+		state.gliderNav.cannonGlide(0.95, waypoint, 3.5)
+	end
+
+	handlers["Rose Field"] = function(waypoint)
+		state.gliderNav.cannonGlide(0.55, waypoint, 3)
+	end
+
+	handlers.Glide = function(waypoint)
+		if not state.gliderNav then
+			return
+		end
+		local tool = state.gliderNav.getTool()
+		local root = getRootPart()
+		if not tool or not root then
+			return
+		end
+		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
+		local gTime = 0.75 + hd / tool.speed
+		state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name)
+	end
+
+	handlers.DiamondGlider = function(waypoint)
+		task.wait(0.3)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.3)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		getHumanoid():MoveTo(waypoint)
+		task.wait(2.8)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		getHumanoid():MoveTo(getRootPart().Position)
+		waitForLanding()
+	end
+
+	handlers.Diamond1 = function()
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, 1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.45)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Diamond2 = function()
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, 1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.5)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Diamond3 = function()
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, 1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Diamond4 = function()
+		walkTo(Vector3.new(-340, 132, -378), true, 5)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, -1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Diamond5 = function()
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, -1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.5)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Diamond6 = function()
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		local currentCamera = workspace.CurrentCamera
+		currentCamera.CFrame = CFrame.fromMatrix(currentCamera.CFrame.Position, Vector3.new(1, 0, 0), Vector3.new(0, -1, -0.5))
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.LeftShift)
+		task.wait(0.2)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space, true)
+		task.wait(0.45)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		task.wait(0.4)
+		input.prepareInput()
+		input.pressKey(Enum.KeyCode.Space)
+		waitForLanding()
+	end
+
+	handlers.Drop = function()
+		task.wait(0.5)
+		waitForLanding()
+	end
+
+	handlers.Wait = function(waypoint)
+		task.wait(0.2)
+		getHumanoid():MoveTo(waypoint)
+		task.wait(0.2)
+		getHumanoid():MoveTo(waypoint + Vector3.new(0, 0, 2))
+		task.wait(0.2)
+	end
+
+	handlers["Glue Dispenser"] = function(target)
+		if distanceTo(target) > 500 then
+			goTo(workspace.Toys["Gummy Bee Claimer"].Platform.Position + Vector3.new(-2, 0, 8), "Gummy Bee Claimer")
+
+			if cfg.vars.movement == "Tween" then
+				task.wait(0.2)
+			end
+
+			waitForLanding()
+			disableJumpRequests()
+			task.wait(1)
+			inventory:Use("Gumdrops")
+			local now = os.clock()
+
+			while distanceTo(target) > 500 and os.clock() - now < 4 do
+				RunService.Heartbeat:Wait()
+			end
+
+			if distanceTo(target) > 500 then
+				error("return", 0)
+			end
+		end
+
+		walkTo(target, true, 10)
+	end
+
+	handlers.MultiJump = function(target)
+		local now = os.clock()
+
+		while distanceTo(target, true) > 8 do
+			if not RunService.Heartbeat:Wait() then
+				break
+			end
+
+			if os.clock() - now > 2 or getHumanoid().Health == 0 then
+				error("return", 0)
+			else
+				getHumanoid():MoveTo(target)
+				local y = target.Y
+
+				if math.abs(getRootPart().Position.Y - y) > 2 then
+					disableJumpRequests()
+				end
+			end
+		end
+	end
+
+	handlers.CoconutJump = function(target)
+		local now = os.clock()
+
+		while true do
+			local heartbeat
+
+			if distanceTo(target, true) > 4 then
+				heartbeat = RunService.Heartbeat
+
+				if heartbeat:Wait() then
+					if os.clock() - now > 2 or getHumanoid().Health == 0 then
+						error("return", 0)
+					else
+						getHumanoid():MoveTo(target)
+						disableJumpRequests()
+					end
+
+					continue
+				end
+
+				break
+			end
+
+			local y = target.Y
+
+			if math.abs(getRootPart().Position.Y - y) > 2 then
+				heartbeat = RunService.Heartbeat
+
+				if heartbeat:Wait() then
+					if os.clock() - now > 2 or getHumanoid().Health == 0 then
+						error("return", 0)
+					else
+						getHumanoid():MoveTo(target)
+						disableJumpRequests()
+					end
+
+					continue
+				end
+			end
+
+			break
+		end
+	end
+
+	handlers.KingBeetle = function()
+		if not workspace.Decorations.Misc:FindFirstChild("Blue Flower 5") then
+			walkTo(Vector3.new(219, 2, 125), true, 0)
+			task.wait(0.35)
+			disableJumpRequests()
+			walkTo(Vector3.new(219, 2, 150), true)
+		else
+			walkTo(Vector3.new(227, 2, 120), true, 0)
+			task.wait(0.35)
+			disableJumpRequests()
+			walkTo(Vector3.new(219, 18, 132), true)
+			walkTo(Vector3.new(219, 2, 150), true)
+		end
+	end
+
+	handlers.Night = function(waypoint)
+		task.wait(0.25)
+		disableJumpRequests()
+		getHumanoid():MoveTo(waypoint)
+		task.wait(1)
+	end
+
+	handlers.BluePortal = function()
+		useToyAt("Blue Portal", "Enter the Portal")
+	end
+
+	handlers.RedPortal = function()
+		useToyAt("Red Portal", "Enter the Portal")
+	end
+
+	handlers.BlueCannon = function()
+		useToyAt("Blue Cannon", "Fire the Blue Cannon")
+	end
+
+	handlers.YellowCannon = function()
+		useToyAt("Yellow Cannon", "Fire the Yellow Cannon")
+	end
+
+	handlers.Slingshot = function()
+		useToyAt("Slingshot", "Use the Slingshot")
+	end

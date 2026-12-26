@@ -52,7 +52,7 @@ local userIdFlags = {
 }
 
 -- The one script URL used every time Atlas re-executes itself (server hop, Load Config)
-local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/main_testing.lua"
+local SCRIPT_URL = "https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/main_test.lua"
 
 local function getUrl(fileName, v5)
 	if fileName == "script.lua" then
@@ -759,6 +759,7 @@ local state = {
 	beesmas = workspace.Toys:FindFirstChild("Beesmas Tree") ~= nil,
 	tweenLocked = true,
 	walkSpeedLocked = true,
+	hoppingLocked = true,
 	start = os.clock(),
 }
 
@@ -6900,7 +6901,7 @@ do
 		home = ui.AddTab("Home", "rbxassetid://10723415903", nil, true),
 		farming = ui.AddTab("Farming", "rbxassetid://10723407389", true),
 		combat = ui.AddTab("Combat", "rbxassetid://10734975692", true),
-		hopping = ui.AddTab("Hopping", "rbxassetid://10723426722", true),
+		hopping = not state.hoppingLocked and ui.AddTab("Hopping", "rbxassetid://10723426722", true) or nil,
 		quests = ui.AddTab("Quests", "rbxassetid://10709781824", true),
 		planters = ui.AddTab("Planters", "rbxassetid://10747362748", true),
 		toys = ui.AddTab("Toys", "rbxassetid://10747361919", true),
@@ -11249,6 +11250,7 @@ do
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
 		local lastHopAt = 0
+		local lastValleyGlideAt = 0
 		local cachedCtrlChar, cachedCtrlFn = nil, nil
 
 		-- 35 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
@@ -11532,7 +11534,7 @@ do
 			return (totalDist / ws) + penalty, totalDist
 		end
 
-		function gNav.isAirCorridorClear(fromPos, toPos, ratio)
+		function gNav.isAirCorridorClear(fromPos, toPos, ratio, launchRise)
 			local rayParams = RaycastParams.new()
 			rayParams.FilterType = Enum.RaycastFilterType.Include
 			local filter = {}
@@ -11553,18 +11555,18 @@ do
 			local dx, dz = toPos.X - fromPos.X, toPos.Z - fromPos.Z
 			local horizDist = math.sqrt(dx * dx + dz * dz)
 			local glideRatio = math.max(1.2, tonumber(ratio) or 2.85)
-			local startY = fromPos.Y + 5.5
-			local minY = toPos.Y + 4.5
+			local startY = fromPos.Y + (tonumber(launchRise) or 5.5)
+			local minY = toPos.Y + 2.5
 
-			-- Sample real linear Glider descent path (and lower-body margin) to avoid clipping roofs/Gift Boxes (e.g. Red HQ 12 ledge)
+			-- Sample 6 points along the real linear Glider descent path (upper + lower body rays) to avoid clipping roofs/cliffs/Gift Boxes
 			local prevHi, prevLo = nil, nil
-			for step = 0, 4 do
-				local t = step / 4
+			for step = 0, 5 do
+				local t = step / 5
 				local px = fromPos.X + dx * t
 				local pz = fromPos.Z + dz * t
 				local py = math.max(minY, startY - (horizDist * t) / glideRatio)
 				local ptHi = Vector3.new(px, py, pz)
-				local ptLo = Vector3.new(px, math.max(toPos.Y + 2.5, py - 2.5), pz)
+				local ptLo = Vector3.new(px, math.max(toPos.Y + 1.2, py - 2.4), pz)
 				if prevHi then
 					local segHi = ptHi - prevHi
 					if segHi.Magnitude > 1 and workspace:Raycast(prevHi, segHi, rayParams) then
@@ -11578,6 +11580,129 @@ do
 				prevHi, prevLo = ptHi, ptLo
 			end
 			return true
+		end
+
+		function gNav.findValleyGlide(path, startIdx, root, hum)
+			if not (cfg and cfg.vars and cfg.vars.glidershortcuts) then
+				return nil
+			end
+			if os.clock() - lastValleyGlideAt < 2.2 then
+				return nil
+			end
+			if not root or not hum or hum.Health == 0 then
+				return nil
+			end
+			if hum:GetState() ~= Enum.HumanoidStateType.Running then
+				return nil
+			end
+			local tool = gNav.getTool()
+			if not tool then
+				return nil
+			end
+
+			local g = workspace.Gravity > 0 and workspace.Gravity or 196.2
+			local jp = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * g * math.max(1, hum.JumpHeight))
+			local peakH = math.clamp((jp * jp) / (2 * g), 6, 13)
+			local usablePeak = peakH * 0.78
+			local safeRatio = tool.ratio * 0.90
+
+			local fromPos = root.Position
+			local total = #path
+			local maxLook = math.min(total, startIdx + 30)
+			if maxLook < startIdx + 2 then
+				return nil
+			end
+
+			local rayParams = RaycastParams.new()
+			rayParams.FilterType = Enum.RaycastFilterType.Include
+			local filter = {}
+			if workspace:FindFirstChild("Map") then
+				table.insert(filter, workspace.Map)
+			end
+			if workspace:FindFirstChild("Gates") then
+				table.insert(filter, workspace.Gates)
+			end
+			if workspace:FindFirstChild("Toys") then
+				table.insert(filter, workspace.Toys)
+			end
+			rayParams.FilterDescendantsInstances = filter
+			pcall(function()
+				rayParams.RespectCanCollide = true
+			end)
+
+			-- Require open headroom above launch spot (don't try valley-gliding inside tunnels/caves)
+			if workspace:Raycast(fromPos + Vector3.new(0, 2, 0), Vector3.new(0, peakH + 2.5, 0), rayParams) then
+				return nil
+			end
+
+			-- Scan farthest reachable landing waypoint first to bridge deep valleys / sunken terrain in one glide
+			for k = maxLook, startIdx + 2, -1 do
+				local wp = path[k]
+				if not wp or not wp.Position then
+					continue
+				end
+				local lbl = wp.Label or ""
+				if lbl ~= "" and lbl ~= "Jump" and lbl ~= "Jump1" then
+					continue
+				end
+				local targetPos = wp.Position
+				local dx, dz = targetPos.X - fromPos.X, targetPos.Z - fromPos.Z
+				local horizDist = math.sqrt(dx * dx + dz * dz)
+
+				local minMidY = math.huge
+				local hasCannon = false
+				local subPath = {}
+				for j = startIdx, k do
+					local wj = path[j]
+					if wj and wj.Position then
+						table.insert(subPath, wj)
+						if j < k and wj.Position.Y < minMidY then
+							minMidY = wj.Position.Y
+						end
+						local jLbl = wj.Label or ""
+						if jLbl ~= "" and jLbl ~= "Jump" and jLbl ~= "Jump1" and jLbl ~= "Drop" and jLbl ~= "Wait" and jLbl ~= "Glide" then
+							hasCannon = true
+						end
+					end
+				end
+				if hasCannon then
+					continue
+				end
+
+				local dropY = fromPos.Y - targetPos.Y
+				local valleyDepth = math.min(fromPos.Y, targetPos.Y) - minMidY
+				local isDeepValley = valleyDepth >= 7.0
+				local isHighDrop = dropY >= tool.minDrop
+				if not isDeepValley and not isHighDrop then
+					continue
+				end
+
+				local effDrop = (fromPos.Y + usablePeak) - (targetPos.Y + 2.2)
+				if effDrop < 3.0 then
+					continue
+				end
+				if horizDist < (isDeepValley and 20 or 38) or horizDist > effDrop * safeRatio then
+					continue
+				end
+
+				local walkTime = gNav.estimateWalkTime(fromPos, subPath)
+				local glideTime = 0.75 + horizDist / tool.speed
+				if glideTime + (isDeepValley and 0.95 or 1.35) >= walkTime then
+					continue
+				end
+
+				-- Verify solid landing ledge at targetPos and clear 3D descent corridor over the valley
+				if not workspace:Raycast(targetPos + Vector3.new(0, 6, 0), Vector3.new(0, -12, 0), rayParams) then
+					continue
+				end
+				if not gNav.isAirCorridorClear(fromPos, targetPos, safeRatio, usablePeak) then
+					continue
+				end
+
+				return targetPos, k, glideTime, walkTime, tool.name, isDeepValley
+			end
+
+			return nil
 		end
 
 		function gNav.shouldGlideDirect(fromPos, toPos, walkPath)
@@ -11610,13 +11735,13 @@ do
 			return true, glideTime, walkTime, tool.name
 		end
 
-		function gNav.executeDirectGlide(toPos, stepLabel, glideTime, walkTime, toolName)
+		function gNav.executeDirectGlide(toPos, stepLabel, glideTime, walkTime, toolName, valleyMode)
 			local hum = getHumanoid()
 			local root = getRootPart()
 			if not hum or not root or hum.Health == 0 then
 				return
 			end
-			logger.log(string.format("Glider (%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), tostring(stepLabel or "Target"), glideTime, walkTime))
+			logger.log(string.format("Glider (%s%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), valleyMode and " Valley" or "", tostring(stepLabel or "Target"), glideTime, walkTime))
 			logger.observe("Glide > " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
 
 			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
@@ -11685,12 +11810,24 @@ do
 					setGliderState(true)
 				end
 
-				if horizDist <= 9 or aboveY <= 3 then
+				-- Valley-safe landing: never fold Glider prematurely while still mid-chasm over sunken terrain!
+				local arriveR = valleyMode and 6.5 or 9
+				local stNow = hum:GetState()
+				if horizDist <= arriveR then
 					setGliderState(false)
 					hum:MoveTo(cur)
 					break
 				end
-				if not hasActiveGlider() and hum:GetState() ~= Enum.HumanoidStateType.Freefall and os.clock() - startT > 0.65 then
+				if not valleyMode and aboveY <= 2.5 and horizDist <= 18 then
+					setGliderState(false)
+					hum:MoveTo(cur)
+					break
+				end
+				if aboveY <= -2.5 and stNow ~= Enum.HumanoidStateType.Freefall then
+					setGliderState(false)
+					break
+				end
+				if not hasActiveGlider() and stNow ~= Enum.HumanoidStateType.Freefall and os.clock() - startT > 0.65 then
 					break
 				end
 				if os.clock() - lastCheckT >= 0.65 then
@@ -11705,6 +11842,7 @@ do
 			end
 
 			setGliderState(false)
+			lastValleyGlideAt = os.clock()
 			waitForLanding()
 			logger.endAction("Glide > ")
 		end
@@ -12067,6 +12205,38 @@ do
 							break
 						end
 						local newPath = findPath(getRootPart().Position, to, cannon)
+						if newPath and #newPath > 0 then
+							path = newPath
+							totalSteps = #path
+							stepIdx = 1
+							continue
+						end
+					end
+				end
+			end
+
+			-- Mid-Path Valley / Chasm Glider: glide straight over deep valleys, pits, or sunken terrain to a later waypoint
+			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
+				local vTarget, vEndIdx, vGlideT, vWalkT, vTool, vIsValley = state.gliderNav.findValleyGlide(path, stepIdx, getRootPart(), getHumanoid())
+				if vTarget then
+					if logger.setNav then
+						logger.setNav(dest, to, string.format("[%d/%d] %s", stepIdx, totalSteps, vIsValley and "Valley" or "Glide"), false)
+					end
+					state.gliderNav.executeDirectGlide(vTarget, dest, vGlideT, vWalkT, vTool, true)
+					if state.break1 or getHumanoid().Health == 0 then
+						break
+					end
+					if distanceTo(to) <= 10 then
+						break
+					end
+					local curAfterV = getRootPart() and getRootPart().Position or nil
+					if curAfterV then
+						local dArrXZ = Vector3.new(vTarget.X - curAfterV.X, 0, vTarget.Z - curAfterV.Z).Magnitude
+						if dArrXZ <= 15 and math.abs(curAfterV.Y - vTarget.Y) <= 8 then
+							stepIdx = vEndIdx + 1
+							continue
+						end
+						local newPath = findPath(curAfterV, to, cannon)
 						if newPath and #newPath > 0 then
 							path = newPath
 							totalSteps = #path
@@ -72348,6 +72518,9 @@ do
 		end
 
 		SH.anyEnabled = function()
+			if state.hoppingLocked then
+				return false
+			end
 			local h = cfg and cfg.hopping
 
 			if not h then
@@ -73399,6 +73572,10 @@ do
 		end
 
 		SH.start = function()
+			if state.hoppingLocked then
+				SH.stop()
+				return
+			end
 			if threads:Get("ServerHop") then
 				return
 			end
@@ -73417,7 +73594,7 @@ do
 
 		-- called by every hopping switch: run while at least one is on
 		SH.sync = function()
-			if SH.anyEnabled() then
+			if not state.hoppingLocked and SH.anyEnabled() then
 				SH.start()
 			else
 				SH.stop()
@@ -74655,95 +74832,107 @@ which bees and get all 3 targets if
 				controls["Windy Max Level"] = windyFolder.AddSlider("Max Level", function(n)
 					state.serverHop.mirror("Hop Windy Max Level", n)
 				end, 1, 25, "combat", "windymax", { Left = true })
-				controls.hopVicious = controls.hopping.AddFolder("Vicious Hopping")
+				if not state.hoppingLocked and controls.hopping then
+					controls.hopVicious = controls.hopping.AddFolder("Vicious Hopping")
 
-				controls["Vicious Hopping"] = controls.hopVicious.AddSwitch("Hop for Vicious Bee", function(n)
-					if n and not cfg.combat.killvicious then
-						controls["Auto Kill Vicious Bee"].Set(true)
+					controls["Vicious Hopping"] = controls.hopVicious.AddSwitch("Hop for Vicious Bee", function(n)
+						if n and not cfg.combat.killvicious then
+							controls["Auto Kill Vicious Bee"].Set(true)
+						end
+
+						state.serverHop.sync()
+					end, "hopping", "vicious", { Tooltip = "Hops servers until one has a Vicious Bee,\nthen claims a hive, kills it and hops again." })
+
+					controls["Hop Gifted Vicious Only"] = controls.hopVicious.AddSwitch("Gifted Vicious Only", function(n)
+						state.serverHop.mirror("Gifted Vicious Only", n)
+					end, "combat", "giftedvicious")
+
+					controls["Hop Vicious Min Level"] = controls.hopVicious.AddSlider("Min Level", function(n)
+						state.serverHop.mirror("Vicious Min Level", n)
+					end, 1, 12, "combat", "viciousmin", { Left = true })
+
+					controls["Hop Vicious Max Level"] = controls.hopVicious.AddSlider("Max Level", function(n)
+						state.serverHop.mirror("Vicious Max Level", n)
+					end, 1, 12, "combat", "viciousmax", { Left = true })
+
+					controls["Vicious Report"] = controls.hopVicious.AddSwitch("Hourly Webhook Report", nil, "hopping", "viciousreport", { Tooltip = "Sends an hourly report of your stingers\nto the webhook set up in the Webhook tab." })
+
+					controls.hopVicious.AddButton("Send Report Now", function()
+						state.serverHop.rep.sendNow("vicious")
+					end, 130)
+
+					controls.hopVicious.AddLabel("Shared with the Vicious Bee settings in Combat")
+
+					controls.hopSprout = controls.hopping.AddFolder("Sprout Hopping", true)
+
+					controls["Sprout Hopping"] = controls.hopSprout.AddSwitch("Hop for Sprouts", function(n)
+						if n and not cfg.sprouts.enabled then
+							controls["Farm Sprouts"].Set(true)
+						end
+
+						state.serverHop.sync()
+					end, "hopping", "sprout", { Tooltip = "Hops servers until one has a sprout,\nthen claims a hive, breaks it, collects the loot\nand hops again." })
+
+					controls["Hop Sprout Allowed Fields"] = controls.hopSprout.AddDropdown("Allowed Fields", availableFields, true, function()
+						state.serverHop.refresh("Sprout Allowed Fields")
+					end, "sprouts", "fieldsblacklist", { Field = true, Multiple = true, Blacklist = true })
+
+					controls["Hop Sprout Rarity"] = controls.hopSprout.AddDropdown("Sprout Rarity", { "Basic", "Rare", "Moon", "Gummy", "Epic+" }, nil, function()
+						state.serverHop.refresh("Sprout Rarity")
+					end, "sprouts", "rarity3", { Multiple = true, Blacklist = true })
+
+					controls["Hop Sprout Collect Tokens"] = controls.hopSprout.AddSwitch("Collect Tokens", function(n)
+						state.serverHop.mirror("Sprout Collect Tokens", n)
+					end, "sprouts", "collect")
+
+					controls["Sprout Report"] = controls.hopSprout.AddSwitch("Hourly Webhook Report", nil, "hopping", "sproutreport", { Tooltip = "Sends an hourly report of the items you\ncollected to the webhook set up in the Webhook tab." })
+
+					controls.hopSprout.AddButton("Send Report Now", function()
+						state.serverHop.rep.sendNow("sprout")
+					end, 130)
+
+					controls.hopSprout.AddLabel("Shared with the Sprout Settings in Farming")
+
+					controls.hopWindy = controls.hopping.AddFolder("Windy Hopping")
+
+					controls["Windy Hopping"] = controls.hopWindy.AddSwitch("Hop for Windy Bee", function(n)
+						if n and not cfg.combat.killwindy then
+							controls["Auto Kill Windy Bee"].Set(true)
+						end
+
+						state.serverHop.sync()
+					end, "hopping", "windy", { Tooltip = "Hops servers until one has a Windy Bee,\nthen claims a hive, kills it and hops again." })
+
+					controls["Hop Auto Donate Cloud Vials"] = controls.hopWindy.AddSwitch("Auto Donate Cloud Vials", function(n)
+						state.serverHop.mirror("Auto Donate Cloud Vials", n)
+					end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled" })
+
+					controls["Hop Windy Min Level"] = controls.hopWindy.AddSlider("Min Level", function(n)
+						state.serverHop.mirror("Windy Min Level", n)
+					end, 1, 25, "combat", "windymin", { Left = true })
+
+					controls["Hop Windy Max Level"] = controls.hopWindy.AddSlider("Max Level", function(n)
+						state.serverHop.mirror("Windy Max Level", n)
+					end, 1, 25, "combat", "windymax", { Left = true })
+
+					controls["Windy Report"] = controls.hopWindy.AddSwitch("Hourly Webhook Report", nil, "hopping", "windyreport", { Tooltip = "Sends an hourly report of the items you got\n(and cloud vials donated, if enabled) to the\nwebhook set up in the Webhook tab." })
+
+					controls.hopWindy.AddButton("Send Report Now", function()
+						state.serverHop.rep.sendNow("windy")
+					end, 130)
+
+					controls.hopWindy.AddLabel("Shared with the Windy Bee settings in Combat")
+				elseif state.hoppingLocked and type(cfg.hopping) == "table" then
+					cfg.hopping.vicious = false
+					cfg.hopping.sprout = false
+					cfg.hopping.windy = false
+					cfg.hopping.viciousreport = false
+					cfg.hopping.sproutreport = false
+					cfg.hopping.windyreport = false
+					if state.serverHop and state.serverHop.stop then
+						state.serverHop.stop()
 					end
-
-					state.serverHop.sync()
-				end, "hopping", "vicious", { Tooltip = "Hops servers until one has a Vicious Bee,\nthen claims a hive, kills it and hops again." })
-
-				controls["Hop Gifted Vicious Only"] = controls.hopVicious.AddSwitch("Gifted Vicious Only", function(n)
-					state.serverHop.mirror("Gifted Vicious Only", n)
-				end, "combat", "giftedvicious")
-
-				controls["Hop Vicious Min Level"] = controls.hopVicious.AddSlider("Min Level", function(n)
-					state.serverHop.mirror("Vicious Min Level", n)
-				end, 1, 12, "combat", "viciousmin", { Left = true })
-
-				controls["Hop Vicious Max Level"] = controls.hopVicious.AddSlider("Max Level", function(n)
-					state.serverHop.mirror("Vicious Max Level", n)
-				end, 1, 12, "combat", "viciousmax", { Left = true })
-
-				controls["Vicious Report"] = controls.hopVicious.AddSwitch("Hourly Webhook Report", nil, "hopping", "viciousreport", { Tooltip = "Sends an hourly report of your stingers\nto the webhook set up in the Webhook tab." })
-
-				controls.hopVicious.AddButton("Send Report Now", function()
-					state.serverHop.rep.sendNow("vicious")
-				end, 130)
-
-				controls.hopVicious.AddLabel("Shared with the Vicious Bee settings in Combat")
-
-				controls.hopSprout = controls.hopping.AddFolder("Sprout Hopping", true)
-
-				controls["Sprout Hopping"] = controls.hopSprout.AddSwitch("Hop for Sprouts", function(n)
-					if n and not cfg.sprouts.enabled then
-						controls["Farm Sprouts"].Set(true)
-					end
-
-					state.serverHop.sync()
-				end, "hopping", "sprout", { Tooltip = "Hops servers until one has a sprout,\nthen claims a hive, breaks it, collects the loot\nand hops again." })
-
-				controls["Hop Sprout Allowed Fields"] = controls.hopSprout.AddDropdown("Allowed Fields", availableFields, true, function()
-					state.serverHop.refresh("Sprout Allowed Fields")
-				end, "sprouts", "fieldsblacklist", { Field = true, Multiple = true, Blacklist = true })
-
-				controls["Hop Sprout Rarity"] = controls.hopSprout.AddDropdown("Sprout Rarity", { "Basic", "Rare", "Moon", "Gummy", "Epic+" }, nil, function()
-					state.serverHop.refresh("Sprout Rarity")
-				end, "sprouts", "rarity3", { Multiple = true, Blacklist = true })
-
-				controls["Hop Sprout Collect Tokens"] = controls.hopSprout.AddSwitch("Collect Tokens", function(n)
-					state.serverHop.mirror("Sprout Collect Tokens", n)
-				end, "sprouts", "collect")
-
-				controls["Sprout Report"] = controls.hopSprout.AddSwitch("Hourly Webhook Report", nil, "hopping", "sproutreport", { Tooltip = "Sends an hourly report of the items you\ncollected to the webhook set up in the Webhook tab." })
-
-				controls.hopSprout.AddButton("Send Report Now", function()
-					state.serverHop.rep.sendNow("sprout")
-				end, 130)
-
-				controls.hopSprout.AddLabel("Shared with the Sprout Settings in Farming")
-
-				controls.hopWindy = controls.hopping.AddFolder("Windy Hopping")
-
-				controls["Windy Hopping"] = controls.hopWindy.AddSwitch("Hop for Windy Bee", function(n)
-					if n and not cfg.combat.killwindy then
-						controls["Auto Kill Windy Bee"].Set(true)
-					end
-
-					state.serverHop.sync()
-				end, "hopping", "windy", { Tooltip = "Hops servers until one has a Windy Bee,\nthen claims a hive, kills it and hops again." })
-
-				controls["Hop Auto Donate Cloud Vials"] = controls.hopWindy.AddSwitch("Auto Donate Cloud Vials", function(n)
-					state.serverHop.mirror("Auto Donate Cloud Vials", n)
-				end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled" })
-
-				controls["Hop Windy Min Level"] = controls.hopWindy.AddSlider("Min Level", function(n)
-					state.serverHop.mirror("Windy Min Level", n)
-				end, 1, 25, "combat", "windymin", { Left = true })
-
-				controls["Hop Windy Max Level"] = controls.hopWindy.AddSlider("Max Level", function(n)
-					state.serverHop.mirror("Windy Max Level", n)
-				end, 1, 25, "combat", "windymax", { Left = true })
-
-				controls["Windy Report"] = controls.hopWindy.AddSwitch("Hourly Webhook Report", nil, "hopping", "windyreport", { Tooltip = "Sends an hourly report of the items you got\n(and cloud vials donated, if enabled) to the\nwebhook set up in the Webhook tab." })
-
-				controls.hopWindy.AddButton("Send Report Now", function()
-					state.serverHop.rep.sendNow("windy")
-				end, 130)
-
-				controls.hopWindy.AddLabel("Shared with the Windy Bee settings in Combat")
+				end
 				controls["Auto Coconut Crab"] = crabFolder.AddSwitch("Auto Kill Coconut Crab", nil, "combat", "killcrab")
 				local crabMethodDropdown = nil
 
@@ -78321,7 +78510,7 @@ discord.updateKey(n)
 					threads:Cancel("walkspeed")
 				end
 
-				if state.tweenLocked or state.walkSpeedLocked then
+				if state.tweenLocked or state.walkSpeedLocked or state.hoppingLocked then
 					local lockParts = {}
 					if state.tweenLocked then
 						table.insert(lockParts, "Tween")
@@ -78329,7 +78518,10 @@ discord.updateKey(n)
 					if state.walkSpeedLocked then
 						table.insert(lockParts, "Walk Speed")
 					end
-					Movement.AddLabel("Safe mode: " .. table.concat(lockParts, " & ") .. " hidden/locked")
+					if state.hoppingLocked then
+						table.insert(lockParts, "Hopping")
+					end
+					Movement.AddLabel("Safe mode: " .. table.concat(lockParts, ", ") .. " hidden/locked")
 				end
 
 				local Movement2 = nil

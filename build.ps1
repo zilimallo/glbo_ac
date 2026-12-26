@@ -1,7 +1,7 @@
 param(
 	[string]$Root = $PSScriptRoot,
 	[string]$Entry = "src/base_testing.lua",
-	[string]$OutFile = "main_testing.lua",
+	[string]$OutFile = "main_test.lua",
 	[string]$Compiler = "C:\Tools\Deobfuscator-Luraph-V15-master\bin\luau-compile.exe",
 	[switch]$SkipCompile
 )
