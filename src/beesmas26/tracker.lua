@@ -106,9 +106,23 @@
 			end
 			local map = {}
 			pcall(function()
-				local mod = ReplicatedStorage:FindFirstChild("EggTypes")
-				local eggTypes = mod and require(mod)
-				local types = eggTypes and eggTypes.GetTypes and eggTypes.GetTypes()
+				local types = nil
+				if gameApi and gameApi.EggTypes and secureCall then
+					local okE, res = pcall(secureCall, gameApi.EggTypes)
+					if okE and type(res) == "table" then
+						types = res
+					end
+				end
+				if not types and secureCall then
+					local mod = ReplicatedStorage:FindFirstChild("EggTypes")
+					local okM, eggTypes = pcall(secureCall, require, mod)
+					if okM and type(eggTypes) == "table" and eggTypes.GetTypes then
+						local okT, res = pcall(secureCall, eggTypes.GetTypes)
+						if okT and type(res) == "table" then
+							types = res
+						end
+					end
+				end
 				if type(types) == "table" then
 					for k, v in pairs(types) do
 						if type(v) == "table" and v.Icon then
@@ -1139,8 +1153,11 @@
 			local lobPathMod = nil
 			pcall(function()
 				local m = ReplicatedStorage:FindFirstChild("LobPath")
-				if m then
-					lobPathMod = require(m)
+				if m and secureCall then
+					local okL, res = pcall(secureCall, require, m)
+					if okL and type(res) == "table" then
+						lobPathMod = res
+					end
 				end
 			end)
 			local lobById = {}

@@ -69959,6 +69959,9 @@ do
 
 	autofarmLoop = function()
 		while RunService.Heartbeat:Wait() do
+			if setthreadidentity and getthreadidentity and getthreadidentity() < 8 then
+				pcall(setthreadidentity, 8)
+			end
 			if not state.stop and not state.fasttween then
 				if getHumanoid().Health == 0 then
 					localPlayer.CharacterAdded:Wait()

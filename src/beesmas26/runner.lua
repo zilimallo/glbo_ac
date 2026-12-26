@@ -800,15 +800,24 @@
 			return bestPos, bestDist
 		end
 
+		local cachedLocalRunesMod = nil
+
 		local function readRunePromptRemote(runeModel)
-			local okMod, mod = pcall(function()
+			if not cachedLocalRunesMod then
 				local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
-				return lr and require(lr) or nil
-			end)
-			if not okMod or type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" then
+				if lr and secureCall then
+					local okMod, mod = pcall(secureCall, require, lr)
+					if okMod and type(mod) == "table" then
+						cachedLocalRunesMod = mod
+					end
+				end
+			end
+			local mod = cachedLocalRunesMod
+			if type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" or not secureCall then
 				return nil, nil, nil, nil
 			end
-			local okTxt, txt, col, disabled = pcall(mod.GetButtonText, localPlayer, runeModel)
+			-- Always run via secureCall (isolated thread) so game require() calls never drop autofarmLoop's thread identity
+			local okTxt, txt, col, disabled = pcall(secureCall, mod.GetButtonText, localPlayer, runeModel)
 			if not okTxt or type(txt) ~= "string" then
 				return nil, nil, nil, mod
 			end
@@ -948,8 +957,8 @@
 				task.wait(0.6)
 				if candidate.child.Parent and not b26.getActiveAnomaly(true) then
 					local t2, c2, d2, m2 = readRunePromptRemote(candidate.child)
-					if m2 and type(m2.Press) == "function" and isRunePromptActivatable(t2, c2, d2) then
-						pcall(m2.Press, localPlayer, candidate.child)
+					if m2 and type(m2.Press) == "function" and secureCall and isRunePromptActivatable(t2, c2, d2) then
+						pcall(secureCall, m2.Press, localPlayer, candidate.child)
 					end
 				end
 				task.wait(1.5)

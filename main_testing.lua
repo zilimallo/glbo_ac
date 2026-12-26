@@ -7566,9 +7566,23 @@ do
 			end
 			local map = {}
 			pcall(function()
-				local mod = ReplicatedStorage:FindFirstChild("EggTypes")
-				local eggTypes = mod and require(mod)
-				local types = eggTypes and eggTypes.GetTypes and eggTypes.GetTypes()
+				local types = nil
+				if gameApi and gameApi.EggTypes and secureCall then
+					local okE, res = pcall(secureCall, gameApi.EggTypes)
+					if okE and type(res) == "table" then
+						types = res
+					end
+				end
+				if not types and secureCall then
+					local mod = ReplicatedStorage:FindFirstChild("EggTypes")
+					local okM, eggTypes = pcall(secureCall, require, mod)
+					if okM and type(eggTypes) == "table" and eggTypes.GetTypes then
+						local okT, res = pcall(secureCall, eggTypes.GetTypes)
+						if okT and type(res) == "table" then
+							types = res
+						end
+					end
+				end
 				if type(types) == "table" then
 					for k, v in pairs(types) do
 						if type(v) == "table" and v.Icon then
@@ -8599,8 +8613,11 @@ do
 			local lobPathMod = nil
 			pcall(function()
 				local m = ReplicatedStorage:FindFirstChild("LobPath")
-				if m then
-					lobPathMod = require(m)
+				if m and secureCall then
+					local okL, res = pcall(secureCall, require, m)
+					if okL and type(res) == "table" then
+						lobPathMod = res
+					end
 				end
 			end)
 			local lobById = {}
@@ -70598,15 +70615,24 @@ do
 			return bestPos, bestDist
 		end
 
+		local cachedLocalRunesMod = nil
+
 		local function readRunePromptRemote(runeModel)
-			local okMod, mod = pcall(function()
+			if not cachedLocalRunesMod then
 				local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
-				return lr and require(lr) or nil
-			end)
-			if not okMod or type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" then
+				if lr and secureCall then
+					local okMod, mod = pcall(secureCall, require, lr)
+					if okMod and type(mod) == "table" then
+						cachedLocalRunesMod = mod
+					end
+				end
+			end
+			local mod = cachedLocalRunesMod
+			if type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" or not secureCall then
 				return nil, nil, nil, nil
 			end
-			local okTxt, txt, col, disabled = pcall(mod.GetButtonText, localPlayer, runeModel)
+			-- Always run via secureCall (isolated thread) so game require() calls never drop autofarmLoop's thread identity
+			local okTxt, txt, col, disabled = pcall(secureCall, mod.GetButtonText, localPlayer, runeModel)
 			if not okTxt or type(txt) ~= "string" then
 				return nil, nil, nil, mod
 			end
@@ -70746,8 +70772,8 @@ do
 				task.wait(0.6)
 				if candidate.child.Parent and not b26.getActiveAnomaly(true) then
 					local t2, c2, d2, m2 = readRunePromptRemote(candidate.child)
-					if m2 and type(m2.Press) == "function" and isRunePromptActivatable(t2, c2, d2) then
-						pcall(m2.Press, localPlayer, candidate.child)
+					if m2 and type(m2.Press) == "function" and secureCall and isRunePromptActivatable(t2, c2, d2) then
+						pcall(secureCall, m2.Press, localPlayer, candidate.child)
 					end
 				end
 				task.wait(1.5)
@@ -73282,6 +73308,9 @@ do
 
 	autofarmLoop = function()
 		while RunService.Heartbeat:Wait() do
+			if setthreadidentity and getthreadidentity and getthreadidentity() < 8 then
+				pcall(setthreadidentity, 8)
+			end
 			if not state.stop and not state.fasttween then
 				if getHumanoid().Health == 0 then
 					localPlayer.CharacterAdded:Wait()
