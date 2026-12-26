@@ -1,0 +1,319 @@
+	if state.beesmas26 then
+		local b26 = state.beesmas26
+		local ROSEBUD_CENTER = Vector3.new(-330, 20, 126)
+		local ANOMALY_LOOT_IDS = {
+			"2495935291", -- Red Extract
+			"2495936060", -- Blue Extract
+			"2314214749", -- Stinger
+			"2545746569", -- Oil
+			"1952682401", -- Sunflower Seed
+			"2028453802", -- Blueberry
+			"8277778300", -- Soft Wax
+			"8277780065", -- Hard Wax
+			"8277781666", -- Caustic Wax
+			"8277783113", -- Swirled Wax
+			"104576490572761", -- Rune Shards
+			"109523888477729", -- Slot Swapper
+			"102919124614648", -- Bloom Shaker
+			"131089799487446", -- Nectar Shower Vial
+			"136537739343771", -- Choose-A-Mythic Egg
+			"1952740625", -- Strawberry (alt)
+			"1952679735", -- Strawberry
+			"2542899798", -- Glitter
+		}
+
+		local function horizDistXZ(a, b)
+			local dx, dz = a.X - b.X, a.Z - b.Z
+			return math.sqrt(dx * dx + dz * dz)
+		end
+
+		local function getFieldBoundsXZ(fieldPart)
+			if not fieldPart then
+				return nil
+			end
+			local fp, fs = fieldPart.Position, fieldPart.Size
+			return {
+				minX = fp.X - fs.X / 2 + 3,
+				maxX = fp.X + fs.X / 2 - 3,
+				minZ = fp.Z - fs.Z / 2 + 3,
+				maxZ = fp.Z + fs.Z / 2 - 3,
+				y = fp.Y + 3,
+				center = Vector3.new(fp.X, fp.Y + 3, fp.Z),
+			}
+		end
+
+		local function clampPosToBounds(pos, bounds)
+			if not bounds then
+				return pos
+			end
+			return Vector3.new(
+				math.clamp(pos.X, bounds.minX, bounds.maxX),
+				bounds.y,
+				math.clamp(pos.Z, bounds.minZ, bounds.maxZ)
+			)
+		end
+
+		-- @include src/anomalies/bamboo.lua
+
+		-- @include src/anomalies/sunflower.lua
+
+		-- @include src/anomalies/bramble.lua
+
+		-- @include src/runes/activate.lua
+
+		b26.runAnomaly = function()
+			local anom = b26.getActiveAnomaly(true)
+			if not anom or state.stop then
+				return
+			end
+			local enabledForKind = (anom.kind == "Bramble" and cfg.toys.autobramble)
+				or (anom.kind == "Sunflower" and cfg.toys.autosunflower)
+				or (anom.kind == "Bamboo" and cfg.toys.autobamboo)
+				or (anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and anom.kind ~= "Bamboo" and cfg.toys.autojoinanomaly)
+			if not enabledForKind then
+				return
+			end
+			local bees = state.bees or 0
+			if (anom.field == "Rose Field" and bees < 15) or (anom.field == "Bamboo Field" and bees < 5) then
+				return
+			end
+
+			local savedPrio = {}
+			for _, id in ipairs(ANOMALY_LOOT_IDS) do
+				savedPrio[id] = tokenPriority.sprout[id]
+				tokenPriority.sprout[id] = true
+			end
+			local enabledBloomsHere = false
+			if anom.kind == "Bramble" and not connections:Get("blooms") then
+				watchBlooms(true)
+				enabledBloomsHere = true
+			end
+
+			b26.currentRunKind = anom.kind
+			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
+			local lastDodge = 0
+			local bambooClimbMem = {}
+			local okRun, errRun = pcall(function()
+				while true do
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+					if state.stop then
+						break
+					end
+					anom = b26.getActiveAnomaly(true)
+					if not anom then
+						break
+					end
+					b26.currentRunKind = anom.kind
+					if anom.kind == "Bramble" and not cfg.toys.autobramble then
+						break
+					elseif anom.kind == "Sunflower" and not cfg.toys.autosunflower then
+						break
+					elseif anom.kind == "Bamboo" and not cfg.toys.autobamboo then
+						break
+					elseif anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and anom.kind ~= "Bamboo" and not cfg.toys.autojoinanomaly then
+						break
+					end
+
+					setField(anom.field)
+					if getFieldAt(getRootPart().Position) ~= currentField then
+						goToField()
+					end
+					if cfg.autofarm.autosprinkler and farmState.field ~= anom.field then
+						pcall(farmState.Handle, farmState)
+					end
+
+					if anom.kind == "Bramble" then
+						if anom.phase == "endshow" then
+							local hum = getHumanoid()
+							if hum and distanceTo(ROSEBUD_CENTER, true) > 10 then
+								hum:MoveTo(ROSEBUD_CENTER)
+							end
+							farmStep({ loot = true })
+						elseif anom.phase == "loot" then
+							farmStep({ loot = true, loot2 = true })
+						else
+							if shouldConvert() then
+								convertHoney()
+							else
+								local avoidMap, wavePos, waveDist = collectBrambleHazards(anom)
+								local hum = getHumanoid()
+								local root = getRootPart()
+								if hum and root and wavePos and waveDist < 16 and os.clock() - lastDodge > 0.35 then
+									lastDodge = os.clock()
+									hum.Jump = true
+									local away = Vector3.new(root.Position.X - wavePos.X, 0, root.Position.Z - wavePos.Z)
+									if away.Magnitude < 0.1 then
+										away = Vector3.new(1, 0, 0)
+									end
+									local dodgePos = root.Position + away.Unit * 14
+									local clampedX = math.clamp(dodgePos.X, -384, -276)
+									local clampedZ = math.clamp(dodgePos.Z, 94, 160)
+									hum:MoveTo(Vector3.new(clampedX, root.Position.Y, clampedZ))
+								else
+									local bPos, bDist = findSafeBrambleTarget(avoidMap)
+									if hum and bPos and bDist and bDist > 6 and bDist < 90 then
+										hum:MoveTo(bPos)
+									end
+									farmStep({ avoid = avoidMap, blooms = true, loot = true })
+								end
+							end
+						end
+					elseif anom.kind == "Sunflower" then
+						if anom.phase == "loot" then
+							farmStep({ loot = true, loot2 = true, skipoverlap = true })
+						else
+							if shouldConvert() then
+								convertHoney()
+							else
+								local sfPart = workspace.FlowerZones:FindFirstChild("Sunflower Field")
+								local sfBounds = getFieldBoundsXZ(sfPart)
+								local goodPos, goodRadius, badList, avoidMap, nearestBad = readSunflowerBeams(anom, sfBounds)
+								local hum = getHumanoid()
+								local root = getRootPart()
+								local recentlyBurned = (os.clock() - (anom.lastBurn or 0)) < 0.65
+
+								if hum and root and (recentlyBurned or (nearestBad and nearestBad.dist < nearestBad.dangerR)) then
+									local escTarget = nil
+									if nearestBad and nearestBad.dist < nearestBad.dangerR + 2 then
+										local ax, az = root.Position.X - nearestBad.pos.X, root.Position.Z - nearestBad.pos.Z
+										local aLen = math.sqrt(ax * ax + az * az)
+										if aLen < 0.1 then
+											if goodPos then
+												ax, az = goodPos.X - nearestBad.pos.X, goodPos.Z - nearestBad.pos.Z
+												aLen = math.sqrt(ax * ax + az * az)
+											end
+											if aLen < 0.1 then
+												ax, az, aLen = 1, 0, 1
+											end
+										end
+										local ux, uz = ax / aLen, az / aLen
+										local pushPos = clampPosToBounds(Vector3.new(
+											nearestBad.pos.X + ux * (nearestBad.dangerR + 4.5),
+											sfBounds and sfBounds.y or root.Position.Y,
+											nearestBad.pos.Z + uz * (nearestBad.dangerR + 4.5)
+										), sfBounds)
+										if goodPos and horizDistXZ(goodPos, nearestBad.pos) > nearestBad.dangerR + 1 then
+											local gx, gz = goodPos.X - root.Position.X, goodPos.Z - root.Position.Z
+											local gLen = math.sqrt(gx * gx + gz * gz)
+											if gLen > 0.1 and (ux * (gx / gLen) + uz * (gz / gLen)) > 0.35 then
+												escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
+											else
+												escTarget = pushPos
+											end
+										else
+											escTarget = pushPos
+										end
+									elseif goodPos then
+										escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
+									elseif sfBounds then
+										escTarget = sfBounds.center
+									end
+									if escTarget then
+										hum:Move(Vector3.zero, false)
+										hum:MoveTo(escTarget)
+										logger.moveSource("SunflowerEscape", escTarget)
+									end
+								elseif hum and root and goodPos then
+									local dGood = horizDistXZ(root.Position, goodPos)
+									local innerR = math.max(5.5, goodRadius - 4.5)
+									local collectR = math.max(6.5, goodRadius - 2.5)
+									if dGood > innerR then
+										local stepPos = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
+										hum:Move(Vector3.zero, false)
+										hum:MoveTo(stepPos)
+										logger.moveSource("SunflowerBeam", stepPos)
+									else
+										farmStep({
+											avoid = avoidMap,
+											origin = goodPos,
+											range = collectR,
+											strictRange = true,
+											loot = true,
+											loot2 = true,
+											skipoverlap = true,
+											ignoreflower = true,
+										})
+										if root and horizDistXZ(root.Position, goodPos) > 4.5 then
+											hum:Move(Vector3.zero, false)
+											hum:MoveTo(clampPosToBounds(goodPos, sfBounds))
+										end
+									end
+								else
+									farmStep({ avoid = avoidMap, loot = true, skipoverlap = true })
+								end
+							end
+						end
+					elseif anom.kind == "Bamboo" then
+						if anom.phase == "loot" then
+							setBambooGlider(false)
+							farmStep({ loot = true, loot2 = true, skipoverlap = true })
+						else
+							local bmState = readBambooState(anom)
+							if bmState.isClaimed then
+								setBambooGlider(false)
+								anom.phase = "loot"
+								anom.lootUntil = math.max(anom.lootUntil or 0, os.clock() + 10)
+								farmStep({ loot = true, loot2 = true, skipoverlap = true })
+							elseif bmState.isUnlocked and bmState.tokenPos and #bmState.solidShoots > 0 then
+								local bfPart = workspace.FlowerZones:FindFirstChild("Bamboo Field")
+								local bfBounds = getFieldBoundsXZ(bfPart)
+								stepBambooClimb(anom, bmState, bambooClimbMem, bfBounds)
+							else
+								setBambooGlider(false)
+								if shouldConvert() then
+									convertHoney()
+								else
+									local farmOrigin = anom.centre
+									local root = getRootPart()
+									if #bmState.growingShoots > 0 and root then
+										local bestG, bestD = nil, math.huge
+										for _, gs in ipairs(bmState.growingShoots) do
+											local d = horizDistXZ(root.Position, gs.pos)
+											if d < bestD then
+												bestD = d
+												bestG = gs
+											end
+										end
+										if bestG then
+											farmOrigin = bestG.pos
+										end
+									end
+									if farmOrigin then
+										logger.observe("Bamboo Unlocking", 0.6, farmOrigin)
+										farmStep({ origin = farmOrigin, range = 34, loot = true })
+									else
+										farmStep({ loot = true })
+									end
+								end
+							end
+						end
+					else
+						if anom.phase == "loot" then
+							farmStep({ loot = true, loot2 = true })
+						else
+							if shouldConvert() then
+								convertHoney()
+							else
+								farmStep({ loot = true })
+							end
+						end
+					end
+				end
+			end)
+
+			b26.currentRunKind = nil
+			setBambooGlider(false)
+			for _, id in ipairs(ANOMALY_LOOT_IDS) do
+				tokenPriority.sprout[id] = savedPrio[id]
+			end
+			if enabledBloomsHere and not cfg.autofarm.farmblooms and not cfg.face.blooms then
+				watchBlooms(false)
+			end
+			if not okRun and errRun ~= "return" then
+				logger.warn("Anomaly handler:", errRun)
+			end
+			logger.log("Anomaly: Finished / returned to normal tasks.")
+		end
+	end

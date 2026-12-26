@@ -171,6 +171,7 @@ local cfg = {
 		farmposition = false,
 		prioritytokens = false,
 		dupedtokens = false,
+		lobtokens = false,
 		farmbadges = false,
 		badgesclaim = false,
 		badgep = "Lowest Pollen Needed",
@@ -7458,7 +7459,17 @@ do
 		end
 	end
 
-	-- @include src/beesmas26/tracker.lua
+	do
+		-- @include src/treasures/treasures.lua
+
+		-- @include src/runes/tracker.lua
+
+		-- @include src/anomalies/recorder.lua
+
+		-- @include src/anomalies/state.lua
+	end
+
+	-- @include src/farming/lobs_fx.lua
 
 	do
 		local bossMobKeys = {
@@ -49538,6 +49549,9 @@ end
 				["6077288982"] = true,
 			},
 			duped = { ["2000457501"] = true, ["1104415222"] = true, ["6077288982"] = true },
+			lobs = { ["__ITEM__"] = true, ["2000457501"] = true, ["1104415222"] = true, ["6077288982"] = true },
+			lobPriority = { ["__ITEM__"] = true },
+			lobKnown = {},
 			sprout = {
 				["1471848094"] = true,
 				["1471849394"] = true,
@@ -50819,8 +50833,8 @@ end
 					end
 				end
 
-				if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-					local lobTarget = state.beesmas26.pickLob(opts)
+				if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+					local lobTarget = state.lobFarm.pickLob(opts, "priority")
 					if lobTarget then
 						return "Lob", lobTarget
 					end
@@ -50908,6 +50922,13 @@ end
 
 					if bestTarget then
 						return "Duped", bestTarget.v
+					end
+				end
+
+				if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+					local lobTarget = state.lobFarm.pickLob(opts, "normal")
+					if lobTarget then
+						return "Lob", lobTarget
 					end
 				end
 
@@ -52100,8 +52121,8 @@ end
 							end
 						end
 
-						if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-							local lobTarget = state.beesmas26.pickLob(opts)
+						if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+							local lobTarget = state.lobFarm.pickLob(opts, "priority")
 							if lobTarget then
 								return "Lob", lobTarget
 							end
@@ -52189,6 +52210,13 @@ end
 
 							if bestTarget then
 								return "Duped", bestTarget.v
+							end
+						end
+
+						if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+							local lobTarget = state.lobFarm.pickLob(opts, "normal")
+							if lobTarget then
+								return "Lob", lobTarget
 							end
 						end
 
@@ -53398,8 +53426,8 @@ end
 				end
 			end
 
-			if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-				local lobTarget = state.beesmas26.pickLob(opts)
+			if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+				local lobTarget = state.lobFarm.pickLob(opts, "priority")
 				if lobTarget then
 					return "Lob", lobTarget
 				end
@@ -53480,6 +53508,13 @@ end
 
 				if bestTarget then
 					return "Duped", bestTarget.v
+				end
+			end
+
+			if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+				local lobTarget = state.lobFarm.pickLob(opts, "normal")
+				if lobTarget then
+					return "Lob", lobTarget
 				end
 			end
 
@@ -55155,8 +55190,8 @@ end
 				return collectObject(targetObject, "showers", 5, true, nil, cfg.detected.fastshowertween)
 			end
 
-			if targetKind == "Lob" and state.beesmas26 and state.beesmas26.collectLob then
-				return state.beesmas26.collectLob(targetObject)
+			if targetKind == "Lob" and state.lobFarm and state.lobFarm.collectLob then
+				return state.lobFarm.collectLob(targetObject)
 			end
 
 			if targetKind == "Combo Coconut" then
@@ -67689,7 +67724,7 @@ do
 		end,
 	}
 
-	-- @include src/beesmas26/runner.lua
+	-- @include src/anomalies/runner.lua
 
 	local function v134()
 		if state.beesmas and cfg.beesmas.roboparty then
@@ -70662,7 +70697,7 @@ which bees and get all 3 targets if
 						table.clear(tracked.lobs)
 					end
 				end, "autofarm", "farmlobs", {
-					Tooltip = "Catches airborne Hive Combo Lobs/Globs\n(tracks ShadowDisc, Ball & LocalFX.Lob)\nusing pure Walk movement.",
+					Tooltip = "Catches airborne Lobs/Globs using pure Walk.\nFilter which Lobs to catch via Allowed Lob Tokens;\nitems checked in Priority Tokens get high priority.",
 				})
 				farmFolder.AddSwitch("Farm Triangulate", nil, "autofarm", "farmtriangulate")
 
@@ -70730,7 +70765,9 @@ which bees and get all 3 targets if
 					["Choose-A-Mythic Egg"] = true,
 				}
 
-				local combinedIconIds = {}
+				local combinedIconIds = {
+					["Item Lobs"] = "__ITEM__",
+				}
 
 				for k, iconId in pairs(buffIconIds) do
 					combinedIconIds[k] = iconId
@@ -70740,7 +70777,39 @@ which bees and get all 3 targets if
 					combinedIconIds[k] = iconId
 				end
 
+				local extraLobIconIds = {
+					["Item Lobs"] = "__ITEM__",
+					["Other / Unlisted Lobs"] = "__OTHER__",
+					["Token Link"] = "1629547638",
+					Inspire = "2000457501",
+					["Bear Morph"] = "1472425802",
+					["Red Extract"] = "2495935291",
+					["Blue Extract"] = "2495936060",
+					Oil = "2545746569",
+					Enzymes = "2584584968",
+					Glue = "2504978518",
+					Glitter = "2542899798",
+					Stinger = "2314214749",
+				}
+
+				local lobIconIds = {}
+				for k, iconId in pairs(buffIconIds) do
+					lobIconIds[k] = iconId
+					tokenPriority.lobKnown[iconId] = true
+				end
+				for k, iconId in pairs(treatIconIds) do
+					lobIconIds[k] = iconId
+					tokenPriority.lobKnown[iconId] = true
+				end
+				for k, iconId in pairs(extraLobIconIds) do
+					lobIconIds[k] = iconId
+					if iconId ~= "__ITEM__" and iconId ~= "__OTHER__" then
+						tokenPriority.lobKnown[iconId] = true
+					end
+				end
+
 				farmFolder.AddDropdown("Priority Tokens", combinedIconIds, true, function(n)
+					tokenPriority.lobPriority["__ITEM__"] = n["Item Lobs"] and true or nil
 					for G, u in pairs(buffIconIds) do
 						tokenPriority.autofarm[u] = n[G] and true or nil
 					end
@@ -70763,6 +70832,12 @@ which bees and get all 3 targets if
 						tokenPriority.duped[G] = n[H] and true or nil
 					end
 				end, "autofarm", "dupedtokens", { Multiple = true })
+
+				farmFolder.AddDropdown("Allowed Lob Tokens", lobIconIds, true, function(n)
+					for label, iconId in pairs(lobIconIds) do
+						tokenPriority.lobs[iconId] = n[label] and true or nil
+					end
+				end, "autofarm", "lobtokens", { Multiple = true })
 
 				convertFolder.AddSwitch("Convert Honey", nil, "convert", "convertHoney")
 				convertFolder.AddSlider("Convert Honey At", nil, 1, 100, "convert", "convertHoneyAt")
@@ -73819,7 +73894,7 @@ which bees and get all 3 targets if
 				end)
 			end)()
 
-			-- @include src/beesmas26/ui.lua
+			-- @include src/ui/beesmas26_panel.lua
 
 			do
 				local rbcFolder = controls.rbc.AddFolder("Robo Bear Challenge")

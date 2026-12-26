@@ -1,7 +1,55 @@
-		if state.beesmas26 then
-			local b26Lob = state.beesmas26
+		do
+			local lobFarm = {}
+			state.lobFarm = lobFarm
 
-			b26Lob.pickLob = function(opts)
+			local function getLobMeta(k, isFx)
+				if isFx then
+					return k.Icon, k.IsItem == true
+				end
+				if typeof(k) == "Instance" and k:IsA("BasePart") then
+					local dec = k:FindFirstChild("FrontDecal") or k:FindFirstChild("BackDecal")
+					if dec and dec:IsA("Decal") and type(dec.Texture) == "string" then
+						return string.match(dec.Texture, "%d+"), false
+					end
+				end
+				return nil, false
+			end
+
+			function lobFarm.isPriority(iconId, isItem)
+				if not tokenPriority then
+					return false
+				end
+				if iconId and ((tokenPriority.autofarm and tokenPriority.autofarm[iconId]) or (tokenPriority.sprout and tokenPriority.sprout[iconId])) then
+					return true
+				end
+				if isItem and tokenPriority.lobPriority and tokenPriority.lobPriority["__ITEM__"] then
+					return true
+				end
+				return false
+			end
+
+			function lobFarm.isAllowed(iconId, isItem, opts)
+				local allow = tokenPriority and tokenPriority.lobs
+				if not allow then
+					return true
+				end
+				if opts and opts.loot and isItem then
+					return true
+				end
+				if isItem and allow["__ITEM__"] then
+					return true
+				end
+				if iconId and allow[iconId] then
+					return true
+				end
+				local known = tokenPriority.lobKnown
+				if (not iconId or not (known and known[iconId])) and allow["__OTHER__"] then
+					return true
+				end
+				return false
+			end
+
+			function lobFarm.pickLob(opts, tier)
 				if not tracked or not tracked.lobs then
 					return nil
 				end
@@ -21,13 +69,27 @@
 						local pos = k.Position
 						local okField = (opts.ignorefield and getFieldAt(pos) ~= nil) or (not opts.ignorefield and getFieldAt(pos) == currentField)
 						if okField and (not opts.avoid or not isPathClear(pos, opts.avoid)) then
-							local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
-							if kind == "fx" then
-								hasFxOnField = true
-							elseif kind == "disc" then
-								hasDiscOnField = true
+							local iconId, isItem = getLobMeta(k, isFx)
+							if lobFarm.isAllowed(iconId, isItem, opts) then
+								local isPrio = lobFarm.isPriority(iconId, isItem)
+								if (tier ~= "priority" or isPrio) and (tier ~= "normal" or not isPrio or opts.ignoreprio) then
+									local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
+									if kind == "fx" then
+										hasFxOnField = true
+									elseif kind == "disc" then
+										hasDiscOnField = true
+									end
+									table.insert(validList, {
+										target = k,
+										pos = pos,
+										kind = kind,
+										isPrio = isPrio,
+										isItem = isItem,
+										startT = startT,
+										expires = isFx and k.Expires or (startT + 2.6),
+									})
+								end
 							end
-							table.insert(validList, { target = k, pos = pos, kind = kind, startT = startT, expires = isFx and k.Expires or (startT + 2.6) })
 						end
 					end
 				end
@@ -44,7 +106,9 @@
 					local walkTime = dist / ws
 					local remaining = math.max(0.25, item.expires - nowC)
 					if walkTime <= remaining + 0.65 then
-						local score = walkTime + (item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45))
+						local prioBonus = item.isPrio and -10 or (item.isItem and -3 or 0)
+						local kindPenalty = item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45)
+						local score = prioBonus + walkTime + kindPenalty
 						if score < bestScore then
 							bestScore = score
 							bestTarget = item.target
@@ -54,7 +118,7 @@
 				return bestTarget
 			end
 
-			b26Lob.collectLob = function(targetObject)
+			function lobFarm.collectLob(targetObject)
 				if not targetObject then
 					return false
 				end
@@ -92,5 +156,10 @@
 					end
 				end
 				return true
+			end
+
+			if state.beesmas26 then
+				state.beesmas26.pickLob = lobFarm.pickLob
+				state.beesmas26.collectLob = lobFarm.collectLob
 			end
 		end

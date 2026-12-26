@@ -171,6 +171,7 @@ local cfg = {
 		farmposition = false,
 		prioritytokens = false,
 		dupedtokens = false,
+		lobtokens = false,
 		farmbadges = false,
 		badgesclaim = false,
 		badgep = "Lowest Pollen Needed",
@@ -7645,29 +7646,6 @@ do
 			}
 		end
 
-		function beesmas26.describeRune(inst)
-			local pos = beesmas26.getPos(inst)
-			local fieldName = beesmas26.nearestFieldName(pos)
-			local timerText = ""
-			local timers = workspace:FindFirstChild("PlayerRuneTimers")
-			local timerObj = timers and inst and timers:FindFirstChild(inst.Name)
-			if timerObj then
-				for _, d in ipairs(timerObj:GetDescendants()) do
-					if d:IsA("TextLabel") and d.Text ~= "" then
-						timerText = d.Text
-						break
-					end
-				end
-			end
-			return {
-				name = inst and inst.Name or "Rune",
-				field = fieldName,
-				pos = pos,
-				timer = timerText,
-				shape = inst and inst:GetAttribute("Shape") or nil,
-			}
-		end
-
 		local function addTreasure(child)
 			if child and (child:IsA("BasePart") or child:IsA("Model")) then
 				tracked.treasures[child] = true
@@ -7693,6 +7671,36 @@ do
 			for _, child in ipairs(folder:GetChildren()) do
 				addTreasure(child)
 			end
+		end
+
+		bindTreasures(workspace:FindFirstChild("TreasureCollectibles"))
+		connections:Add("treasuresWs", workspace.ChildAdded:Connect(function(child)
+			if child.Name == "TreasureCollectibles" then
+				bindTreasures(child)
+			end
+		end))
+
+		function beesmas26.describeRune(inst)
+			local pos = beesmas26.getPos(inst)
+			local fieldName = beesmas26.nearestFieldName(pos)
+			local timerText = ""
+			local timers = workspace:FindFirstChild("PlayerRuneTimers")
+			local timerObj = timers and inst and timers:FindFirstChild(inst.Name)
+			if timerObj then
+				for _, d in ipairs(timerObj:GetDescendants()) do
+					if d:IsA("TextLabel") and d.Text ~= "" then
+						timerText = d.Text
+						break
+					end
+				end
+			end
+			return {
+				name = inst and inst.Name or "Rune",
+				field = fieldName,
+				pos = pos,
+				timer = timerText,
+				shape = inst and inst:GetAttribute("Shape") or nil,
+			}
 		end
 
 		local function addRune(child, announce)
@@ -7734,68 +7742,12 @@ do
 			end
 		end
 
-		bindTreasures(workspace:FindFirstChild("TreasureCollectibles"))
 		bindRunes(workspace:FindFirstChild("PlayerRunes"))
-
-		connections:Add("beesmas26Ws", workspace.ChildAdded:Connect(function(child)
-			if child.Name == "TreasureCollectibles" then
-				bindTreasures(child)
-			elseif child.Name == "PlayerRunes" then
+		connections:Add("runesWs", workspace.ChildAdded:Connect(function(child)
+			if child.Name == "PlayerRunes" then
 				bindRunes(child)
 			end
 		end))
-
-		local function bindAnomalyAlerts()
-			if connections:Get("anomalyAlerts") then
-				return
-			end
-			local screenGui = localPlayer.PlayerGui:FindFirstChild("ScreenGui")
-			local alerts = screenGui and screenGui:FindFirstChild("Alerts")
-			if not alerts then
-				return
-			end
-			connections:Add("anomalyAlerts", alerts.ChildAdded:Connect(function(child)
-				task.defer(function()
-					RunService.Heartbeat:Wait()
-					if not child or not child.Parent or not (child:IsA("TextLabel") or child:IsA("TextButton")) then
-						return
-					end
-					local text = tostring(child.Text or "")
-					if string.find(text, "has triggered an Anomaly in the ", 1, true) then
-						local who, fieldName = string.match(text, "^(.-)%s+has triggered an Anomaly in the%s+(.-)%.+$")
-						if not fieldName then
-							fieldName = string.match(text, "has triggered an Anomaly in the%s+(.+)") or "Unknown"
-							fieldName = string.gsub(fieldName, "%.+$", "")
-						end
-						state.lastAnomaly = {
-							text = text,
-							player = who or "?",
-							field = fieldName,
-							time = os.time(),
-						}
-						logger.log("Anomaly triggered: " .. text)
-						if logger.anomalyEvent then
-							logger.anomalyEvent(text)
-						end
-						local lowerField = string.lower(tostring(fieldName))
-						local kind = string.find(lowerField, "rose", 1, true) and "Bramble" or (string.find(lowerField, "sunflower", 1, true) and "Sunflower" or (string.find(lowerField, "bamboo", 1, true) and "Bamboo" or nil))
-						if kind and beesmas26.noteAnomaly then
-							local normField = kind == "Bramble" and "Rose Field" or (kind == "Sunflower" and "Sunflower Field" or "Bamboo Field")
-							beesmas26.noteAnomaly(kind, normField, "active")
-						end
-						beesmas26.startAnomalyCapture("Alert: " .. tostring(fieldName), 60, false)
-						if kind == "Bamboo" and beesmas26.takeWorldSnapshot then
-							task.delay(6, function()
-								pcall(beesmas26.takeWorldSnapshot, "Auto: Bamboo Alert +6s", false)
-							end)
-						end
-						if beesmas26.refreshUi then
-							pcall(beesmas26.refreshUi)
-						end
-					end
-				end)
-			end))
-		end
 
 		local function serVal(v, depth)
 			if depth <= 0 then
@@ -7882,298 +7834,6 @@ do
 			Gust = true,
 			Claw = true,
 		}
-
-		function beesmas26.isAnomalyEnabled(kind)
-			local bees = state.bees or 0
-			if kind == "Bramble" then
-				return cfg.toys.autobramble == true and bees >= 15
-			elseif kind == "Sunflower" then
-				return cfg.toys.autosunflower == true
-			elseif kind == "Bamboo" then
-				return cfg.toys.autobamboo == true and bees >= 5
-			else
-				return cfg.toys.autojoinanomaly == true
-			end
-		end
-
-		function beesmas26.noteAnomaly(kind, fieldName, phase, extra)
-			if not kind or kind == "" then
-				return
-			end
-			local nowC = os.clock()
-			local act = type(extra) == "table" and extra.Action or nil
-			local cur = beesmas26.activeAnomalies[kind]
-			if kind == "Bamboo" and act == "Start" then
-				beesmas26.claimedBambooEndTime = 0
-				beesmas26.claimedBambooTokenPos = nil
-				cur = nil
-			elseif kind == "Bamboo" and beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime and act ~= "End" then
-				if not cur then
-					return
-				end
-			end
-			if not cur then
-				cur = {
-					kind = kind,
-					field = fieldName,
-					phase = phase or "active",
-					started = nowC,
-					lastEvent = nowC,
-					endAt = nowC + 195,
-					popAt = nil,
-					lootUntil = nil,
-					dangerPos = {},
-					goodBeam = kind == "Sunflower" and 1 or nil,
-					level = kind == "Sunflower" and 1 or nil,
-					beamCount = kind == "Sunflower" and 5 or nil,
-					lastBurn = 0,
-					status = kind == "Bamboo" and "Locked" or nil,
-					tokenUp = false,
-					onShoots = false,
-					tokenPos = nil,
-					centre = nil,
-					spring = nil,
-					shootName = nil,
-					claimed = false,
-					sawWorldFolder = false,
-					worldGoneAt = nil,
-				}
-				beesmas26.activeAnomalies[kind] = cur
-			else
-				cur.lastEvent = nowC
-				if fieldName and fieldName ~= "" then
-					cur.field = fieldName
-				end
-			end
-			if kind == "Sunflower" and type(extra) == "table" then
-				if act == "Start" then
-					cur.goodBeam = 1
-					cur.level = 1
-					cur.beamCount = tonumber(extra.Beams) or cur.beamCount or 5
-					cur.groundY = tonumber(extra.GroundY) or 3.5
-					local rem = tonumber(extra.TimeLeft) or tonumber(extra.Duration) or 180
-					cur.endAt = nowC + rem + 12
-					cur.phase = "active"
-					cur.lootUntil = nil
-					cur.worldGoneAt = nil
-				elseif act == "Level" then
-					if tonumber(extra.Good) then
-						cur.goodBeam = tonumber(extra.Good)
-					end
-					if tonumber(extra.Level) then
-						cur.level = tonumber(extra.Level)
-					end
-				elseif act == "Burn" then
-					cur.lastBurn = nowC
-				elseif act == "Shots" then
-					cur.lastShots = nowC
-					if not cur.goodBeam and tonumber(extra.Beam) then
-						cur.goodBeam = tonumber(extra.Beam)
-					end
-				end
-			elseif kind == "Bamboo" and type(extra) == "table" then
-				if act == "Start" then
-					cur.status = type(extra.Status) == "string" and extra.Status or "Locked"
-					cur.tokenUp = extra.TokenUp == true
-					cur.onShoots = false
-					if typeof(extra.TokenPos) == "Vector3" then
-						cur.tokenPos = extra.TokenPos
-					end
-					if typeof(extra.Centre) == "Vector3" then
-						cur.centre = extra.Centre
-					end
-					if type(extra.Spring) == "table" then
-						cur.spring = extra.Spring
-					end
-					if type(extra.ShootName) == "string" then
-						cur.shootName = extra.ShootName
-					end
-					local rem = tonumber(extra.Duration) or 180
-					cur.endAt = nowC + rem + 12
-					cur.phase = "active"
-					cur.lootUntil = nil
-					cur.claimed = false
-					cur.worldGoneAt = nil
-				elseif act == "State" then
-					if type(extra.Status) == "string" then
-						cur.status = extra.Status
-					end
-					if extra.TokenUp ~= nil then
-						cur.tokenUp = extra.TokenUp == true
-					end
-					if extra.OnShoots ~= nil then
-						cur.onShoots = extra.OnShoots == true
-					end
-					if cur.status == "Claimed" and not cur.claimed then
-						cur.claimed = true
-						local remSec = math.clamp((cur.endAt or (nowC + 180)) - nowC, 20, 200)
-						beesmas26.claimedBambooEndTime = nowC + remSec
-						beesmas26.claimedBambooTokenPos = cur.tokenPos
-						cur.phase = "loot"
-						cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 10)
-						cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-					end
-				elseif act == "End" then
-					beesmas26.claimedBambooEndTime = 0
-					beesmas26.claimedBambooTokenPos = nil
-				end
-			end
-			if phase == "endshow" then
-				local untilPop = (type(extra) == "table" and tonumber(extra.UntilPop)) or 3.25
-				cur.phase = "endshow"
-				cur.popAt = nowC + untilPop
-				cur.lootUntil = cur.popAt + 26
-				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-			elseif phase == "loot" then
-				local lootDur = kind == "Bramble" and 26 or (kind == "Sunflower" and 24 or (kind == "Bamboo" and 12 or 20))
-				cur.phase = "loot"
-				cur.lootUntil = math.max(cur.lootUntil or 0, nowC + lootDur)
-				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-			elseif phase == "active" and cur.phase ~= "endshow" and cur.phase ~= "loot" then
-				cur.phase = "active"
-			end
-			if type(extra) == "table" and typeof(extra.At) == "Vector3" then
-				cur.dangerPos[extra.At] = nowC + 2.2
-			end
-			beesmas26.activeAnomaly = cur
-			if beesmas26.refreshUi then
-				pcall(beesmas26.refreshUi)
-			end
-		end
-
-		function beesmas26.getActiveAnomaly(onlyEnabled)
-			local nowC = os.clock()
-			local hap = workspace:FindFirstChild("Happenings")
-			local particles = workspace:FindFirstChild("Particles")
-
-			local sfHap = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
-			local sfLoc = particles and particles:FindFirstChild("SunflowerBeamsAnomalyLocal")
-			local hasSfWorld = (sfHap ~= nil and #sfHap:GetChildren() > 0) or (sfLoc ~= nil and #sfLoc:GetChildren() > 0)
-			if hasSfWorld and not beesmas26.activeAnomalies.Sunflower then
-				beesmas26.noteAnomaly("Sunflower", "Sunflower Field", "active")
-				local sf = beesmas26.activeAnomalies.Sunflower
-				if sf then
-					local attrGood = sfHap and tonumber(sfHap:GetAttribute("Good")) or nil
-					local attrLvl = sfHap and tonumber(sfHap:GetAttribute("Level")) or nil
-					sf.goodBeam = attrGood
-					sf.level = attrLvl or sf.level
-					sf.sawWorldFolder = true
-				end
-			end
-
-			local bmHap = hap and hap:FindFirstChild("BambooMinigame")
-			local bmTok = particles and particles:FindFirstChild("BambooMinigameToken")
-			local hasBmWorld = (bmHap ~= nil and #bmHap:GetChildren() > 0) or (bmTok ~= nil)
-			if not hasBmWorld and beesmas26.claimedBambooEndTime and beesmas26.claimedBambooEndTime > 0 then
-				beesmas26.claimedBambooEndTime = 0
-				beesmas26.claimedBambooTokenPos = nil
-			end
-			if hasBmWorld and not beesmas26.activeAnomalies.Bamboo then
-				if not (beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime) then
-					beesmas26.noteAnomaly("Bamboo", "Bamboo Field", "active")
-					local bm = beesmas26.activeAnomalies.Bamboo
-					if bm then
-						bm.sawWorldFolder = true
-						bm.tokenUp = bmTok ~= nil
-						if bmTok and bmTok:IsA("BasePart") then
-							bm.tokenPos = bmTok.Position
-						end
-						local bmLock = particles and particles:FindFirstChild("BambooMinigameLock")
-						bm.status = (bmTok and not bmLock) and "Unlocked" or "Locked"
-					end
-				end
-			end
-
-			local removedAny = false
-			for kind, cur in pairs(beesmas26.activeAnomalies) do
-				if cur.phase == "endshow" and cur.popAt and nowC >= cur.popAt then
-					cur.phase = "loot"
-				end
-				if cur.phase == "loot" then
-					if cur.lootUntil and nowC >= cur.lootUntil then
-						beesmas26.activeAnomalies[kind] = nil
-						removedAny = true
-					end
-				else
-					if kind == "Sunflower" then
-						if hasSfWorld then
-							cur.sawWorldFolder = true
-							cur.worldGoneAt = nil
-							cur.lastEvent = nowC
-							if sfHap then
-								local attrGood = tonumber(sfHap:GetAttribute("Good"))
-								local attrLvl = tonumber(sfHap:GetAttribute("Level"))
-								if attrGood then
-									cur.goodBeam = attrGood
-								end
-								if attrLvl then
-									cur.level = attrLvl
-								end
-							end
-						elseif cur.sawWorldFolder then
-							if not cur.worldGoneAt then
-								cur.worldGoneAt = nowC
-							elseif nowC - cur.worldGoneAt >= 2.5 then
-								cur.phase = "loot"
-								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 24)
-								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-							end
-						end
-					elseif kind == "Bamboo" then
-						if hasBmWorld then
-							cur.sawWorldFolder = true
-							cur.worldGoneAt = nil
-							cur.lastEvent = nowC
-							if bmTok and bmTok:IsA("BasePart") then
-								cur.tokenPos = bmTok.Position
-								cur.tokenUp = true
-							end
-						elseif cur.sawWorldFolder then
-							if not cur.worldGoneAt then
-								cur.worldGoneAt = nowC
-							elseif nowC - cur.worldGoneAt >= 2.5 then
-								cur.phase = "loot"
-								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 12)
-								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-							end
-						end
-					end
-					local idleMax = (kind == "Bamboo" and not cur.sawWorldFolder) and 75 or 45
-					if cur.phase ~= "loot" and ((cur.endAt and nowC >= cur.endAt) or (cur.lastEvent and nowC - cur.lastEvent > idleMax)) then
-						beesmas26.activeAnomalies[kind] = nil
-						removedAny = true
-					end
-				end
-			end
-
-			local prioRank = { Sunflower = 3, Bramble = 2, Bamboo = 1 }
-			local bestEnabled, bestEnabledScore = nil, -1
-			local bestAny, bestAnyScore = nil, -1
-			for kind, cur in pairs(beesmas26.activeAnomalies) do
-				local score = (prioRank[kind] or 0) * 10
-				if cur.phase == "endshow" or cur.phase == "loot" then
-					score += 100
-				end
-				if beesmas26.currentRunKind == kind then
-					score += 50
-				end
-				if beesmas26.isAnomalyEnabled(kind) and score > bestEnabledScore then
-					bestEnabledScore = score
-					bestEnabled = cur
-				end
-				if score > bestAnyScore then
-					bestAnyScore = score
-					bestAny = cur
-				end
-			end
-
-			local chosen = onlyEnabled and bestEnabled or (bestEnabled or bestAny)
-			beesmas26.activeAnomaly = chosen
-			if removedAny and beesmas26.refreshUi then
-				pcall(beesmas26.refreshUi)
-			end
-			return chosen
-		end
 
 		function beesmas26.buildLiveWorldSnapshot()
 			local out = {}
@@ -8540,6 +8200,350 @@ do
 			return table.concat(out, "\n")
 		end
 
+		function beesmas26.isAnomalyEnabled(kind)
+			local bees = state.bees or 0
+			if kind == "Bramble" then
+				return cfg.toys.autobramble == true and bees >= 15
+			elseif kind == "Sunflower" then
+				return cfg.toys.autosunflower == true
+			elseif kind == "Bamboo" then
+				return cfg.toys.autobamboo == true and bees >= 5
+			else
+				return cfg.toys.autojoinanomaly == true
+			end
+		end
+
+		function beesmas26.noteAnomaly(kind, fieldName, phase, extra)
+			if not kind or kind == "" then
+				return
+			end
+			local nowC = os.clock()
+			local act = type(extra) == "table" and extra.Action or nil
+			local cur = beesmas26.activeAnomalies[kind]
+			if kind == "Bamboo" and act == "Start" then
+				beesmas26.claimedBambooEndTime = 0
+				beesmas26.claimedBambooTokenPos = nil
+				cur = nil
+			elseif kind == "Bamboo" and beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime and act ~= "End" then
+				if not cur then
+					return
+				end
+			end
+			if not cur then
+				cur = {
+					kind = kind,
+					field = fieldName,
+					phase = phase or "active",
+					started = nowC,
+					lastEvent = nowC,
+					endAt = nowC + 195,
+					popAt = nil,
+					lootUntil = nil,
+					dangerPos = {},
+					goodBeam = kind == "Sunflower" and 1 or nil,
+					level = kind == "Sunflower" and 1 or nil,
+					beamCount = kind == "Sunflower" and 5 or nil,
+					lastBurn = 0,
+					status = kind == "Bamboo" and "Locked" or nil,
+					tokenUp = false,
+					onShoots = false,
+					tokenPos = nil,
+					centre = nil,
+					spring = nil,
+					shootName = nil,
+					claimed = false,
+					sawWorldFolder = false,
+					worldGoneAt = nil,
+				}
+				beesmas26.activeAnomalies[kind] = cur
+			else
+				cur.lastEvent = nowC
+				if fieldName and fieldName ~= "" then
+					cur.field = fieldName
+				end
+			end
+			if kind == "Sunflower" and type(extra) == "table" then
+				if act == "Start" then
+					cur.goodBeam = 1
+					cur.level = 1
+					cur.beamCount = tonumber(extra.Beams) or cur.beamCount or 5
+					cur.groundY = tonumber(extra.GroundY) or 3.5
+					local rem = tonumber(extra.TimeLeft) or tonumber(extra.Duration) or 180
+					cur.endAt = nowC + rem + 12
+					cur.phase = "active"
+					cur.lootUntil = nil
+					cur.worldGoneAt = nil
+				elseif act == "Level" then
+					if tonumber(extra.Good) then
+						cur.goodBeam = tonumber(extra.Good)
+					end
+					if tonumber(extra.Level) then
+						cur.level = tonumber(extra.Level)
+					end
+				elseif act == "Burn" then
+					cur.lastBurn = nowC
+				elseif act == "Shots" then
+					cur.lastShots = nowC
+					if not cur.goodBeam and tonumber(extra.Beam) then
+						cur.goodBeam = tonumber(extra.Beam)
+					end
+				end
+			elseif kind == "Bamboo" and type(extra) == "table" then
+				if act == "Start" then
+					cur.status = type(extra.Status) == "string" and extra.Status or "Locked"
+					cur.tokenUp = extra.TokenUp == true
+					cur.onShoots = false
+					if typeof(extra.TokenPos) == "Vector3" then
+						cur.tokenPos = extra.TokenPos
+					end
+					if typeof(extra.Centre) == "Vector3" then
+						cur.centre = extra.Centre
+					end
+					if type(extra.Spring) == "table" then
+						cur.spring = extra.Spring
+					end
+					if type(extra.ShootName) == "string" then
+						cur.shootName = extra.ShootName
+					end
+					local rem = tonumber(extra.Duration) or 180
+					cur.endAt = nowC + rem + 12
+					cur.phase = "active"
+					cur.lootUntil = nil
+					cur.claimed = false
+					cur.worldGoneAt = nil
+				elseif act == "State" then
+					if type(extra.Status) == "string" then
+						cur.status = extra.Status
+					end
+					if extra.TokenUp ~= nil then
+						cur.tokenUp = extra.TokenUp == true
+					end
+					if extra.OnShoots ~= nil then
+						cur.onShoots = extra.OnShoots == true
+					end
+					if cur.status == "Claimed" and not cur.claimed then
+						cur.claimed = true
+						local remSec = math.clamp((cur.endAt or (nowC + 180)) - nowC, 20, 200)
+						beesmas26.claimedBambooEndTime = nowC + remSec
+						beesmas26.claimedBambooTokenPos = cur.tokenPos
+						cur.phase = "loot"
+						cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 10)
+						cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+					end
+				elseif act == "End" then
+					beesmas26.claimedBambooEndTime = 0
+					beesmas26.claimedBambooTokenPos = nil
+				end
+			end
+			if phase == "endshow" then
+				local untilPop = (type(extra) == "table" and tonumber(extra.UntilPop)) or 3.25
+				cur.phase = "endshow"
+				cur.popAt = nowC + untilPop
+				cur.lootUntil = cur.popAt + 26
+				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+			elseif phase == "loot" then
+				local lootDur = kind == "Bramble" and 26 or (kind == "Sunflower" and 24 or (kind == "Bamboo" and 12 or 20))
+				cur.phase = "loot"
+				cur.lootUntil = math.max(cur.lootUntil or 0, nowC + lootDur)
+				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+			elseif phase == "active" and cur.phase ~= "endshow" and cur.phase ~= "loot" then
+				cur.phase = "active"
+			end
+			if type(extra) == "table" and typeof(extra.At) == "Vector3" then
+				cur.dangerPos[extra.At] = nowC + 2.2
+			end
+			beesmas26.activeAnomaly = cur
+			if beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+		end
+
+		function beesmas26.getActiveAnomaly(onlyEnabled)
+			local nowC = os.clock()
+			local hap = workspace:FindFirstChild("Happenings")
+			local particles = workspace:FindFirstChild("Particles")
+
+			local sfHap = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
+			local sfLoc = particles and particles:FindFirstChild("SunflowerBeamsAnomalyLocal")
+			local hasSfWorld = (sfHap ~= nil and #sfHap:GetChildren() > 0) or (sfLoc ~= nil and #sfLoc:GetChildren() > 0)
+			if hasSfWorld and not beesmas26.activeAnomalies.Sunflower then
+				beesmas26.noteAnomaly("Sunflower", "Sunflower Field", "active")
+				local sf = beesmas26.activeAnomalies.Sunflower
+				if sf then
+					local attrGood = sfHap and tonumber(sfHap:GetAttribute("Good")) or nil
+					local attrLvl = sfHap and tonumber(sfHap:GetAttribute("Level")) or nil
+					sf.goodBeam = attrGood
+					sf.level = attrLvl or sf.level
+					sf.sawWorldFolder = true
+				end
+			end
+
+			local bmHap = hap and hap:FindFirstChild("BambooMinigame")
+			local bmTok = particles and particles:FindFirstChild("BambooMinigameToken")
+			local hasBmWorld = (bmHap ~= nil and #bmHap:GetChildren() > 0) or (bmTok ~= nil)
+			if not hasBmWorld and beesmas26.claimedBambooEndTime and beesmas26.claimedBambooEndTime > 0 then
+				beesmas26.claimedBambooEndTime = 0
+				beesmas26.claimedBambooTokenPos = nil
+			end
+			if hasBmWorld and not beesmas26.activeAnomalies.Bamboo then
+				if not (beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime) then
+					beesmas26.noteAnomaly("Bamboo", "Bamboo Field", "active")
+					local bm = beesmas26.activeAnomalies.Bamboo
+					if bm then
+						bm.sawWorldFolder = true
+						bm.tokenUp = bmTok ~= nil
+						if bmTok and bmTok:IsA("BasePart") then
+							bm.tokenPos = bmTok.Position
+						end
+						local bmLock = particles and particles:FindFirstChild("BambooMinigameLock")
+						bm.status = (bmTok and not bmLock) and "Unlocked" or "Locked"
+					end
+				end
+			end
+
+			local removedAny = false
+			for kind, cur in pairs(beesmas26.activeAnomalies) do
+				if cur.phase == "endshow" and cur.popAt and nowC >= cur.popAt then
+					cur.phase = "loot"
+				end
+				if cur.phase == "loot" then
+					if cur.lootUntil and nowC >= cur.lootUntil then
+						beesmas26.activeAnomalies[kind] = nil
+						removedAny = true
+					end
+				else
+					if kind == "Sunflower" then
+						if hasSfWorld then
+							cur.sawWorldFolder = true
+							cur.worldGoneAt = nil
+							cur.lastEvent = nowC
+							if sfHap then
+								local attrGood = tonumber(sfHap:GetAttribute("Good"))
+								local attrLvl = tonumber(sfHap:GetAttribute("Level"))
+								if attrGood then
+									cur.goodBeam = attrGood
+								end
+								if attrLvl then
+									cur.level = attrLvl
+								end
+							end
+						elseif cur.sawWorldFolder then
+							if not cur.worldGoneAt then
+								cur.worldGoneAt = nowC
+							elseif nowC - cur.worldGoneAt >= 2.5 then
+								cur.phase = "loot"
+								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 24)
+								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+							end
+						end
+					elseif kind == "Bamboo" then
+						if hasBmWorld then
+							cur.sawWorldFolder = true
+							cur.worldGoneAt = nil
+							cur.lastEvent = nowC
+							if bmTok and bmTok:IsA("BasePart") then
+								cur.tokenPos = bmTok.Position
+								cur.tokenUp = true
+							end
+						elseif cur.sawWorldFolder then
+							if not cur.worldGoneAt then
+								cur.worldGoneAt = nowC
+							elseif nowC - cur.worldGoneAt >= 2.5 then
+								cur.phase = "loot"
+								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 12)
+								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+							end
+						end
+					end
+					local idleMax = (kind == "Bamboo" and not cur.sawWorldFolder) and 75 or 45
+					if cur.phase ~= "loot" and ((cur.endAt and nowC >= cur.endAt) or (cur.lastEvent and nowC - cur.lastEvent > idleMax)) then
+						beesmas26.activeAnomalies[kind] = nil
+						removedAny = true
+					end
+				end
+			end
+
+			local prioRank = { Sunflower = 3, Bramble = 2, Bamboo = 1 }
+			local bestEnabled, bestEnabledScore = nil, -1
+			local bestAny, bestAnyScore = nil, -1
+			for kind, cur in pairs(beesmas26.activeAnomalies) do
+				local score = (prioRank[kind] or 0) * 10
+				if cur.phase == "endshow" or cur.phase == "loot" then
+					score += 100
+				end
+				if beesmas26.currentRunKind == kind then
+					score += 50
+				end
+				if beesmas26.isAnomalyEnabled(kind) and score > bestEnabledScore then
+					bestEnabledScore = score
+					bestEnabled = cur
+				end
+				if score > bestAnyScore then
+					bestAnyScore = score
+					bestAny = cur
+				end
+			end
+
+			local chosen = onlyEnabled and bestEnabled or (bestEnabled or bestAny)
+			beesmas26.activeAnomaly = chosen
+			if removedAny and beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+			return chosen
+		end
+
+		local function bindAnomalyAlerts()
+			if connections:Get("anomalyAlerts") then
+				return
+			end
+			local screenGui = localPlayer.PlayerGui:FindFirstChild("ScreenGui")
+			local alerts = screenGui and screenGui:FindFirstChild("Alerts")
+			if not alerts then
+				return
+			end
+			connections:Add("anomalyAlerts", alerts.ChildAdded:Connect(function(child)
+				task.defer(function()
+					RunService.Heartbeat:Wait()
+					if not child or not child.Parent or not (child:IsA("TextLabel") or child:IsA("TextButton")) then
+						return
+					end
+					local text = tostring(child.Text or "")
+					if string.find(text, "has triggered an Anomaly in the ", 1, true) then
+						local who, fieldName = string.match(text, "^(.-)%s+has triggered an Anomaly in the%s+(.-)%.+$")
+						if not fieldName then
+							fieldName = string.match(text, "has triggered an Anomaly in the%s+(.+)") or "Unknown"
+							fieldName = string.gsub(fieldName, "%.+$", "")
+						end
+						state.lastAnomaly = {
+							text = text,
+							player = who or "?",
+							field = fieldName,
+							time = os.time(),
+						}
+						logger.log("Anomaly triggered: " .. text)
+						if logger.anomalyEvent then
+							logger.anomalyEvent(text)
+						end
+						local lowerField = string.lower(tostring(fieldName))
+						local kind = string.find(lowerField, "rose", 1, true) and "Bramble" or (string.find(lowerField, "sunflower", 1, true) and "Sunflower" or (string.find(lowerField, "bamboo", 1, true) and "Bamboo" or nil))
+						if kind and beesmas26.noteAnomaly then
+							local normField = kind == "Bramble" and "Rose Field" or (kind == "Sunflower" and "Sunflower Field" or "Bamboo Field")
+							beesmas26.noteAnomaly(kind, normField, "active")
+						end
+						beesmas26.startAnomalyCapture("Alert: " .. tostring(fieldName), 60, false)
+						if kind == "Bamboo" and beesmas26.takeWorldSnapshot then
+							task.delay(6, function()
+								pcall(beesmas26.takeWorldSnapshot, "Auto: Bamboo Alert +6s", false)
+							end)
+						end
+						if beesmas26.refreshUi then
+							pcall(beesmas26.refreshUi)
+						end
+					end
+				end)
+			end))
+		end
+
 		local function bindAnomalyRemotes()
 			local eventsFolder = ReplicatedStorage:FindFirstChild("Events")
 			if not eventsFolder then
@@ -8604,6 +8608,20 @@ do
 
 		bindAnomalyAlerts()
 		bindAnomalyRemotes()
+	end
+
+	do
+		local function fmtLobVal(v)
+			local tv = typeof(v)
+			if tv == "Vector3" then
+				return string.format("V3(%.1f,%.1f,%.1f)", v.X, v.Y, v.Z)
+			elseif tv == "Instance" then
+				return v:GetFullName() .. "[" .. v.ClassName .. "]"
+			elseif type(v) == "table" then
+				return "table"
+			end
+			return tostring(v)
+		end
 
 		local function bindLobFx()
 			local fxEv = ReplicatedStorage:FindFirstChild("Events") and ReplicatedStorage.Events:FindFirstChild("LocalFX")
@@ -8670,7 +8688,7 @@ do
 					local ks = {}
 					for k, v in pairs(effectData) do
 						if #ks < 16 then
-							table.insert(ks, tostring(k) .. "=" .. serVal(v, 1))
+							table.insert(ks, tostring(k) .. "=" .. fmtLobVal(v))
 						end
 					end
 					table.sort(ks)
@@ -8721,9 +8739,13 @@ do
 
 				local nowC = os.clock()
 				local rad = (type(effectData.Size) == "number" and effectData.Size > 0 and effectData.Size or 3.85) * 0.5
+				local iconId = type(effectData.Icon) == "string" and string.match(effectData.Icon, "%d+") or nil
+				local isItem = effectData.Item and true or false
 				local lobEntry = {
 					Name = true,
 					ID = lobId,
+					Icon = iconId,
+					IsItem = isItem,
 					Position = landPos,
 					FloorY = floorY,
 					TopY = topY,
@@ -51567,6 +51589,9 @@ end
 				["6077288982"] = true,
 			},
 			duped = { ["2000457501"] = true, ["1104415222"] = true, ["6077288982"] = true },
+			lobs = { ["__ITEM__"] = true, ["2000457501"] = true, ["1104415222"] = true, ["6077288982"] = true },
+			lobPriority = { ["__ITEM__"] = true },
+			lobKnown = {},
 			sprout = {
 				["1471848094"] = true,
 				["1471849394"] = true,
@@ -52848,8 +52873,8 @@ end
 					end
 				end
 
-				if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-					local lobTarget = state.beesmas26.pickLob(opts)
+				if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+					local lobTarget = state.lobFarm.pickLob(opts, "priority")
 					if lobTarget then
 						return "Lob", lobTarget
 					end
@@ -52937,6 +52962,13 @@ end
 
 					if bestTarget then
 						return "Duped", bestTarget.v
+					end
+				end
+
+				if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+					local lobTarget = state.lobFarm.pickLob(opts, "normal")
+					if lobTarget then
+						return "Lob", lobTarget
 					end
 				end
 
@@ -54129,8 +54161,8 @@ end
 							end
 						end
 
-						if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-							local lobTarget = state.beesmas26.pickLob(opts)
+						if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+							local lobTarget = state.lobFarm.pickLob(opts, "priority")
 							if lobTarget then
 								return "Lob", lobTarget
 							end
@@ -54218,6 +54250,13 @@ end
 
 							if bestTarget then
 								return "Duped", bestTarget.v
+							end
+						end
+
+						if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+							local lobTarget = state.lobFarm.pickLob(opts, "normal")
+							if lobTarget then
+								return "Lob", lobTarget
 							end
 						end
 
@@ -55427,8 +55466,8 @@ end
 				end
 			end
 
-			if not opts.nowait and autofarm.farmlobs and state.beesmas26 and state.beesmas26.pickLob then
-				local lobTarget = state.beesmas26.pickLob(opts)
+			if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+				local lobTarget = state.lobFarm.pickLob(opts, "priority")
 				if lobTarget then
 					return "Lob", lobTarget
 				end
@@ -55509,6 +55548,13 @@ end
 
 				if bestTarget then
 					return "Duped", bestTarget.v
+				end
+			end
+
+			if not opts.nowait and autofarm.farmlobs and state.lobFarm and state.lobFarm.pickLob then
+				local lobTarget = state.lobFarm.pickLob(opts, "normal")
+				if lobTarget then
+					return "Lob", lobTarget
 				end
 			end
 
@@ -57165,10 +57211,58 @@ end
 			return tokenSys.collect(token)
 		end
 
-		if state.beesmas26 then
-			local b26Lob = state.beesmas26
+		do
+			local lobFarm = {}
+			state.lobFarm = lobFarm
 
-			b26Lob.pickLob = function(opts)
+			local function getLobMeta(k, isFx)
+				if isFx then
+					return k.Icon, k.IsItem == true
+				end
+				if typeof(k) == "Instance" and k:IsA("BasePart") then
+					local dec = k:FindFirstChild("FrontDecal") or k:FindFirstChild("BackDecal")
+					if dec and dec:IsA("Decal") and type(dec.Texture) == "string" then
+						return string.match(dec.Texture, "%d+"), false
+					end
+				end
+				return nil, false
+			end
+
+			function lobFarm.isPriority(iconId, isItem)
+				if not tokenPriority then
+					return false
+				end
+				if iconId and ((tokenPriority.autofarm and tokenPriority.autofarm[iconId]) or (tokenPriority.sprout and tokenPriority.sprout[iconId])) then
+					return true
+				end
+				if isItem and tokenPriority.lobPriority and tokenPriority.lobPriority["__ITEM__"] then
+					return true
+				end
+				return false
+			end
+
+			function lobFarm.isAllowed(iconId, isItem, opts)
+				local allow = tokenPriority and tokenPriority.lobs
+				if not allow then
+					return true
+				end
+				if opts and opts.loot and isItem then
+					return true
+				end
+				if isItem and allow["__ITEM__"] then
+					return true
+				end
+				if iconId and allow[iconId] then
+					return true
+				end
+				local known = tokenPriority.lobKnown
+				if (not iconId or not (known and known[iconId])) and allow["__OTHER__"] then
+					return true
+				end
+				return false
+			end
+
+			function lobFarm.pickLob(opts, tier)
 				if not tracked or not tracked.lobs then
 					return nil
 				end
@@ -57188,13 +57282,27 @@ end
 						local pos = k.Position
 						local okField = (opts.ignorefield and getFieldAt(pos) ~= nil) or (not opts.ignorefield and getFieldAt(pos) == currentField)
 						if okField and (not opts.avoid or not isPathClear(pos, opts.avoid)) then
-							local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
-							if kind == "fx" then
-								hasFxOnField = true
-							elseif kind == "disc" then
-								hasDiscOnField = true
+							local iconId, isItem = getLobMeta(k, isFx)
+							if lobFarm.isAllowed(iconId, isItem, opts) then
+								local isPrio = lobFarm.isPriority(iconId, isItem)
+								if (tier ~= "priority" or isPrio) and (tier ~= "normal" or not isPrio or opts.ignoreprio) then
+									local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
+									if kind == "fx" then
+										hasFxOnField = true
+									elseif kind == "disc" then
+										hasDiscOnField = true
+									end
+									table.insert(validList, {
+										target = k,
+										pos = pos,
+										kind = kind,
+										isPrio = isPrio,
+										isItem = isItem,
+										startT = startT,
+										expires = isFx and k.Expires or (startT + 2.6),
+									})
+								end
 							end
-							table.insert(validList, { target = k, pos = pos, kind = kind, startT = startT, expires = isFx and k.Expires or (startT + 2.6) })
 						end
 					end
 				end
@@ -57211,7 +57319,9 @@ end
 					local walkTime = dist / ws
 					local remaining = math.max(0.25, item.expires - nowC)
 					if walkTime <= remaining + 0.65 then
-						local score = walkTime + (item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45))
+						local prioBonus = item.isPrio and -10 or (item.isItem and -3 or 0)
+						local kindPenalty = item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45)
+						local score = prioBonus + walkTime + kindPenalty
 						if score < bestScore then
 							bestScore = score
 							bestTarget = item.target
@@ -57221,7 +57331,7 @@ end
 				return bestTarget
 			end
 
-			b26Lob.collectLob = function(targetObject)
+			function lobFarm.collectLob(targetObject)
 				if not targetObject then
 					return false
 				end
@@ -57260,6 +57370,11 @@ end
 				end
 				return true
 			end
+
+			if state.beesmas26 then
+				state.beesmas26.pickLob = lobFarm.pickLob
+				state.beesmas26.collectLob = lobFarm.collectLob
+			end
 		end
 
 		collectTarget = function(options)
@@ -57279,8 +57394,8 @@ end
 				return collectObject(targetObject, "showers", 5, true, nil, cfg.detected.fastshowertween)
 			end
 
-			if targetKind == "Lob" and state.beesmas26 and state.beesmas26.collectLob then
-				return state.beesmas26.collectLob(targetObject)
+			if targetKind == "Lob" and state.lobFarm and state.lobFarm.collectLob then
+				return state.lobFarm.collectLob(targetObject)
 			end
 
 			if targetKind == "Combo Coconut" then
@@ -74011,7 +74126,7 @@ which bees and get all 3 targets if
 						table.clear(tracked.lobs)
 					end
 				end, "autofarm", "farmlobs", {
-					Tooltip = "Catches airborne Hive Combo Lobs/Globs\n(tracks ShadowDisc, Ball & LocalFX.Lob)\nusing pure Walk movement.",
+					Tooltip = "Catches airborne Lobs/Globs using pure Walk.\nFilter which Lobs to catch via Allowed Lob Tokens;\nitems checked in Priority Tokens get high priority.",
 				})
 				farmFolder.AddSwitch("Farm Triangulate", nil, "autofarm", "farmtriangulate")
 
@@ -74079,7 +74194,9 @@ which bees and get all 3 targets if
 					["Choose-A-Mythic Egg"] = true,
 				}
 
-				local combinedIconIds = {}
+				local combinedIconIds = {
+					["Item Lobs"] = "__ITEM__",
+				}
 
 				for k, iconId in pairs(buffIconIds) do
 					combinedIconIds[k] = iconId
@@ -74089,7 +74206,39 @@ which bees and get all 3 targets if
 					combinedIconIds[k] = iconId
 				end
 
+				local extraLobIconIds = {
+					["Item Lobs"] = "__ITEM__",
+					["Other / Unlisted Lobs"] = "__OTHER__",
+					["Token Link"] = "1629547638",
+					Inspire = "2000457501",
+					["Bear Morph"] = "1472425802",
+					["Red Extract"] = "2495935291",
+					["Blue Extract"] = "2495936060",
+					Oil = "2545746569",
+					Enzymes = "2584584968",
+					Glue = "2504978518",
+					Glitter = "2542899798",
+					Stinger = "2314214749",
+				}
+
+				local lobIconIds = {}
+				for k, iconId in pairs(buffIconIds) do
+					lobIconIds[k] = iconId
+					tokenPriority.lobKnown[iconId] = true
+				end
+				for k, iconId in pairs(treatIconIds) do
+					lobIconIds[k] = iconId
+					tokenPriority.lobKnown[iconId] = true
+				end
+				for k, iconId in pairs(extraLobIconIds) do
+					lobIconIds[k] = iconId
+					if iconId ~= "__ITEM__" and iconId ~= "__OTHER__" then
+						tokenPriority.lobKnown[iconId] = true
+					end
+				end
+
 				farmFolder.AddDropdown("Priority Tokens", combinedIconIds, true, function(n)
+					tokenPriority.lobPriority["__ITEM__"] = n["Item Lobs"] and true or nil
 					for G, u in pairs(buffIconIds) do
 						tokenPriority.autofarm[u] = n[G] and true or nil
 					end
@@ -74112,6 +74261,12 @@ which bees and get all 3 targets if
 						tokenPriority.duped[G] = n[H] and true or nil
 					end
 				end, "autofarm", "dupedtokens", { Multiple = true })
+
+				farmFolder.AddDropdown("Allowed Lob Tokens", lobIconIds, true, function(n)
+					for label, iconId in pairs(lobIconIds) do
+						tokenPriority.lobs[iconId] = n[label] and true or nil
+					end
+				end, "autofarm", "lobtokens", { Multiple = true })
 
 				convertFolder.AddSwitch("Convert Honey", nil, "convert", "convertHoney")
 				convertFolder.AddSlider("Convert Honey At", nil, 1, 100, "convert", "convertHoneyAt")
