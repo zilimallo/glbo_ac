@@ -10011,46 +10011,92 @@ local cannonLinks = nil
 local jumpLinks = nil
 local handlers = {}
 
+local findPathPlayersSvc = game:GetService("Players")
+local findPathExcludeNames = {
+	"Bees", "NPCBees", "Collectibles", "Particles", "Monsters", "FEMonsters",
+	"Happenings", "FlowerZones", "Flowers", "Balloons", "Indicators",
+	"PlayerFlames", "PlayerRunes", "PlayerRuneTimers", "HiddenStickers",
+	"PublicStickers", "Stickers", "TreasureCollectibles", "Sprouts",
+	"FlyingEntities", "Planters", "Pollen", "Clouds",
+	"GlitchParticlesFolder", "GhostPlayerParts", "HiveComboBorders",
+}
+
+local function isBlockedStartNode(pos)
+	local list = state and state.blockedNavNodes
+	if type(list) ~= "table" or #list == 0 then
+		return false
+	end
+	local nowC = os.clock()
+	for i = #list, 1, -1 do
+		local e = list[i]
+		if nowC >= e.untilT then
+			table.remove(list, i)
+		elseif (pos - e.pos).Magnitude <= 10 then
+			return true
+		end
+	end
+	return false
+end
+
 local function findPath(from, to, useCannon, nodes, links)
 	local nodePositions = nodes or pathNodes
 	local nodeLinks = links or pathLinks
 	local startNode = nil
+	local startScore = math.huge
+	local fallbackNode12, fallbackScore12 = nil, math.huge
+	local fallbackNodeAny, fallbackScoreAny = nil, math.huge
 	local goalNode = nil
-	local huge = math.huge
 	local huge2 = math.huge
-	local filterList = {}
-	local Leaderboards = workspace:FindFirstChild("Leaderboards")
 
-	if Leaderboards then
-		table.insert(filterList, Leaderboards)
-	end
-
-	for _, descendant in pairs(workspace.Decorations:GetDescendants()) do
-		if descendant:IsA("Model") then
-			table.insert(filterList, descendant)
+	-- Exclude only characters & non-wall dynamic folders with RespectCanCollide=true so Blue HQ walls, Cave, Shops, Gift Boxes, Snowmen, and locked Gates ALL block properly
+	local exclude = {}
+	for _, pl in ipairs(findPathPlayersSvc:GetPlayers()) do
+		if pl.Character then
+			table.insert(exclude, pl.Character)
 		end
 	end
-
-	local toysFolder = workspace:FindFirstChild("Toys")
-	if toysFolder then
-		for _, toy in ipairs(toysFolder:GetChildren()) do
-			if string.find(toy.Name, "Gift Box", 1, true) then
-				table.insert(filterList, toy)
-			end
+	for _, folderName in ipairs(findPathExcludeNames) do
+		local f = workspace:FindFirstChild(folderName)
+		if f then
+			table.insert(exclude, f)
 		end
 	end
 
 	local raycastParams = RaycastParams.new()
-	raycastParams.FilterDescendantsInstances = { workspace.Map, filterList, workspace.Gates }
-	raycastParams.FilterType = Enum.RaycastFilterType.Include
+	raycastParams.FilterDescendantsInstances = exclude
+	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+	pcall(function()
+		raycastParams.RespectCanCollide = true
+	end)
 
 	for k, nodePosition in pairs(nodePositions) do
 		local magnitude = (from - nodePosition).magnitude
 		local magnitude2 = (to - nodePosition).magnitude
 
-		if not (not (magnitude < huge) or not (magnitude < 100) or workspace:Raycast(from, nodePosition - from, raycastParams)) then
-			huge = magnitude
-			startNode = k
+		if magnitude < 100 then
+			local dy = nodePosition.Y - from.Y
+			local targetPt = nodePosition + Vector3.new(0, 1.5, 0)
+			local clear = not workspace:Raycast(from, targetPt - from, raycastParams)
+			if clear then
+				-- Prefer level or drop-down nodes over upward climbs; strictly avoid unreachable upper-tier roof nodes (dy > 6.5)
+				local score = magnitude + (dy > 2 and dy * 4.5 or 0)
+				if dy <= 6.5 and not isBlockedStartNode(nodePosition) then
+					if score < startScore then
+						startScore = score
+						startNode = k
+					end
+				elseif dy <= 12 then
+					if score < fallbackScore12 then
+						fallbackScore12 = score
+						fallbackNode12 = k
+					end
+				else
+					if magnitude < fallbackScoreAny then
+						fallbackScoreAny = magnitude
+						fallbackNodeAny = k
+					end
+				end
+			end
 		end
 
 		if magnitude2 < huge2 then
@@ -10059,6 +10105,7 @@ local function findPath(from, to, useCannon, nodes, links)
 		end
 	end
 
+	startNode = startNode or fallbackNode12 or fallbackNodeAny
 	if not startNode or not goalNode then
 		return
 	end
@@ -12712,6 +12759,22 @@ do
 		end
 	end
 
+	local lastNavFailPos, lastNavFailAt, navConsecFails = nil, 0, 0
+
+	local function recordBlockedNavNode(pos)
+		if not pos then
+			return
+		end
+		state.blockedNavNodes = state.blockedNavNodes or {}
+		local nowC = os.clock()
+		for i = #state.blockedNavNodes, 1, -1 do
+			if nowC >= state.blockedNavNodes[i].untilT then
+				table.remove(state.blockedNavNodes, i)
+			end
+		end
+		table.insert(state.blockedNavNodes, { pos = pos, untilT = nowC + 18 })
+	end
+
 	local function travelTo(to, stepLabel)
 		if getHumanoid().Health == 0 then
 			error("return", 0)
@@ -13023,12 +13086,43 @@ do
 						progressPos = getRootPart().Position
 						progressT = os.clock()
 					else
+						-- Blacklist the unreachable waypoint so next findPath picks a reachable lower/alternate node
+						recordBlockedNavNode(waypoint.Position)
+						local nowF = os.clock()
+						if lastNavFailPos and (curNow - lastNavFailPos).Magnitude <= 14 and (nowF - lastNavFailAt) <= 25 then
+							navConsecFails += 1
+						else
+							navConsecFails = 1
+						end
+						lastNavFailPos = curNow
+						lastNavFailAt = nowF
+
+						if navConsecFails >= 3 then
+							navConsecFails = 0
+							state.blockedNavNodes = {}
+							stopMovement()
+							logger.warn("Stuck repeatedly at same spot — resetting character to recover")
+							getHumanoid().Health = 0
+							localPlayer.CharacterAdded:Wait()
+							task.wait(1)
+							error("return", 0)
+						end
+
+						-- Push outward away from the blocking wall (helps drop off awnings/roofs like Blue HQ onto playable ground)
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						hum:MoveTo(curNow - dir * 14)
+						disableJumpRequests()
+						task.wait(0.45)
 						stopMovement()
 						return
 					end
 				end
 
 				position2 = curNow
+			end
+			if lastNavFailPos and getRootPart() and (getRootPart().Position - lastNavFailPos).Magnitude > 20 then
+				navConsecFails = 0
 			end
 			if caughtAirIdx then
 				if state.break1 or hum.Health == 0 or distanceTo(to) <= 10 then

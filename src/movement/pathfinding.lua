@@ -1,3 +1,19 @@
+	local lastNavFailPos, lastNavFailAt, navConsecFails = nil, 0, 0
+
+	local function recordBlockedNavNode(pos)
+		if not pos then
+			return
+		end
+		state.blockedNavNodes = state.blockedNavNodes or {}
+		local nowC = os.clock()
+		for i = #state.blockedNavNodes, 1, -1 do
+			if nowC >= state.blockedNavNodes[i].untilT then
+				table.remove(state.blockedNavNodes, i)
+			end
+		end
+		table.insert(state.blockedNavNodes, { pos = pos, untilT = nowC + 18 })
+	end
+
 	local function travelTo(to, stepLabel)
 		if getHumanoid().Health == 0 then
 			error("return", 0)
@@ -309,12 +325,43 @@
 						progressPos = getRootPart().Position
 						progressT = os.clock()
 					else
+						-- Blacklist the unreachable waypoint so next findPath picks a reachable lower/alternate node
+						recordBlockedNavNode(waypoint.Position)
+						local nowF = os.clock()
+						if lastNavFailPos and (curNow - lastNavFailPos).Magnitude <= 14 and (nowF - lastNavFailAt) <= 25 then
+							navConsecFails += 1
+						else
+							navConsecFails = 1
+						end
+						lastNavFailPos = curNow
+						lastNavFailAt = nowF
+
+						if navConsecFails >= 3 then
+							navConsecFails = 0
+							state.blockedNavNodes = {}
+							stopMovement()
+							logger.warn("Stuck repeatedly at same spot — resetting character to recover")
+							getHumanoid().Health = 0
+							localPlayer.CharacterAdded:Wait()
+							task.wait(1)
+							error("return", 0)
+						end
+
+						-- Push outward away from the blocking wall (helps drop off awnings/roofs like Blue HQ onto playable ground)
+						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						hum:MoveTo(curNow - dir * 14)
+						disableJumpRequests()
+						task.wait(0.45)
 						stopMovement()
 						return
 					end
 				end
 
 				position2 = curNow
+			end
+			if lastNavFailPos and getRootPart() and (getRootPart().Position - lastNavFailPos).Magnitude > 20 then
+				navConsecFails = 0
 			end
 			if caughtAirIdx then
 				if state.break1 or hum.Health == 0 or distanceTo(to) <= 10 then
