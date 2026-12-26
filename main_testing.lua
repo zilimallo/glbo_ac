@@ -1323,36 +1323,47 @@ end
 
 local function waitForLanding()
 	local now = os.clock()
+	local root = getRootPart()
+	local lastPos = root and root.Position or nil
+	local stillSince = nil
 
 	while true do
-		if getHumanoid().Jump then
-			if os.clock() - now < 4 then
-				RunService.Heartbeat:Wait()
-				continue
-			end
+		local hum = getHumanoid()
+		if not hum or hum.Health == 0 then
+			break
+		end
+		local st = hum:GetState()
+		local hasPara = localPlayer.Character and (localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute")) ~= nil
+		local inAirState = hum.Jump
+			or st == Enum.HumanoidStateType.Freefall
+			or st == Enum.HumanoidStateType.Landed
+			or hasPara
+
+		if not inAirState then
+			break
+		end
+		if os.clock() - now >= 4 then
 			break
 		end
 
-		if getHumanoid():GetState() == Enum.HumanoidStateType.Freefall then
-			if os.clock() - now < 4 then
-				RunService.Heartbeat:Wait()
-				continue
-			end
-			break
-		elseif getHumanoid():GetState() == Enum.HumanoidStateType.Landed then
-			if os.clock() - now < 4 then
-				RunService.Heartbeat:Wait()
-				continue
-			end
-			break
-		elseif localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute") then
-			if os.clock() - now < 4 then
-				RunService.Heartbeat:Wait()
-				continue
+		-- Anti-ledge-freeze: if wedged motionless on a roof lip/edge in Freefall pose, don't freeze for 4s
+		root = getRootPart()
+		if root and lastPos and not hasPara then
+			local moved = (root.Position - lastPos).Magnitude
+			local spd = root.AssemblyLinearVelocity.Magnitude
+			if moved < 0.25 and spd < 1.8 then
+				stillSince = stillSince or os.clock()
+				if os.clock() - stillSince >= 0.45 then
+					hum.Jump = true
+					break
+				end
+			else
+				lastPos = root.Position
+				stillSince = nil
 			end
 		end
 
-		break
+		RunService.Heartbeat:Wait()
 	end
 end
 
@@ -11479,7 +11490,7 @@ do
 			return (totalDist / ws) + penalty, totalDist
 		end
 
-		function gNav.isAirCorridorClear(fromPos, toPos)
+		function gNav.isAirCorridorClear(fromPos, toPos, ratio)
 			local rayParams = RaycastParams.new()
 			rayParams.FilterType = Enum.RaycastFilterType.Include
 			local filter = {}
@@ -11489,26 +11500,40 @@ do
 			if workspace:FindFirstChild("Gates") then
 				table.insert(filter, workspace.Gates)
 			end
+			if workspace:FindFirstChild("Toys") then
+				table.insert(filter, workspace.Toys)
+			end
 			rayParams.FilterDescendantsInstances = filter
 			pcall(function()
 				rayParams.RespectCanCollide = true
 			end)
 
-			local launch = fromPos + Vector3.new(0, 7.5, 0)
-			local arrive = toPos + Vector3.new(0, 6.5, 0)
-			local mid = launch:Lerp(arrive, 0.5) + Vector3.new(0, 3, 0)
+			local dx, dz = toPos.X - fromPos.X, toPos.Z - fromPos.Z
+			local horizDist = math.sqrt(dx * dx + dz * dz)
+			local glideRatio = math.max(1.2, tonumber(ratio) or 2.85)
+			local startY = fromPos.Y + 5.5
+			local minY = toPos.Y + 4.5
 
-			local seg1 = mid - launch
-			if seg1.Magnitude > 1 and workspace:Raycast(launch, seg1, rayParams) then
-				return false
-			end
-			local seg2 = arrive - mid
-			if seg2.Magnitude > 1 and workspace:Raycast(mid, seg2, rayParams) then
-				return false
-			end
-			local direct = arrive - (fromPos + Vector3.new(0, 4.5, 0))
-			if direct.Magnitude > 1 and workspace:Raycast(fromPos + Vector3.new(0, 4.5, 0), direct, rayParams) then
-				return false
+			-- Sample real linear Glider descent path (and lower-body margin) to avoid clipping roofs/Gift Boxes (e.g. Red HQ 12 ledge)
+			local prevHi, prevLo = nil, nil
+			for step = 0, 4 do
+				local t = step / 4
+				local px = fromPos.X + dx * t
+				local pz = fromPos.Z + dz * t
+				local py = math.max(minY, startY - (horizDist * t) / glideRatio)
+				local ptHi = Vector3.new(px, py, pz)
+				local ptLo = Vector3.new(px, math.max(toPos.Y + 2.5, py - 2.5), pz)
+				if prevHi then
+					local segHi = ptHi - prevHi
+					if segHi.Magnitude > 1 and workspace:Raycast(prevHi, segHi, rayParams) then
+						return false
+					end
+					local segLo = ptLo - prevLo
+					if segLo.Magnitude > 1 and workspace:Raycast(prevLo, segLo, rayParams) then
+						return false
+					end
+				end
+				prevHi, prevLo = ptHi, ptLo
 			end
 			return true
 		end
@@ -11537,7 +11562,7 @@ do
 			if glideTime + 1.2 >= walkTime then
 				return false
 			end
-			if not gNav.isAirCorridorClear(fromPos, toPos) then
+			if not gNav.isAirCorridorClear(fromPos, toPos, tool.ratio) then
 				return false
 			end
 			return true, glideTime, walkTime, tool.name
@@ -12002,34 +12027,37 @@ do
 
 			if waypoint.Label == "Jump" or waypoint.Label == "Jump1" then
 				local now = os.clock()
+				local jRoot = getRootPart()
+				local jLastPos = jRoot and jRoot.Position or nil
+				local jStillSince = nil
 
 				while distanceTo(waypoint.Position, true) > 4 do
-					if getHumanoid().Jump then
-						if os.clock() - now < 4 then
-							RunService.Heartbeat:Wait()
-							continue
-						end
+					local jHum = getHumanoid()
+					if not jHum or jHum.Health == 0 or state.break1 then
 						break
-					elseif getHumanoid():GetState() == Enum.HumanoidStateType.Freefall then
-						if os.clock() - now < 4 then
-							RunService.Heartbeat:Wait()
-							continue
-						end
+					end
+					local jSt = jHum:GetState()
+					local jHasPara = localPlayer.Character and (localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute")) ~= nil
+					local jAir = jHum.Jump
+						or jSt == Enum.HumanoidStateType.Freefall
+						or jSt == Enum.HumanoidStateType.Landed
+						or jHasPara
+					if not jAir or os.clock() - now >= 4 then
 						break
-					elseif getHumanoid():GetState() == Enum.HumanoidStateType.Landed then
-						if os.clock() - now < 4 then
-							RunService.Heartbeat:Wait()
-							continue
-						end
-						break
-					elseif localPlayer.Character:FindFirstChild("Glider") or localPlayer.Character:FindFirstChild("Parachute") then
-						if os.clock() - now < 4 then
-							RunService.Heartbeat:Wait()
-							continue
+					end
+					jRoot = getRootPart()
+					if jRoot and jLastPos and not jHasPara then
+						if (jRoot.Position - jLastPos).Magnitude < 0.25 and jRoot.AssemblyLinearVelocity.Magnitude < 1.8 then
+							jStillSince = jStillSince or os.clock()
+							if os.clock() - jStillSince >= 0.45 then
+								break
+							end
+						else
+							jLastPos = jRoot.Position
+							jStillSince = nil
 						end
 					end
-
-					break
+					RunService.Heartbeat:Wait()
 				end
 
 				if distanceTo(waypoint.Position, true) > 4 or math.abs(position2.Y - waypoint.Position.Y) > 2 then
@@ -12039,6 +12067,8 @@ do
 
 			local hum = getHumanoid()
 			hum:MoveTo(waypoint.Position)
+			local startY = position2.Y
+			local nextWp = (stepIdx < totalSteps and (path[stepIdx + 1].Label or "") == "") and path[stepIdx + 1].Position or nil
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
 			local escapeAttempts = 0
@@ -12050,6 +12080,14 @@ do
 				end
 
 				local curNow = getRootPart().Position
+				-- If we dropped down past a slope/cliff waypoint and are already closer to the next walk waypoint, advance immediately
+				if nextWp and startY > curNow.Y + 2 then
+					local dCur = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z).Magnitude
+					local dNext = Vector3.new(nextWp.X - curNow.X, 0, nextWp.Z - curNow.Z).Magnitude
+					if dNext < dCur then
+						break
+					end
+				end
 				if (curNow - position2).Magnitude >= 0.1 then
 					stuckTime = 0
 				else
@@ -70528,8 +70566,36 @@ do
 			return bestPos, bestDist
 		end
 
+		local function readRunePromptRemote(runeModel)
+			local okMod, mod = pcall(function()
+				local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
+				return lr and require(lr) or nil
+			end)
+			if not okMod or type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" then
+				return nil, nil, nil, nil
+			end
+			local okTxt, txt, col, disabled = pcall(mod.GetButtonText, localPlayer, runeModel)
+			if not okTxt or type(txt) ~= "string" then
+				return nil, nil, nil, mod
+			end
+			return txt, col, disabled == true, mod
+		end
+
+		local function isRunePromptActivatable(txt, col, disabled)
+			if disabled == true or col == "Red" then
+				return false
+			end
+			local lpTxt = string.lower(tostring(txt or ""))
+			return string.find(lpTxt, "activate the rune", 1, true) ~= nil
+				and not string.find(lpTxt, "change", 1, true)
+				and not string.find(lpTxt, "shard", 1, true)
+				and not string.find(lpTxt, "silent", 1, true)
+				and not string.find(lpTxt, "robo bear", 1, true)
+				and not string.find(lpTxt, "cooldown", 1, true)
+		end
+
 		b26.tryActivateRune = function()
-			if not cfg.toys.autoactivaterune or state.stop or b26.getActiveAnomaly() then
+			if not cfg.toys.autoactivaterune or state.stop or b26.getActiveAnomaly(true) then
 				return
 			end
 			local runesFolder = workspace:FindFirstChild("PlayerRunes")
@@ -70551,8 +70617,23 @@ do
 						local runeKey = tostring(child.Name) .. "|" .. tostring(info.shape or "")
 						local nextCheck = b26.checkedRunes[runeKey]
 						if not nextCheck or nowC >= nextCheck then
-							candidate = { child = child, info = info, key = runeKey }
-							break
+							-- Remote check via LocalRunes.GetButtonText(localPlayer, runeModel) BEFORE walking anywhere!
+							local rTxt, rCol, rDis, lrMod = readRunePromptRemote(child)
+							if rTxt ~= nil and rTxt ~= "" then
+								if isRunePromptActivatable(rTxt, rCol, rDis) then
+									candidate = { child = child, info = info, key = runeKey, remoteText = rTxt, lrMod = lrMod }
+									break
+								else
+									-- Silent (no matching Hive Combo), on cooldown, or Change-shape only -> skip remotely without walking!
+									local mins, secs = string.match(rTxt, "(%d+):(%d+)")
+									local cdWait = (mins and secs) and math.clamp(tonumber(mins) * 60 + tonumber(secs) + 2, 15, 300) or 180
+									b26.checkedRunes[runeKey] = nowC + cdWait
+									logger.log(string.format("Rune: Skipped %s @ %s remotely (%s)", tostring(info.name), tostring(info.field), rTxt))
+								end
+							else
+								candidate = { child = child, info = info, key = runeKey, lrMod = lrMod }
+								break
+							end
 						end
 					end
 				end
@@ -70569,8 +70650,8 @@ do
 				return
 			end
 
-			logger.log(string.format("Rune: Checking %s @ %s", tostring(info.name), tostring(info.field)))
-			local okWalk = pcall(function()
+			logger.log(string.format("Rune: Walking to %s @ %s (%s)", tostring(info.name), tostring(info.field), tostring(candidate.remoteText or "check")))
+			local okWalk, walkErr = pcall(function()
 				setField(info.field)
 				if getFieldAt(getRootPart().Position) ~= currentField then
 					goToField()
@@ -70592,7 +70673,8 @@ do
 					end
 					local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
 					if actBtn and actBtn.Position.Y.Offset >= 0 then
-						local txt = string.lower(tostring(actBtn.TextBox and actBtn.TextBox.Text or ""))
+						local tb = actBtn:FindFirstChild("TextBox")
+						local txt = string.lower(tostring((tb and tb.Text) or (actBtn:IsA("TextButton") and actBtn.Text) or ""))
 						if string.find(txt, "rune", 1, true) then
 							break
 						end
@@ -70604,56 +70686,41 @@ do
 			end)
 
 			if not okWalk or state.stop or not candidate.child.Parent then
-				b26.checkedRunes[runeKey] = os.clock() + 30
+				b26.checkedRunes[runeKey] = os.clock() + 60
+				if not okWalk and walkErr ~= "return" then
+					logger.warn("Rune walk aborted:", walkErr)
+				end
 				return
 			end
 
-			local promptText = ""
-			pcall(function()
-				local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
-				if actBtn and actBtn.Position.Y.Offset >= 0 and actBtn:FindFirstChild("TextBox") then
-					promptText = tostring(actBtn.TextBox.Text or "")
-				end
-			end)
-			if promptText == "" then
+			local promptText, promptCol, promptDis, lrMod = readRunePromptRemote(candidate.child)
+			if not promptText or promptText == "" then
+				promptText = ""
 				pcall(function()
-					local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
-					local mod = lr and require(lr)
-					if mod and mod.GetButtonText then
-						promptText = tostring(mod.GetButtonText() or "")
+					local actBtn = gameGui and gameGui:FindFirstChild("ActivateButton")
+					if actBtn and actBtn.Position.Y.Offset >= 0 then
+						local tb = actBtn:FindFirstChild("TextBox")
+						promptText = tostring((tb and tb.Text) or (actBtn:IsA("TextButton") and actBtn.Text) or "")
 					end
 				end)
 			end
 
-			local lpTxt = string.lower(promptText)
-			local canActivate = string.find(lpTxt, "activate the rune", 1, true) ~= nil
-				and not string.find(lpTxt, "change", 1, true)
-				and not string.find(lpTxt, "shard", 1, true)
-				and not string.find(lpTxt, "silent", 1, true)
-				and not string.find(lpTxt, "robo bear", 1, true)
-
-			if canActivate then
+			if isRunePromptActivatable(promptText, promptCol, promptDis) then
 				b26.checkedRunes[runeKey] = os.clock() + 180
 				logger.log(string.format("Rune: Activating %s @ %s (%s)", tostring(info.name), tostring(info.field), promptText))
 				pcall(function()
 					input:pressActivateButton(true)
 				end)
 				task.wait(0.6)
-				if candidate.child.Parent and not b26.getActiveAnomaly() then
-					pcall(function()
-						local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
-						local mod = lr and require(lr)
-						if mod and mod.GetButtonText and mod.Press then
-							local t2 = string.lower(tostring(mod.GetButtonText() or ""))
-							if string.find(t2, "activate the rune", 1, true) and not string.find(t2, "change", 1, true) and not string.find(t2, "shard", 1, true) then
-								mod.Press()
-							end
-						end
-					end)
+				if candidate.child.Parent and not b26.getActiveAnomaly(true) then
+					local t2, c2, d2, m2 = readRunePromptRemote(candidate.child)
+					if m2 and type(m2.Press) == "function" and isRunePromptActivatable(t2, c2, d2) then
+						pcall(m2.Press, localPlayer, candidate.child)
+					end
 				end
 				task.wait(1.5)
 			else
-				b26.checkedRunes[runeKey] = os.clock() + 300
+				b26.checkedRunes[runeKey] = os.clock() + 240
 				logger.log(string.format("Rune: Skipped %s @ %s (prompt='%s')", tostring(info.name), tostring(info.field), promptText ~= "" and promptText or "silent"))
 			end
 		end
