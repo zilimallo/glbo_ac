@@ -268,24 +268,46 @@
 								else
 									local farmOrigin = anom.centre
 									local root = getRootPart()
+									local groundY = bfBounds and (bfBounds.y - 3) or 19.7
 									if #bmState.growingShoots > 0 and root then
-										local bestG, bestD = nil, math.huge
+										-- Prioritize the growing shoot closest to finishing (highest Meter/Need) to unlock tiers fast
+										local bestG, bestScore = nil, -math.huge
 										for _, gs in ipairs(bmState.growingShoots) do
+											local pct = (gs.need and gs.need > 0) and (math.clamp((gs.meter or 0) / gs.need, 0, 1)) or 0
 											local d = horizDistXZ(root.Position, gs.pos)
-											if d < bestD then
-												bestD = d
+											local sc = pct * 100 - d * 0.6
+											if sc > bestScore then
+												bestScore = sc
 												bestG = gs
 											end
 										end
 										if bestG then
-											farmOrigin = bestG.pos
+											farmOrigin = clampPosToBounds(Vector3.new(bestG.pos.X, bfBounds and bfBounds.y or bestG.pos.Y, bestG.pos.Z), bfBounds)
+										end
+									else
+										-- Fallback to HintArrow position if all visible shoots are solid while Status is still Locked
+										local hap = workspace:FindFirstChild("Happenings")
+										local bmFolder = hap and hap:FindFirstChild("BambooMinigame")
+										local hint = bmFolder and bmFolder:FindFirstChild("HintArrow")
+										local hintPos = hint and b26.getPos(hint) or nil
+										if hintPos then
+											farmOrigin = clampPosToBounds(Vector3.new(hintPos.X, bfBounds and bfBounds.y or hintPos.Y, hintPos.Z), bfBounds)
 										end
 									end
+
+									-- Avoid stepping onto low solid spring shoots while farming pollen so we don't get bounced 40 st into the sky
+									local shootAvoid = {}
+									for _, ss in ipairs(bmState.solidShoots) do
+										if ss.topY <= groundY + 14 and (not farmOrigin or horizDistXZ(ss.pos, farmOrigin) > ss.radius + 3.5) then
+											shootAvoid[Vector3.new(ss.pos.X, bfBounds and bfBounds.y or ss.pos.Y, ss.pos.Z)] = ss.radius + 3.5
+										end
+									end
+
 									if farmOrigin then
 										logger.observe(bmState.isUnlocked and "Bamboo Growing Shoots" or "Bamboo Unlocking", 0.6, farmOrigin)
-										farmStep({ origin = farmOrigin, range = 34, loot = true })
+										farmStep({ origin = farmOrigin, range = 20, strictRange = true, avoid = shootAvoid, loot = true })
 									else
-										farmStep({ loot = true })
+										farmStep({ avoid = shootAvoid, loot = true })
 									end
 								end
 							end
