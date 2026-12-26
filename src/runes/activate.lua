@@ -1,6 +1,7 @@
 		local cachedLocalRunesMod = nil
+		local cachedActivatablesRunes = nil
 
-		local function readRunePromptRemote(runeModel)
+		local function getRunesModules()
 			if not cachedLocalRunesMod then
 				local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
 				if lr and secureCall then
@@ -10,7 +11,21 @@
 					end
 				end
 			end
-			local mod = cachedLocalRunesMod
+			if not cachedActivatablesRunes then
+				local act = ReplicatedStorage:FindFirstChild("Activatables")
+				local ar = act and act:FindFirstChild("Runes")
+				if ar and secureCall then
+					local okAr, modAr = pcall(secureCall, require, ar)
+					if okAr and type(modAr) == "table" then
+						cachedActivatablesRunes = modAr
+					end
+				end
+			end
+			return cachedLocalRunesMod, cachedActivatablesRunes
+		end
+
+		local function readRunePromptRemote(runeModel)
+			local mod = getRunesModules()
 			if type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" or not secureCall then
 				return nil, nil, nil, nil
 			end
@@ -106,46 +121,71 @@
 			end
 
 			logger.log(string.format("Rune: Walking to %s @ %s (%s)", tostring(info.name), tostring(info.field), tostring(candidate.remoteText or "check")))
+			local basePart = candidate.child.PrimaryPart or candidate.child:FindFirstChild("Base")
+			local runeCF = (basePart and basePart:IsA("BasePart")) and basePart.CFrame or candidate.child:GetPivot()
+			local runePos = runeCF.Position
+			-- Verified live: Base.CFrame.ZVector points outward from wall into field (REACH=14, REACH_HEIGHT=14)
+			local frontPos = runePos + runeCF.ZVector * 6
 			local fp, fs = fieldPart.Position, fieldPart.Size
-			local hx = math.max(2, fs.X / 2 - 4)
-			local hz = math.max(2, fs.Z / 2 - 4)
+			local hx = math.max(2, fs.X / 2 - 3)
+			local hz = math.max(2, fs.Z / 2 - 3)
 			local standPos = Vector3.new(
-				math.clamp(info.pos.X, fp.X - hx, fp.X + hx),
+				math.clamp(frontPos.X, fp.X - hx, fp.X + hx),
 				fp.Y + 3,
-				math.clamp(info.pos.Z, fp.Z - hz, fp.Z + hz)
+				math.clamp(frontPos.Z, fp.Z - hz, fp.Z + hz)
 			)
+
+			local function isInRuneReach()
+				local r = getRootPart()
+				if not r then
+					return false
+				end
+				-- Pure math check matching verified Runes.Config (REACH=14, REACH_HEIGHT=14) with 0.5 st safety margin
+				local d = r.Position - runePos
+				return math.abs(d.Y) <= 13.5 and (d.X * d.X + d.Z * d.Z) <= (13.5 * 13.5)
+			end
 
 			local okWalk, walkErr = pcall(function()
 				setField(info.field)
-				-- Walk directly to standPos near the Rune (avoid detouring to far field center & falling off ledges)
-				if distanceTo(standPos) > 12 then
+				-- Walk directly to front-of-wall standPos (never bypass movement)
+				if not isInRuneReach() and distanceTo(standPos) > 10 then
 					local okDirect = pcall(goTo, standPos, "Rune @ " .. tostring(info.field))
-					if not okDirect and getFieldAt(getRootPart().Position) ~= currentField then
+					if not okDirect and not isInRuneReach() and getFieldAt(getRootPart().Position) ~= currentField then
 						goToField()
 					end
 				end
 				local hum = getHumanoid()
 				local moveStart = os.clock()
-				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 6 do
-					local d = distanceTo(standPos, true)
-					if d <= 8 then
+				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 8 do
+					if isInRuneReach() and distanceTo(standPos, true) <= 6 then
 						break
 					end
 					local txt = string.lower(getActivateButtonText())
-					if string.find(txt, "rune", 1, true) then
+					if isInRuneReach() and string.find(txt, "rune", 1, true) then
 						break
 					end
 					hum:MoveTo(standPos)
 					RunService.Heartbeat:Wait()
 				end
-				task.wait(0.35)
+				if hum and getRootPart() then
+					hum:MoveTo(getRootPart().Position)
+				end
+				task.wait(0.25)
 			end)
 
 			if not okWalk or state.stop or not candidate.child.Parent then
-				b26.checkedRunes[runeKey] = os.clock() + 60
+				b26.checkedRunes[runeKey] = os.clock() + 45
 				if not okWalk and walkErr ~= "return" then
 					logger.warn("Rune walk aborted:", walkErr)
 				end
+				return
+			end
+
+			if not isInRuneReach() then
+				local r = getRootPart()
+				local dNow = r and (r.Position - runePos).Magnitude or -1
+				b26.checkedRunes[runeKey] = os.clock() + 30
+				logger.warn(string.format("Rune: Out of reach for %s @ %s (dist=%.1f)", tostring(info.name), tostring(info.field), dNow))
 				return
 			end
 
@@ -160,14 +200,38 @@
 			if isRunePromptActivatable(promptText, promptCol, promptDis) then
 				b26.checkedRunes[runeKey] = os.clock() + 180
 				logger.log(string.format("Rune: Activating %s @ %s (%s)", tostring(info.name), tostring(info.field), promptText))
-				pcall(function()
-					input:pressActivateButton(true)
-				end)
-				task.wait(0.6)
+				local modLR, modAR = getRunesModules()
+				local triggered = false
+
+				-- Method 1: Activatables.Runes.ButtonEffect (same official client path as Toys/NPCs/Hives, works on both Android & PC!)
+				if modAR and type(modAR.ButtonEffect) == "function" and secureCall then
+					local okEff, errEff = pcall(secureCall, modAR.ButtonEffect, localPlayer, candidate.child)
+					if okEff then
+						triggered = true
+					else
+						logger.warn("Rune ButtonEffect err:", errEff)
+					end
+				end
+
+				-- Method 2: LocalRunes.Press fallback
+				if not triggered and (modLR or lrMod) and type((modLR or lrMod).Press) == "function" and secureCall then
+					local mPress = (modLR or lrMod).Press
+					local okPr, errPr = pcall(secureCall, mPress, localPlayer, candidate.child)
+					if okPr then
+						triggered = true
+					else
+						logger.warn("Rune Press err:", errPr)
+					end
+				end
+
+				-- Method 3: ActivateButton key press fallback (PC)
+				task.wait(0.65)
 				if candidate.child.Parent and not b26.getActiveAnomaly(true) then
-					local t2, c2, d2, m2 = readRunePromptRemote(candidate.child)
-					if m2 and type(m2.Press) == "function" and secureCall and isRunePromptActivatable(t2, c2, d2) then
-						pcall(secureCall, m2.Press, localPlayer, candidate.child)
+					local t2, c2, d2 = readRunePromptRemote(candidate.child)
+					if isRunePromptActivatable(t2, c2, d2) then
+						pcall(function()
+							input:pressActivateButton(true)
+						end)
 					end
 				end
 				task.wait(1.5)

@@ -11247,12 +11247,43 @@ do
 	state.gliderNav = {}
 	do
 		local gNav = state.gliderNav
+		local playersSvc = game:GetService("Players")
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
 		local lastHopAt = 0
 		local lastValleyGlideAt = 0
 		local lastFallCatchAt = 0
+		local failedGlideSpots = {}
 		local cachedCtrlChar, cachedCtrlFn = nil, nil
+
+		local function markFailedGlideSpot(pos)
+			if not pos then
+				return
+			end
+			local nowC = os.clock()
+			for i = #failedGlideSpots, 1, -1 do
+				if nowC >= failedGlideSpots[i].untilT then
+					table.remove(failedGlideSpots, i)
+				end
+			end
+			table.insert(failedGlideSpots, { pos = pos, untilT = nowC + 18 })
+		end
+
+		local function isNearFailedGlideSpot(pos)
+			if not pos then
+				return false
+			end
+			local nowC = os.clock()
+			for i = #failedGlideSpots, 1, -1 do
+				local entry = failedGlideSpots[i]
+				if nowC >= entry.untilT then
+					table.remove(failedGlideSpots, i)
+				elseif (pos - entry.pos).Magnitude <= 20 then
+					return true
+				end
+			end
+			return false
+		end
 
 		-- 44 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
 		gNav.links = {
@@ -11536,20 +11567,35 @@ do
 			return (totalDist / ws) + penalty, totalDist
 		end
 
+		local rayExcludeNames = {
+			"Bees", "NPCBees", "Collectibles", "Particles", "Monsters", "FEMonsters",
+			"Happenings", "FlowerZones", "Flowers", "Balloons", "Indicators",
+			"PlayerFlames", "PlayerRunes", "PlayerRuneTimers", "HiddenStickers",
+			"PublicStickers", "Stickers", "TreasureCollectibles", "Sprouts",
+			"FlyingEntities", "Planters", "Pollen", "Clouds",
+			"GlitchParticlesFolder", "GhostPlayerParts", "HiveComboBorders",
+		}
+
 		local function makeObstacleRayParams()
+			-- Exclude only dynamic non-wall folders & player characters so Map, Cave, Gates, Toys, Decorations, Terrain, and top-level Part/Wedge walls are ALL detected!
 			local rayParams = RaycastParams.new()
-			rayParams.FilterType = Enum.RaycastFilterType.Include
-			local filter = {}
-			if workspace:FindFirstChild("Map") then
-				table.insert(filter, workspace.Map)
+			rayParams.FilterType = Enum.RaycastFilterType.Exclude
+			local exclude = {}
+			if localPlayer and localPlayer.Character then
+				table.insert(exclude, localPlayer.Character)
 			end
-			if workspace:FindFirstChild("Gates") then
-				table.insert(filter, workspace.Gates)
+			for _, pl in ipairs(playersSvc:GetPlayers()) do
+				if pl ~= localPlayer and pl.Character then
+					table.insert(exclude, pl.Character)
+				end
 			end
-			if workspace:FindFirstChild("Toys") then
-				table.insert(filter, workspace.Toys)
+			for _, folderName in ipairs(rayExcludeNames) do
+				local f = workspace:FindFirstChild(folderName)
+				if f then
+					table.insert(exclude, f)
+				end
 			end
-			rayParams.FilterDescendantsInstances = filter
+			rayParams.FilterDescendantsInstances = exclude
 			pcall(function()
 				rayParams.RespectCanCollide = true
 			end)
@@ -11573,17 +11619,37 @@ do
 			local dx, dz = toPos.X - fromPos.X, toPos.Z - fromPos.Z
 			local horizDist = math.sqrt(dx * dx + dz * dz)
 			local glideRatio = math.max(1.2, tonumber(ratio) or 2.85)
-			local startY = fromPos.Y + (tonumber(launchRise) or 5.5)
+			local rise = tonumber(launchRise)
+			if rise == nil then
+				rise = 5.5
+			end
+			local startY = fromPos.Y + rise
 			local minY = toPos.Y + 2.5
 
 			local hasShoulders = horizDist > 6
 			local sx, sz = 0, 0
+			local dirX, dirZ = 0, 0
+			if horizDist > 1 then
+				dirX, dirZ = dx / horizDist, dz / horizDist
+			end
 			if hasShoulders then
-				local inv = 1.65 / horizDist
-				sx, sz = -dz * inv, dx * inv
+				sx, sz = -dirZ * 1.75, dirX * 1.75
 			end
 
-			-- Sample 6 points along the real linear Glider descent path (center hi/lo + +-1.65 st shoulder clearance from step 1..5)
+			-- Takeoff face & climb-arc clearance: catch walls/cliff lips right in front of the launch spot before apex
+			if rise > 1 and horizDist > 4 then
+				local faceLen = math.min(8, horizDist * 0.25)
+				local faceOrigin = fromPos + Vector3.new(0, 2.5, 0)
+				if workspace:Raycast(faceOrigin, Vector3.new(dirX * faceLen, 0, dirZ * faceLen), rayParams) then
+					return false
+				end
+				local apexStep = math.min(10, horizDist * 0.20)
+				if workspace:Raycast(faceOrigin, Vector3.new(dirX * apexStep, rise - 1.5, dirZ * apexStep), rayParams) then
+					return false
+				end
+			end
+
+			-- Sample 6 points along the real linear Glider descent path (center hi/lo + +-1.75 st shoulder clearance from step 1..5)
 			local prevHi, prevLo, prevL, prevR = nil, nil, nil, nil
 			for step = 0, 5 do
 				local t = step / 5
@@ -11591,7 +11657,7 @@ do
 				local pz = fromPos.Z + dz * t
 				local py = math.max(minY, startY - (horizDist * t) / glideRatio)
 				local ptHi = Vector3.new(px, py, pz)
-				local ptLo = Vector3.new(px, math.max(toPos.Y + 1.2, py - 2.4), pz)
+				local ptLo = Vector3.new(px, math.max(toPos.Y + 1.2, py - 2.8), pz)
 				local midY = math.max(toPos.Y + 1.8, py - 1.2)
 				local ptL = hasShoulders and Vector3.new(px + sx, midY, pz + sz) or nil
 				local ptR = hasShoulders and Vector3.new(px - sx, midY, pz - sz) or nil
@@ -11859,6 +11925,9 @@ do
 			local safeRatio = tool.ratio * 0.90
 
 			local fromPos = root.Position
+			if isNearFailedGlideSpot(fromPos) then
+				return nil
+			end
 			local total = #path
 			local maxLook = math.min(total, startIdx + 36)
 			if maxLook < startIdx + 2 then
@@ -11950,6 +12019,9 @@ do
 			if not tool then
 				return false
 			end
+			if isNearFailedGlideSpot(fromPos) then
+				return false
+			end
 			local hum = getHumanoid()
 			local peakH = getJumpPeak(hum)
 			local usablePeak = peakH * 0.78
@@ -11991,6 +12063,7 @@ do
 			end
 			local tool = gNav.getTool()
 			local _, tRise = getJumpPeak(hum)
+			local launchStartPos = root.Position
 			logger.log(string.format("Glider (%s%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), valleyMode and " Valley" or "", tostring(stepLabel or "Target"), glideTime, walkTime))
 
 			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
@@ -12050,7 +12123,16 @@ do
 
 			local isPrecision = isFinalTarget or valleyMode == true
 			local outIdx, outPos = runGlideFlight(activeTarget, hitIdx, isFinalTarget, glideTime + 2.5, finalDest, path, tool, isPrecision, "Glide > ", stepLabel)
-			lastValleyGlideAt = os.clock()
+			local endRoot = getRootPart()
+			local endPos = endRoot and endRoot.Position or nil
+			local progXZ = endPos and Vector3.new(endPos.X - launchStartPos.X, 0, endPos.Z - launchStartPos.Z).Magnitude or 0
+			local goalXZ = (endPos and outPos) and Vector3.new(outPos.X - endPos.X, 0, outPos.Z - endPos.Z).Magnitude or 999
+			if not state.break1 and hum.Health > 0 and (progXZ < 16 or goalXZ > 26) then
+				markFailedGlideSpot(launchStartPos)
+				lastValleyGlideAt = os.clock() + 3.5
+			else
+				lastValleyGlideAt = os.clock()
+			end
 			return outIdx, outPos
 		end
 
@@ -12073,12 +12155,15 @@ do
 			if root.AssemblyLinearVelocity.Y > -10 then
 				return nil
 			end
+			local cur = root.Position
+			if isNearFailedGlideSpot(cur) then
+				return nil
+			end
 			local tool = gNav.getTool()
 			if not tool or type(path) ~= "table" or #path == 0 then
 				return nil
 			end
 
-			local cur = root.Position
 			local upgPos, upgIdx, upgFinal = pickMidAirGlideTarget(cur, cur, startIdx, finalDest, path, tool)
 			if not upgPos or not upgIdx or (not upgFinal and upgIdx < startIdx + 2) then
 				return nil
@@ -71524,8 +71609,9 @@ do
 		end
 
 		local cachedLocalRunesMod = nil
+		local cachedActivatablesRunes = nil
 
-		local function readRunePromptRemote(runeModel)
+		local function getRunesModules()
 			if not cachedLocalRunesMod then
 				local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
 				if lr and secureCall then
@@ -71535,7 +71621,21 @@ do
 					end
 				end
 			end
-			local mod = cachedLocalRunesMod
+			if not cachedActivatablesRunes then
+				local act = ReplicatedStorage:FindFirstChild("Activatables")
+				local ar = act and act:FindFirstChild("Runes")
+				if ar and secureCall then
+					local okAr, modAr = pcall(secureCall, require, ar)
+					if okAr and type(modAr) == "table" then
+						cachedActivatablesRunes = modAr
+					end
+				end
+			end
+			return cachedLocalRunesMod, cachedActivatablesRunes
+		end
+
+		local function readRunePromptRemote(runeModel)
+			local mod = getRunesModules()
 			if type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" or not secureCall then
 				return nil, nil, nil, nil
 			end
@@ -71631,46 +71731,71 @@ do
 			end
 
 			logger.log(string.format("Rune: Walking to %s @ %s (%s)", tostring(info.name), tostring(info.field), tostring(candidate.remoteText or "check")))
+			local basePart = candidate.child.PrimaryPart or candidate.child:FindFirstChild("Base")
+			local runeCF = (basePart and basePart:IsA("BasePart")) and basePart.CFrame or candidate.child:GetPivot()
+			local runePos = runeCF.Position
+			-- Verified live: Base.CFrame.ZVector points outward from wall into field (REACH=14, REACH_HEIGHT=14)
+			local frontPos = runePos + runeCF.ZVector * 6
 			local fp, fs = fieldPart.Position, fieldPart.Size
-			local hx = math.max(2, fs.X / 2 - 4)
-			local hz = math.max(2, fs.Z / 2 - 4)
+			local hx = math.max(2, fs.X / 2 - 3)
+			local hz = math.max(2, fs.Z / 2 - 3)
 			local standPos = Vector3.new(
-				math.clamp(info.pos.X, fp.X - hx, fp.X + hx),
+				math.clamp(frontPos.X, fp.X - hx, fp.X + hx),
 				fp.Y + 3,
-				math.clamp(info.pos.Z, fp.Z - hz, fp.Z + hz)
+				math.clamp(frontPos.Z, fp.Z - hz, fp.Z + hz)
 			)
+
+			local function isInRuneReach()
+				local r = getRootPart()
+				if not r then
+					return false
+				end
+				-- Pure math check matching verified Runes.Config (REACH=14, REACH_HEIGHT=14) with 0.5 st safety margin
+				local d = r.Position - runePos
+				return math.abs(d.Y) <= 13.5 and (d.X * d.X + d.Z * d.Z) <= (13.5 * 13.5)
+			end
 
 			local okWalk, walkErr = pcall(function()
 				setField(info.field)
-				-- Walk directly to standPos near the Rune (avoid detouring to far field center & falling off ledges)
-				if distanceTo(standPos) > 12 then
+				-- Walk directly to front-of-wall standPos (never bypass movement)
+				if not isInRuneReach() and distanceTo(standPos) > 10 then
 					local okDirect = pcall(goTo, standPos, "Rune @ " .. tostring(info.field))
-					if not okDirect and getFieldAt(getRootPart().Position) ~= currentField then
+					if not okDirect and not isInRuneReach() and getFieldAt(getRootPart().Position) ~= currentField then
 						goToField()
 					end
 				end
 				local hum = getHumanoid()
 				local moveStart = os.clock()
-				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 6 do
-					local d = distanceTo(standPos, true)
-					if d <= 8 then
+				while hum and candidate.child.Parent and not state.stop and os.clock() - moveStart < 8 do
+					if isInRuneReach() and distanceTo(standPos, true) <= 6 then
 						break
 					end
 					local txt = string.lower(getActivateButtonText())
-					if string.find(txt, "rune", 1, true) then
+					if isInRuneReach() and string.find(txt, "rune", 1, true) then
 						break
 					end
 					hum:MoveTo(standPos)
 					RunService.Heartbeat:Wait()
 				end
-				task.wait(0.35)
+				if hum and getRootPart() then
+					hum:MoveTo(getRootPart().Position)
+				end
+				task.wait(0.25)
 			end)
 
 			if not okWalk or state.stop or not candidate.child.Parent then
-				b26.checkedRunes[runeKey] = os.clock() + 60
+				b26.checkedRunes[runeKey] = os.clock() + 45
 				if not okWalk and walkErr ~= "return" then
 					logger.warn("Rune walk aborted:", walkErr)
 				end
+				return
+			end
+
+			if not isInRuneReach() then
+				local r = getRootPart()
+				local dNow = r and (r.Position - runePos).Magnitude or -1
+				b26.checkedRunes[runeKey] = os.clock() + 30
+				logger.warn(string.format("Rune: Out of reach for %s @ %s (dist=%.1f)", tostring(info.name), tostring(info.field), dNow))
 				return
 			end
 
@@ -71685,14 +71810,38 @@ do
 			if isRunePromptActivatable(promptText, promptCol, promptDis) then
 				b26.checkedRunes[runeKey] = os.clock() + 180
 				logger.log(string.format("Rune: Activating %s @ %s (%s)", tostring(info.name), tostring(info.field), promptText))
-				pcall(function()
-					input:pressActivateButton(true)
-				end)
-				task.wait(0.6)
+				local modLR, modAR = getRunesModules()
+				local triggered = false
+
+				-- Method 1: Activatables.Runes.ButtonEffect (same official client path as Toys/NPCs/Hives, works on both Android & PC!)
+				if modAR and type(modAR.ButtonEffect) == "function" and secureCall then
+					local okEff, errEff = pcall(secureCall, modAR.ButtonEffect, localPlayer, candidate.child)
+					if okEff then
+						triggered = true
+					else
+						logger.warn("Rune ButtonEffect err:", errEff)
+					end
+				end
+
+				-- Method 2: LocalRunes.Press fallback
+				if not triggered and (modLR or lrMod) and type((modLR or lrMod).Press) == "function" and secureCall then
+					local mPress = (modLR or lrMod).Press
+					local okPr, errPr = pcall(secureCall, mPress, localPlayer, candidate.child)
+					if okPr then
+						triggered = true
+					else
+						logger.warn("Rune Press err:", errPr)
+					end
+				end
+
+				-- Method 3: ActivateButton key press fallback (PC)
+				task.wait(0.65)
 				if candidate.child.Parent and not b26.getActiveAnomaly(true) then
-					local t2, c2, d2, m2 = readRunePromptRemote(candidate.child)
-					if m2 and type(m2.Press) == "function" and secureCall and isRunePromptActivatable(t2, c2, d2) then
-						pcall(secureCall, m2.Press, localPlayer, candidate.child)
+					local t2, c2, d2 = readRunePromptRemote(candidate.child)
+					if isRunePromptActivatable(t2, c2, d2) then
+						pcall(function()
+							input:pressActivateButton(true)
+						end)
 					end
 				end
 				task.wait(1.5)
