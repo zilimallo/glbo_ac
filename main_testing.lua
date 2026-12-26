@@ -198,6 +198,7 @@ local cfg = {
 		toys = false,
 		blooms = false,
 		tools = false,
+		defaulttool = "None",
 		oldtool = false,
 		planters = false,
 		stickerpots = false,
@@ -676,6 +677,7 @@ local cfg = {
 		intwhitelist = false,
 		conversions = 2,
 		prog = false,
+		progahead = false,
 		progblender = true,
 		maxCraftBatch = 0,
 		farmCraftMaterials = false,
@@ -65343,12 +65345,13 @@ do
 																		error("return", 0)
 																	end
 
+																	local prevCollector = gameApi:Cache("EquippedCollector")
 																	task.wait(0.25)
 																	gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
 																	gameApi:CacheUpdate()
 
-																	if not autoquest.oldtool then
-																		autoquest.oldtool = gameApi:Cache("EquippedCollector")
+																	if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
+																		autoquest.oldtool = prevCollector
 																		saveConfig()
 																	end
 																end
@@ -65575,12 +65578,13 @@ do
 																error("return", 0)
 															end
 
+															local prevCollector = gameApi:Cache("EquippedCollector")
 															task.wait(0.25)
 															gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
 															gameApi:CacheUpdate()
 
-															if not autoquest.oldtool then
-																autoquest.oldtool = gameApi:Cache("EquippedCollector")
+															if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
+																autoquest.oldtool = prevCollector
 																saveConfig()
 															end
 														end
@@ -65800,12 +65804,13 @@ do
 															error("return", 0)
 														end
 
+														local prevCollector = gameApi:Cache("EquippedCollector")
 														task.wait(0.25)
 														gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
 														gameApi:CacheUpdate()
 
-														if not autoquest.oldtool then
-															autoquest.oldtool = gameApi:Cache("EquippedCollector")
+														if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
+															autoquest.oldtool = prevCollector
 															saveConfig()
 														end
 													end
@@ -66056,51 +66061,73 @@ do
 						end
 					end
 
-					if not tool_ and autoquest.oldtool then
-						if not localPlayer.Character:FindFirstChild(autoquest.oldtool) then
-							local name = nil
-							local oldtool = autoquest.oldtool
+					local restoreTool = nil
+					if not tool_ then
+						if autoquest.defaulttool and autoquest.defaulttool ~= "" and autoquest.defaulttool ~= "None" then
+							if autoquest.tools or autoquest.oldtool then
+								restoreTool = autoquest.defaulttool
+							end
+						elseif autoquest.oldtool then
+							restoreTool = autoquest.oldtool
+						end
+					end
 
-							if table.find(gameApi:Cache().Collectors, oldtool) then
+					if restoreTool then
+						local equippedNow = gameApi:Cache("EquippedCollector")
+						if localPlayer.Character:FindFirstChild(restoreTool) or equippedNow == restoreTool then
+							if autoquest.oldtool then
+								autoquest.oldtool = false
+								saveConfig()
+							end
+						elseif not (cfg.rbc and cfg.rbc.enabled and cfg.rbc.tool and state.rbc) then
+							local name = nil
+
+							if table.find(gameApi:Cache().Collectors, restoreTool) then
 								for _, child in ipairs(workspace.Shops:GetChildren()) do
 									for _, child2 in ipairs(child.Items:GetChildren()) do
-										if child2.Name == autoquest.oldtool then
+										if child2.Name == restoreTool then
 											name = child.Name
 											break
 										end
 									end
 								end
 
-								if not (not name or not (name == "BasicShop" or not ((name ~= "ProShop" or not (state.bees >= 10)) and (name ~= "Mountaintop" or not (state.bees >= 25)) and (name ~= "Petal Shop" or not (state.bees >= 35)) and (name ~= "BlueHQ" or not state.bluehq) and (name ~= "RedHQ" or not state.redhq) and (name ~= "GummyBearShop" or not gummylair)))) then
-									questData:Status("Auto Quest: Equipping", autoquest.oldtool, "(Last Tool)")
-									local ok = nil
+								if not (not name or not (name == "BasicShop" or not ((name ~= "ProShop" or not (state.bees >= 10)) and (name ~= "Mountaintop" or not (state.bees >= 25)) and (name ~= "Petal Shop" or not (state.bees >= 35)) and (name ~= "BlueHQ" or not state.bluehq) and (name ~= "RedHQ" or not state.redhq) and (name ~= "GummyBearShop" or not gummylair) and (name ~= "MasterRoomShop" or not (state.bees >= 15 and state.isGateUnlocked and state.isGateUnlocked("Master Room Gate")))))) then
+									local shopPos = locations[name == "MasterRoomShop" and "Ace" or name]
+									if shopPos or name == "GummyBearShop" then
+										local reasonTag = (autoquest.defaulttool and autoquest.defaulttool ~= "" and autoquest.defaulttool ~= "None") and "(Default Tool)" or "(Last Tool)"
+										questData:Status("Auto Quest: Equipping", restoreTool, reasonTag)
+										local ok = nil
 
-									for i = 1, 4 do
-										ok = ok or pcall(function()
-											if name ~= "GummyBearShop" then
-												goTo(locations[name], name)
-											else
-												handlers["Glue Dispenser"](locations.GummyBearShop)
-											end
-										end)
-									end
+										for i = 1, 4 do
+											ok = ok or pcall(function()
+												if name ~= "GummyBearShop" then
+													goTo(shopPos, name)
+												else
+													handlers["Glue Dispenser"](locations.GummyBearShop)
+												end
+											end)
+										end
 
-									if not ok then
-										task.wait(1)
-										error("return", 0)
-									end
+										if not ok then
+											task.wait(1)
+											error("return", 0)
+										end
 
-									task.wait(0.25)
-									gameApi:Event("ItemPackageEvent", "Equip", { Type = autoquest.oldtool, Category = "Collectors" })
-									gameApi:CacheUpdate()
-									autoquest.oldtool = false
-									saveConfig()
+										task.wait(0.25)
+										gameApi:Event("ItemPackageEvent", "Equip", { Type = restoreTool, Category = "Collector" })
+										gameApi:CacheUpdate()
+										if autoquest.oldtool then
+											autoquest.oldtool = false
+											saveConfig()
+										end
 
-									if name == "GummyBearShop" then
-										task.wait(0.5)
-										getHumanoid().Health = 0
-										localPlayer.CharacterAdded:Wait()
-										task.wait(1)
+										if name == "GummyBearShop" then
+											task.wait(0.5)
+											getHumanoid().Health = 0
+											localPlayer.CharacterAdded:Wait()
+											task.wait(1)
+										end
 									end
 								end
 							end
@@ -68366,6 +68393,36 @@ do
 				return fallback,fallbackCount
 				end,
 
+		-- Reserve an earlier blocked item's full ingredient tree from a mutable stock table.
+		ReserveCosts = function(costs, stock, recipes, getRecipe)
+			local active = {}
+			local function reservePart(kind, amount)
+				if not kind or not amount or amount <= 0 then
+					return
+				end
+				local avail = stock[kind] or 0
+				local take = math.min(avail, amount)
+				stock[kind] = avail - take
+				local missing = amount - take
+				if missing <= 0 or not recipes[kind] or active[kind] then
+					return
+				end
+				active[kind] = true
+				local recipe = getRecipe(kind)
+				if recipe and recipe.Ingredients then
+					for _, part in ipairs(recipe.Ingredients) do
+						reservePart(part.Type, part.Amount * missing)
+					end
+				end
+				active[kind] = nil
+			end
+			for _, part in ipairs(costs) do
+				if part.Category ~= "Honey" then
+					reservePart(part.Type, part.Amount)
+				end
+			end
+		end,
+
 		RunQueue = function(self, target, gate, reason)
 			local q=self.queue
 			q.lastScan=os.clock()
@@ -68454,11 +68511,40 @@ do
 				kind,count=self.NextBatch(target.costs,projected,locations.blender,function(name)
 					return secureCall(gameApi.Blender,name)
 				end,view)
-					if target.honey and target.honey>0 then view.needs.Honey=target.honey end
+				if target.honey and target.honey>0 then view.needs.Honey=target.honey end
+			end
+			local aheadTarget = nil
+			if not manual and target and not busy and not kind and cfg.toys.progahead and target.fallbacks then
+				local getRec = function(name)
+					return secureCall(gameApi.Blender, name)
 				end
+				for _, fb in ipairs(target.fallbacks) do
+					local fbView = { needs = {}, pending = {}, limit = limit, shortages = nil, caps = caps }
+					local fbKind, fbCount = self.NextBatch(fb.costs, table.clone(fb.spareStock), locations.blender, getRec, fbView)
+					if fbKind and fbCount and fbCount > 0 then
+						local recInfo = getRec(fbKind)
+						local safeAhead = recInfo and recInfo.Ingredients ~= nil
+						if safeAhead then
+							for _, part in ipairs(recInfo.Ingredients) do
+								if (fb.spareStock[part.Type] or 0) < part.Amount * fbCount then
+									safeAhead = false
+									break
+								end
+							end
+						end
+						if safeAhead then
+							kind, count = fbKind, fbCount
+							aheadTarget = fb
+							view.pending = fbView.pending
+							view.needs = fbView.needs
+							break
+						end
+					end
+				end
+			end
 			if manual~=q.manual then return end
 			q.pending,q.needs=view.pending,view.needs
-			q.target=if manual then (job and job.kind or "Empty") else (target and target.item or reason or "Route complete")
+			q.target=if manual then (job and job.kind or "Empty") elseif aheadTarget then (aheadTarget.item .. " (ahead of " .. target.item .. ")") else (target and target.item or reason or "Route complete")
 			q.waitReason=nil
 			if not manual and target and not busy and not kind then
 				if #view.pending>0 then
@@ -68552,7 +68638,7 @@ do
 			if state.fasttween then q.waitReason="Waiting for rare token" return end
 			q.waitReason=nil
 			q.phase="Checking "..kind
-			local ok,result=pcall(useBlender,kind,count,not manual and target.tickets,q.target..":",false,valid)
+			local ok,result=pcall(useBlender,kind,count,not manual and (aheadTarget and aheadTarget.tickets or target.tickets),q.target..":",false,valid)
 			if not ok then
 				local stage=q.phase
 				local line=type(result)=="string" and result:match(":(%d+):")
@@ -68729,7 +68815,22 @@ do
 			local ipairs_2 = ipairs
 			local route2 = cfg.toys.route or progression.default
 
-			local routeBlocked = false -- set once a purchase step isn't finished; later purchases wait
+			local routeBlocked = false -- set once a purchase step isn't finished; later purchases wait (unless progahead is enabled)
+			local spareStock = nil
+			local reservedHoney = 0
+			local aheadFallbacks = nil
+			local getBlenderRec = function(recName)
+				return secureCall(gameApi.Blender, recName)
+			end
+			local function initReserveStock()
+				if not spareStock then
+					spareStock = table.clone(playerData.Eggs or {})
+					if playerData.BlenderState and playerData.BlenderState.Recipe then
+						local rName = playerData.BlenderState.Recipe
+						spareStock[rName] = (spareStock[rName] or 0) + (playerData.BlenderState.Count or 0)
+					end
+				end
+			end
 
 			for _, routeItem in ipairs_2(route2) do
 				if not (routeItem.Type ~= "Present" or not ((playerData.Eggs.Present or 0) > 0)) then
@@ -68847,21 +68948,23 @@ do
 						end
 					end
 				elseif routeItem.Type ~= "Event Bee" then
-					if routeItem.Type == "Purchase" and routeBlocked then
+					if routeItem.Type == "Purchase" and routeBlocked and not cfg.toys.progahead then
 						-- an earlier purchase step in the route isn't finished yet, so don't skip ahead
 					elseif routeItem.Type == "Purchase" and routeItem.Bees and routeItem.Bees > state.bees then
-						craftReason="Needs "..routeItem.Bees.." bees"
-						routeBlocked = true
+						if not routeBlocked then
+							craftReason="Needs "..routeItem.Bees.." bees"
+							routeBlocked = true
 
-						if controls["Next Item"] then
-							local waitingItem = type(routeItem.Data) == "table" and routeItem.Data[1] or routeItem.Data
-							controls["Next Item"].Text = "Next item: " .. tostring(waitingItem) .. " (needs " .. routeItem.Bees .. " bees)"
+							if controls["Next Item"] then
+								local waitingItem = type(routeItem.Data) == "table" and routeItem.Data[1] or routeItem.Data
+								controls["Next Item"].Text = "Next item: " .. tostring(waitingItem) .. " (needs " .. routeItem.Bees .. " bees)"
+							end
 						end
 					elseif routeItem.Type == "Purchase" then
 						local data2 = type(routeItem.Data) == "table" and routeItem.Data or { routeItem.Data }
 
 						for i = 1, #data2 do
-							if routeBlocked then break end
+							if routeBlocked and not cfg.toys.progahead then break end
 							local nextItem = data2[i]
 							local itemCategory = nil
 							local itemList = nil
@@ -68922,11 +69025,14 @@ do
 								end
 							end
 
+							local isAheadItem = routeBlocked
 							if not ownedIndex or ownedIndex < itemIndex then
-								routeBlocked = true
+								if not routeBlocked then
+									routeBlocked = true
 
-								if controls["Next Item"] then
-									controls["Next Item"].Text = "Next item: " .. nextItem
+									if controls["Next Item"] then
+										controls["Next Item"].Text = "Next item: " .. nextItem
+									end
 								end
 							end
 
@@ -68959,19 +69065,32 @@ do
 								local itemCost = secureCall(gameApi.ItemPackages.GetCost, itemPackage, playerData)
 
 								if not itemCost then
-									craftReason="No price: "..nextItem
-									logger.warn("Auto Progression: No price found for", nextItem)
+									if not isAheadItem then
+										craftReason="No price: "..nextItem
+										logger.warn("Auto Progression: No price found for", nextItem)
+									end
 									continue
 								end
 
 								local canAfford = true
 								local honeyCost = 0
 								local costList = not itemCost[1] and { itemCost } or itemCost
-								for _, costPart in ipairs(costList) do
-									if costPart.Category == "Honey" then
-										honeyCost += costPart.Amount
-									elseif not secureCall(gameApi.ItemPackages.PlayerHas, costPart, playerData) then
-										canAfford = false
+								if isAheadItem then
+									initReserveStock()
+									for _, costPart in ipairs(costList) do
+										if costPart.Category == "Honey" then
+											honeyCost += costPart.Amount
+										elseif not secureCall(gameApi.ItemPackages.PlayerHas, costPart, playerData) or (spareStock[costPart.Type] or 0) < costPart.Amount then
+											canAfford = false
+										end
+									end
+								else
+									for _, costPart in ipairs(costList) do
+										if costPart.Category == "Honey" then
+											honeyCost += costPart.Amount
+										elseif not secureCall(gameApi.ItemPackages.PlayerHas, costPart, playerData) then
+											canAfford = false
+										end
 									end
 								end
 
@@ -68980,23 +69099,52 @@ do
 								end
 
 								-- Honey gates the purchase only, never the ingredient plan.
-								if canAfford and honeyCost > 0 and localPlayer.CoreStats.Honey.Value < honeyCost then
-									canAfford = false
+								if canAfford and honeyCost > 0 then
+									local availHoney = localPlayer.CoreStats.Honey.Value - (isAheadItem and reservedHoney or 0)
+									if availHoney < honeyCost then
+										canAfford = false
+									end
 								end
 								if not shopReady or not canAfford or not (itemCategory == "Eggs" or itemCategory == "Parachute" or secureCall(gameApi.ItemPackages.CanPurchase, itemPackage, playerData)) then
-									if not routeItem.Craft then
-										craftReason="Craft off: "..nextItem
-									elseif itemCategory=="Sprinkler" then
-										craftReason="Waiting: "..nextItem
-									else
-										craftTarget = { costs = costList, item = nextItem, tickets = routeItem.BlenderTickets, honey = honeyCost, shopReady = shopReady }
+									if not isAheadItem then
+										if not routeItem.Craft then
+											craftReason="Craft off: "..nextItem
+										elseif itemCategory=="Sprinkler" then
+											craftReason="Waiting: "..nextItem
+										else
+											craftTarget = { costs = costList, item = nextItem, tickets = routeItem.BlenderTickets, honey = honeyCost, shopReady = shopReady }
+										end
+										if controls["Next Item"] then
+											controls["Next Item"].Text = "Next item: " .. nextItem
+										end
+									elseif routeItem.Craft and itemCategory ~= "Sprinkler" then
+										initReserveStock()
+										if not craftTarget then
+											craftTarget = { costs = {}, item = craftReason or "Earlier item", tickets = false, honey = 0, shopReady = false }
+										end
+										if not aheadFallbacks then
+											aheadFallbacks = {}
+											craftTarget.fallbacks = aheadFallbacks
+										end
+										table.insert(aheadFallbacks, {
+											costs = costList,
+											item = nextItem,
+											tickets = routeItem.BlenderTickets,
+											honey = honeyCost,
+											shopReady = shopReady,
+											spareStock = table.clone(spareStock),
+										})
 									end
-									if controls["Next Item"] then
-										controls["Next Item"].Text = "Next item: " .. nextItem
+									if cfg.toys.progahead then
+										initReserveStock()
+										progression.ReserveCosts(costList, spareStock, locations.blender, getBlenderRec)
+										reservedHoney += honeyCost
 									end
 								else
-									craftReason="Purchasing "..nextItem
-									logger.log("Purchasing", nextItem)
+									if not isAheadItem then
+										craftReason="Purchasing "..nextItem
+									end
+									logger.log(isAheadItem and "Purchasing (ahead)" or "Purchasing", nextItem)
 									local ok = nil
 
 									for i2 = 1, 4 do
@@ -69015,12 +69163,20 @@ do
 									end
 
 									if not state.disconnect and not (not cfg.webhook.enabled or cfg.webhook.url == "") then
-										discord.Send("Atlas Progression", "Purchasing " .. nextItem .. "\nTimestamp: <t:" .. os.time() .. ":R>")
+										discord.Send("Atlas Progression", (isAheadItem and "Purchasing (ahead) " or "Purchasing ") .. nextItem .. "\nTimestamp: <t:" .. os.time() .. ":R>")
 									end
 
 									task.wait(0.25)
 									gameApi:Event("ItemPackageEvent", "Purchase", itemPackage)
 									playerData = gameApi:CacheUpdate()
+
+									if isAheadItem and spareStock then
+										for _, costPart in ipairs(costList) do
+											if costPart.Category ~= "Honey" and costPart.Type then
+												spareStock[costPart.Type] = math.max(0, (spareStock[costPart.Type] or 0) - costPart.Amount)
+											end
+										end
+									end
 
 									if name == "DapperPlanterShop" then
 										inventory.planters = nil
@@ -73581,6 +73737,29 @@ which bees and get all 3 targets if
 				questSettingsFolder.AddSwitch("Craft Items", nil, "autoquest", "craft")
 				questSettingsFolder.AddSwitch("Use Toys", nil, "autoquest", "toys")
 				questSettingsFolder.AddSwitch("Use Tools", nil, "autoquest", "tools")
+				questSettingsFolder.AddDropdown("Default Tool", {
+					"None",
+					"Dark Scythe",
+					"Tide Popper",
+					"Gummyballer",
+					"Petal Wand",
+					"Porcelain Dipper",
+					"Spark Staff",
+					"Golden Rake",
+					"Sticker-Seeker",
+					"Bubble Wand",
+					"Scythe",
+					"Honey Dipper",
+					"Pulsar",
+					"Electro-Magnet",
+					"Magnet",
+					"Super-Scooper",
+					"Vacuum",
+					"Rake",
+					"Scissors",
+					"Clippers",
+					"Scooper",
+				}, nil, nil, "autoquest", "defaulttool", { Width = 250 })
 				controls["Auto Quest Planters"] = questSettingsFolder.AddSwitch("Plant Planters", nil, "autoquest", "planters")
 
 				questSettingsFolder.AddDropdown("Allowed Planters", {
@@ -74332,6 +74511,14 @@ which bees and get all 3 targets if
 			controls["Next Item"] = Progression.AddLabel("Next item: ?")
 			controls["Hive Slot"] = Progression.AddLabel("Next hive slot: 0?")
 			controls["Auto Progression"] = Progression.AddSwitch("Auto Progression", nil, "toys", "prog")
+			Progression.AddSwitch("Craft / Buy Ahead (No Conflict)", function()
+				remoteData.time = nil
+				if remoteData.queue then
+					remoteData.queue.checkAt = nil
+				end
+			end, "toys", "progahead", {
+				Tooltip = "When the current route item is blocked, allows Blender crafting\nor buying a later route item ONLY using spare materials/Honey\nthat do not touch any earlier item's full recipe tree.",
+			})
 			Progression.AddSwitch("Show Blender Messages", nil, "toys", "progblender")
 			Progression.AddSwitch("Use Tickets to Speed Up Blender", nil, "toys", "progblendertickets", { Tooltip = "Spend Tickets to instantly complete\nBlender crafting orders during\nAuto Progression" })
 			controls["Star Amulet Status"] = Progression.AddLabel("Star amulet: ?")
