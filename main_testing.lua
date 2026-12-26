@@ -694,6 +694,7 @@ local cfg = {
 		autoactivaterune = false,
 		autobramble = false,
 		autosunflower = false,
+		autobamboo = false,
 		autojoinanomaly = false,
 		meteor = false,
 		honeystorm = false,
@@ -7459,6 +7460,10 @@ do
 			lastBambooSnapAt = 0,
 			lastBambooTokenSnapAt = 0,
 			activeAnomaly = nil,
+			activeAnomalies = {},
+			currentRunKind = nil,
+			claimedBambooEndTime = 0,
+			claimedBambooTokenPos = nil,
 			checkedRunes = {},
 			captureActive = false,
 			captureStart = 0,
@@ -7836,18 +7841,53 @@ do
 			Snowflakes = true,
 			DustBunnyInstance = true,
 			OilGlob = true,
+			HoneyGlob = true,
 			Orb = true,
 			PopStars = true,
 			WTs = true,
 			Thorn = true,
 			WarningDisk = true,
 			Giftbox = true,
+			Spotlight = true,
+			ShadowDisc = true,
+			Crosshair = true,
+			BalloonBody = true,
+			Gumdrop = true,
+			TornadoInstance = true,
+			Gust = true,
+			Claw = true,
 		}
 
+		function beesmas26.isAnomalyEnabled(kind)
+			local bees = state.bees or 0
+			if kind == "Bramble" then
+				return cfg.toys.autobramble == true and bees >= 15
+			elseif kind == "Sunflower" then
+				return cfg.toys.autosunflower == true
+			elseif kind == "Bamboo" then
+				return cfg.toys.autobamboo == true and bees >= 5
+			else
+				return cfg.toys.autojoinanomaly == true
+			end
+		end
+
 		function beesmas26.noteAnomaly(kind, fieldName, phase, extra)
+			if not kind or kind == "" then
+				return
+			end
 			local nowC = os.clock()
-			local cur = beesmas26.activeAnomaly
-			if not cur or cur.kind ~= kind then
+			local act = type(extra) == "table" and extra.Action or nil
+			local cur = beesmas26.activeAnomalies[kind]
+			if kind == "Bamboo" and act == "Start" then
+				beesmas26.claimedBambooEndTime = 0
+				beesmas26.claimedBambooTokenPos = nil
+				cur = nil
+			elseif kind == "Bamboo" and beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime and act ~= "End" then
+				if not cur then
+					return
+				end
+			end
+			if not cur then
 				cur = {
 					kind = kind,
 					field = fieldName,
@@ -7862,10 +7902,18 @@ do
 					level = kind == "Sunflower" and 1 or nil,
 					beamCount = kind == "Sunflower" and 5 or nil,
 					lastBurn = 0,
+					status = kind == "Bamboo" and "Locked" or nil,
+					tokenUp = false,
+					onShoots = false,
+					tokenPos = nil,
+					centre = nil,
+					spring = nil,
+					shootName = nil,
+					claimed = false,
 					sawWorldFolder = false,
 					worldGoneAt = nil,
 				}
-				beesmas26.activeAnomaly = cur
+				beesmas26.activeAnomalies[kind] = cur
 			else
 				cur.lastEvent = nowC
 				if fieldName and fieldName ~= "" then
@@ -7873,7 +7921,6 @@ do
 				end
 			end
 			if kind == "Sunflower" and type(extra) == "table" then
-				local act = extra.Action
 				if act == "Start" then
 					cur.goodBeam = 1
 					cur.level = 1
@@ -7881,6 +7928,9 @@ do
 					cur.groundY = tonumber(extra.GroundY) or 3.5
 					local rem = tonumber(extra.TimeLeft) or tonumber(extra.Duration) or 180
 					cur.endAt = nowC + rem + 12
+					cur.phase = "active"
+					cur.lootUntil = nil
+					cur.worldGoneAt = nil
 				elseif act == "Level" then
 					if tonumber(extra.Good) then
 						cur.goodBeam = tonumber(extra.Good)
@@ -7896,6 +7946,52 @@ do
 						cur.goodBeam = tonumber(extra.Beam)
 					end
 				end
+			elseif kind == "Bamboo" and type(extra) == "table" then
+				if act == "Start" then
+					cur.status = type(extra.Status) == "string" and extra.Status or "Locked"
+					cur.tokenUp = extra.TokenUp == true
+					cur.onShoots = false
+					if typeof(extra.TokenPos) == "Vector3" then
+						cur.tokenPos = extra.TokenPos
+					end
+					if typeof(extra.Centre) == "Vector3" then
+						cur.centre = extra.Centre
+					end
+					if type(extra.Spring) == "table" then
+						cur.spring = extra.Spring
+					end
+					if type(extra.ShootName) == "string" then
+						cur.shootName = extra.ShootName
+					end
+					local rem = tonumber(extra.Duration) or 180
+					cur.endAt = nowC + rem + 12
+					cur.phase = "active"
+					cur.lootUntil = nil
+					cur.claimed = false
+					cur.worldGoneAt = nil
+				elseif act == "State" then
+					if type(extra.Status) == "string" then
+						cur.status = extra.Status
+					end
+					if extra.TokenUp ~= nil then
+						cur.tokenUp = extra.TokenUp == true
+					end
+					if extra.OnShoots ~= nil then
+						cur.onShoots = extra.OnShoots == true
+					end
+					if cur.status == "Claimed" and not cur.claimed then
+						cur.claimed = true
+						local remSec = math.clamp((cur.endAt or (nowC + 180)) - nowC, 20, 200)
+						beesmas26.claimedBambooEndTime = nowC + remSec
+						beesmas26.claimedBambooTokenPos = cur.tokenPos
+						cur.phase = "loot"
+						cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 10)
+						cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+					end
+				elseif act == "End" then
+					beesmas26.claimedBambooEndTime = 0
+					beesmas26.claimedBambooTokenPos = nil
+				end
 			end
 			if phase == "endshow" then
 				local untilPop = (type(extra) == "table" and tonumber(extra.UntilPop)) or 3.25
@@ -7904,7 +8000,7 @@ do
 				cur.lootUntil = cur.popAt + 26
 				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
 			elseif phase == "loot" then
-				local lootDur = kind == "Bramble" and 26 or (kind == "Sunflower" and 24 or 20)
+				local lootDur = kind == "Bramble" and 26 or (kind == "Sunflower" and 24 or (kind == "Bamboo" and 12 or 20))
 				cur.phase = "loot"
 				cur.lootUntil = math.max(cur.lootUntil or 0, nowC + lootDur)
 				cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
@@ -7914,71 +8010,131 @@ do
 			if type(extra) == "table" and typeof(extra.At) == "Vector3" then
 				cur.dangerPos[extra.At] = nowC + 2.2
 			end
+			beesmas26.activeAnomaly = cur
 			if beesmas26.refreshUi then
 				pcall(beesmas26.refreshUi)
 			end
 		end
 
-		function beesmas26.getActiveAnomaly()
-			local cur = beesmas26.activeAnomaly
-			if not cur then
-				local hap = workspace:FindFirstChild("Happenings")
-				local sfFolder = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
-				if sfFolder and #sfFolder:GetChildren() > 0 then
-					beesmas26.noteAnomaly("Sunflower", "Sunflower Field", "active")
-					cur = beesmas26.activeAnomaly
-					if cur then
-						cur.goodBeam = nil
-						cur.sawWorldFolder = true
+		function beesmas26.getActiveAnomaly(onlyEnabled)
+			local nowC = os.clock()
+			local hap = workspace:FindFirstChild("Happenings")
+			local particles = workspace:FindFirstChild("Particles")
+
+			local sfHap = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
+			local sfLoc = particles and particles:FindFirstChild("SunflowerBeamsAnomalyLocal")
+			local hasSfWorld = (sfHap ~= nil and #sfHap:GetChildren() > 0) or (sfLoc ~= nil and #sfLoc:GetChildren() > 0)
+			if hasSfWorld and not beesmas26.activeAnomalies.Sunflower then
+				beesmas26.noteAnomaly("Sunflower", "Sunflower Field", "active")
+				local sf = beesmas26.activeAnomalies.Sunflower
+				if sf then
+					sf.goodBeam = nil
+					sf.sawWorldFolder = true
+				end
+			end
+
+			local bmHap = hap and hap:FindFirstChild("BambooMinigame")
+			local bmTok = particles and particles:FindFirstChild("BambooMinigameToken")
+			local hasBmWorld = (bmHap ~= nil and #bmHap:GetChildren() > 0) or (bmTok ~= nil)
+			if not hasBmWorld and beesmas26.claimedBambooEndTime and beesmas26.claimedBambooEndTime > 0 then
+				beesmas26.claimedBambooEndTime = 0
+				beesmas26.claimedBambooTokenPos = nil
+			end
+			if hasBmWorld and not beesmas26.activeAnomalies.Bamboo then
+				if not (beesmas26.claimedBambooEndTime and nowC < beesmas26.claimedBambooEndTime) then
+					beesmas26.noteAnomaly("Bamboo", "Bamboo Field", "active")
+					local bm = beesmas26.activeAnomalies.Bamboo
+					if bm then
+						bm.sawWorldFolder = true
+						bm.tokenUp = bmTok ~= nil
+						if bmTok and bmTok:IsA("BasePart") then
+							bm.tokenPos = bmTok.Position
+						end
+						local bmLock = particles and particles:FindFirstChild("BambooMinigameLock")
+						bm.status = (bmTok and not bmLock) and "Unlocked" or "Locked"
+					end
+				end
+			end
+
+			local removedAny = false
+			for kind, cur in pairs(beesmas26.activeAnomalies) do
+				if cur.phase == "endshow" and cur.popAt and nowC >= cur.popAt then
+					cur.phase = "loot"
+				end
+				if cur.phase == "loot" then
+					if cur.lootUntil and nowC >= cur.lootUntil then
+						beesmas26.activeAnomalies[kind] = nil
+						removedAny = true
 					end
 				else
-					return nil
-				end
-			end
-			local nowC = os.clock()
-			if cur.phase == "endshow" and cur.popAt and nowC >= cur.popAt then
-				cur.phase = "loot"
-			end
-			if cur.phase == "loot" then
-				if cur.lootUntil and nowC >= cur.lootUntil then
-					beesmas26.activeAnomaly = nil
-					if beesmas26.refreshUi then
-						pcall(beesmas26.refreshUi)
-					end
-					return nil
-				end
-				return cur
-			end
-			if cur.kind == "Sunflower" then
-				local hap = workspace:FindFirstChild("Happenings")
-				local sfFolder = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
-				local hasBeams = sfFolder ~= nil and #sfFolder:GetChildren() > 0
-				if hasBeams then
-					cur.sawWorldFolder = true
-					cur.worldGoneAt = nil
-					cur.lastEvent = nowC
-				elseif cur.sawWorldFolder then
-					if not cur.worldGoneAt then
-						cur.worldGoneAt = nowC
-					elseif nowC - cur.worldGoneAt >= 2.5 then
-						cur.phase = "loot"
-						cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 24)
-						cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
-						if beesmas26.refreshUi then
-							pcall(beesmas26.refreshUi)
+					if kind == "Sunflower" then
+						if hasSfWorld then
+							cur.sawWorldFolder = true
+							cur.worldGoneAt = nil
+							cur.lastEvent = nowC
+						elseif cur.sawWorldFolder then
+							if not cur.worldGoneAt then
+								cur.worldGoneAt = nowC
+							elseif nowC - cur.worldGoneAt >= 2.5 then
+								cur.phase = "loot"
+								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 24)
+								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+							end
 						end
-						return cur
+					elseif kind == "Bamboo" then
+						if hasBmWorld then
+							cur.sawWorldFolder = true
+							cur.worldGoneAt = nil
+							cur.lastEvent = nowC
+							if bmTok and bmTok:IsA("BasePart") then
+								cur.tokenPos = bmTok.Position
+								cur.tokenUp = true
+							end
+						elseif cur.sawWorldFolder then
+							if not cur.worldGoneAt then
+								cur.worldGoneAt = nowC
+							elseif nowC - cur.worldGoneAt >= 2.5 then
+								cur.phase = "loot"
+								cur.lootUntil = math.max(cur.lootUntil or 0, nowC + 12)
+								cur.endAt = math.max(cur.endAt or 0, cur.lootUntil + 5)
+							end
+						end
+					end
+					local idleMax = (kind == "Bamboo" and not cur.sawWorldFolder) and 75 or 45
+					if cur.phase ~= "loot" and ((cur.endAt and nowC >= cur.endAt) or (cur.lastEvent and nowC - cur.lastEvent > idleMax)) then
+						beesmas26.activeAnomalies[kind] = nil
+						removedAny = true
 					end
 				end
 			end
-			if (cur.endAt and nowC >= cur.endAt) or (cur.lastEvent and nowC - cur.lastEvent > 45) then
-				beesmas26.activeAnomaly = nil
-				if beesmas26.refreshUi then
-					pcall(beesmas26.refreshUi)
+
+			local prioRank = { Sunflower = 3, Bramble = 2, Bamboo = 1 }
+			local bestEnabled, bestEnabledScore = nil, -1
+			local bestAny, bestAnyScore = nil, -1
+			for kind, cur in pairs(beesmas26.activeAnomalies) do
+				local score = (prioRank[kind] or 0) * 10
+				if cur.phase == "endshow" or cur.phase == "loot" then
+					score += 100
 				end
-				return nil
+				if beesmas26.currentRunKind == kind then
+					score += 50
+				end
+				if beesmas26.isAnomalyEnabled(kind) and score > bestEnabledScore then
+					bestEnabledScore = score
+					bestEnabled = cur
+				end
+				if score > bestAnyScore then
+					bestAnyScore = score
+					bestAny = cur
+				end
 			end
-			return cur
+
+			local chosen = onlyEnabled and bestEnabled or (bestEnabled or bestAny)
+			beesmas26.activeAnomaly = chosen
+			if removedAny and beesmas26.refreshUi then
+				pcall(beesmas26.refreshUi)
+			end
+			return chosen
 		end
 
 		function beesmas26.buildLiveWorldSnapshot()
@@ -8184,7 +8340,7 @@ do
 
 		function beesmas26.stopAnomalyCapture(notifyDone)
 			beesmas26.captureActive = false
-			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapPoppable", "anomalyCapBrickBlooms", "anomalyCapRunes", "anomalyCapGui" }) do
+			for _, key in ipairs({ "anomalyCapWS", "anomalyCapParticles", "anomalyCapHappenings", "anomalyCapBamboo", "anomalyCapPoppable", "anomalyCapBrickBlooms", "anomalyCapRunes", "anomalyCapGui" }) do
 				connections:Cancel(key)
 			end
 			for _, c in ipairs(workspace:GetChildren()) do
@@ -8241,10 +8397,10 @@ do
 							if ignoredNames[n] then
 								return
 							end
-							if label == "Particles" or label == "PoppablePlants" or label == "BrickBlooms" then
+							if label == "Particles" or label == "PoppablePlants" or label == "BrickBlooms" or label == "WS" then
 								local pKey = label .. "_" .. n
 								beesmas26.captureNoiseCount[pKey] = (beesmas26.captureNoiseCount[pKey] or 0) + 1
-								if beesmas26.captureNoiseCount[pKey] > (label == "Particles" and 6 or 10) then
+								if beesmas26.captureNoiseCount[pKey] > (label == "Particles" and 6 or (label == "WS" and 8 or 10)) then
 									return
 								end
 							end
@@ -8255,6 +8411,9 @@ do
 								end
 							end
 							pushAnomalyLine("ADD " .. label .. "." .. n .. "[" .. c.ClassName .. "] pos=" .. fmtInstPos(c) .. (#kids > 0 and (" kids=" .. table.concat(kids, ",")) or ""))
+							if label == "Happenings" and n == "BambooMinigame" then
+								watchCap("anomalyCapBamboo", "BambooMinigame", c)
+							end
 						end)
 					end))
 				end
@@ -8263,6 +8422,7 @@ do
 				watchCap("anomalyCapWS", "WS", workspace)
 				watchCap("anomalyCapParticles", "Particles", workspace:FindFirstChild("Particles"))
 				watchCap("anomalyCapHappenings", "Happenings", hap)
+				watchCap("anomalyCapBamboo", "BambooMinigame", hap and hap:FindFirstChild("BambooMinigame"))
 				watchCap("anomalyCapPoppable", "PoppablePlants", hap and hap:FindFirstChild("PoppablePlants"))
 				watchCap("anomalyCapBrickBlooms", "BrickBlooms", hap and hap:FindFirstChild("BrickBlooms"))
 				watchCap("anomalyCapRunes", "PlayerRunes", workspace:FindFirstChild("PlayerRunes"))
@@ -10813,7 +10973,8 @@ do
 			if not tracked or not state or humanoid.Health <= 0 then return end
 			if tokenSys.map[entry.ID] ~= info then return true end
 			local now = os.clock()
-			if state.beesmas26 and state.beesmas26.activeAnomaly and state.beesmas26.activeAnomaly.kind == "Sunflower" and (now - (state.beesmas26.activeAnomaly.lastBurn or 0)) < 0.25 then
+			local sfAnom = state.beesmas26 and ((state.beesmas26.activeAnomalies and state.beesmas26.activeAnomalies.Sunflower) or (state.beesmas26.activeAnomaly and state.beesmas26.activeAnomaly.kind == "Sunflower" and state.beesmas26.activeAnomaly))
+			if sfAnom and (now - (sfAnom.lastBurn or 0)) < 0.25 then
 				humanoid:Move(Vector3.zero, false)
 				return false
 			end
@@ -11169,6 +11330,13 @@ do
 				fireJumpOnce()
 				return waitGliderState(false, 0.08)
 			end
+		end
+
+		gNav.hasActiveGlider = hasActiveGlider
+		gNav.isAirborne = isAirborne
+		gNav.setGliderState = setGliderState
+		gNav.hasGlider = function()
+			return gNav.getTool() ~= nil
 		end
 
 		function gNav.getTool()
@@ -69475,9 +69643,11 @@ do
 		local ROSEBUD_CENTER = Vector3.new(-330, 20, 126)
 		local ANOMALY_LOOT_IDS = {
 			"2495935291", -- Red Extract
+			"2495936060", -- Blue Extract
 			"2314214749", -- Stinger
 			"2545746569", -- Oil
 			"1952682401", -- Sunflower Seed
+			"2028453802", -- Blueberry
 			"8277778300", -- Soft Wax
 			"8277780065", -- Hard Wax
 			"8277781666", -- Caustic Wax
@@ -69491,6 +69661,452 @@ do
 			"1952679735", -- Strawberry
 			"2542899798", -- Glitter
 		}
+
+		local cachedBambooJumpFn = nil
+		local cachedBambooJumpCheckAt = 0
+
+		local function getBambooJumpFn()
+			if not getconnections then
+				return nil
+			end
+			local nowC = os.clock()
+			if cachedBambooJumpFn and nowC - cachedBambooJumpCheckAt < 3 then
+				return cachedBambooJumpFn
+			end
+			cachedBambooJumpCheckAt = nowC
+			cachedBambooJumpFn = nil
+			pcall(function()
+				for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
+					if conn then
+						if not conn.Enabled and conn.Enable then
+							pcall(conn.Enable, conn)
+						end
+						if conn.Function and debug and debug.info then
+							local src = ""
+							pcall(function()
+								src = tostring(debug.info(conn.Function, "sl") or "")
+							end)
+							if string.find(src, "BambooMinigame", 1, true) then
+								cachedBambooJumpFn = conn.Function
+								break
+							end
+						end
+					end
+				end
+			end)
+			return cachedBambooJumpFn
+		end
+
+		local function triggerBambooSpringJump(hum, allowNormalJump)
+			local bmFn = getBambooJumpFn()
+			if bmFn then
+				pcall(bmFn)
+			end
+			if allowNormalJump and hum and hum.Health > 0 then
+				local okEn, canJump = pcall(hum.GetStateEnabled, hum, Enum.HumanoidStateType.Jumping)
+				if not okEn or canJump then
+					hum.Jump = true
+				end
+			end
+		end
+
+		local function setBambooGlider(want)
+			local gNav = state.gliderNav
+			if not gNav or not gNav.hasGlider or not gNav.hasGlider() then
+				return false
+			end
+			local isOpen = gNav.hasActiveGlider and gNav.hasActiveGlider() or false
+			if want and not isOpen then
+				pcall(gNav.setGliderState, true)
+				return true
+			elseif not want and isOpen then
+				pcall(gNav.setGliderState, false)
+				return true
+			end
+			return false
+		end
+
+		local function readBambooState(anom)
+			local hap = workspace:FindFirstChild("Happenings")
+			local bmFolder = hap and hap:FindFirstChild("BambooMinigame")
+			local particles = workspace:FindFirstChild("Particles")
+			local bmTok = particles and particles:FindFirstChild("BambooMinigameToken")
+			local bmLock = particles and particles:FindFirstChild("BambooMinigameLock")
+
+			local solidShoots, growingShoots = {}, {}
+			if bmFolder then
+				for _, child in ipairs(bmFolder:GetChildren()) do
+					if child:IsA("Model") or child:IsA("BasePart") then
+						local plat = child:IsA("BasePart") and child
+							or child:FindFirstChild("Platform")
+							or child:FindFirstChild("Top")
+							or child:FindFirstChild("Cap")
+						if plat and plat:IsA("BasePart") then
+							local solidAttr = child:GetAttribute("Solid")
+							local isSolid = (solidAttr == true) or (solidAttr == nil and plat.CanCollide == true)
+							local shootId = tonumber(child:GetAttribute("ShootID")) or tonumber(string.match(child.Name, "%d+")) or 0
+							local needVal = tonumber(child:GetAttribute("Need")) or 0
+							local topY = plat.Position.Y + plat.Size.Y * 0.5
+							local rad = math.max(2.0, math.max(plat.Size.X, plat.Size.Z) * 0.5)
+							local item = {
+								model = child,
+								plat = plat,
+								pos = Vector3.new(plat.Position.X, topY, plat.Position.Z),
+								topY = topY,
+								radius = rad,
+								shootId = shootId,
+								need = needVal,
+								solid = isSolid,
+							}
+							if isSolid then
+								table.insert(solidShoots, item)
+							else
+								table.insert(growingShoots, item)
+							end
+						end
+					end
+				end
+			end
+
+			table.sort(solidShoots, function(a, b)
+				if math.abs(a.topY - b.topY) > 0.2 then
+					return a.topY < b.topY
+				end
+				return a.shootId < b.shootId
+			end)
+			for i, s in ipairs(solidShoots) do
+				s.idx = i
+			end
+
+			local tokenPos = (bmTok and bmTok:IsA("BasePart")) and bmTok.Position or (anom and anom.tokenPos) or nil
+			local status = anom and anom.status or nil
+			if not status or status == "" then
+				status = (bmTok and not bmLock) and "Unlocked" or "Locked"
+			elseif status == "Locked" and bmTok and not bmLock and #solidShoots > 0 and #growingShoots == 0 then
+				status = "Unlocked"
+			end
+
+			return {
+				solidShoots = solidShoots,
+				growingShoots = growingShoots,
+				tokenPos = tokenPos,
+				tokenPart = bmTok,
+				lockPart = bmLock,
+				status = status,
+				isUnlocked = status == "Unlocked",
+				isClaimed = status == "Claimed",
+			}
+		end
+
+		local function planBambooRoute(solidShoots, tokenPos, springRise, hasGlider)
+			local n = #solidShoots
+			local distToTok, costToTok, nextStep = {}, {}, {}
+			for i = 1, n do
+				distToTok[i] = math.huge
+				costToTok[i] = math.huge
+				nextStep[i] = nil
+			end
+			if n == 0 or not tokenPos then
+				return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep }
+			end
+
+			local maxTokUp = math.clamp(springRise * 1.30, 24, 48)
+			local maxTokXZ = hasGlider and 62 or 34
+			local maxStepUp = math.clamp(springRise * 1.18, 20, 42)
+			local maxStepXZ = 38
+
+			local function relax(tokUp, tokXZ, stepUp, stepXZ)
+				for i = 1, n do
+					local s = solidShoots[i]
+					local dy = tokenPos.Y - s.topY
+					local dxz = horizDistXZ(s.pos, tokenPos)
+					if dy <= tokUp and dxz <= tokXZ then
+						local c = dxz + math.max(0, dy) * 0.5
+						if 1 < distToTok[i] or (1 == distToTok[i] and c < costToTok[i]) then
+							distToTok[i] = 1
+							costToTok[i] = c
+							nextStep[i] = 0
+						end
+					end
+				end
+				for _ = 1, math.min(n, 16) do
+					local changed = false
+					for i = 1, n do
+						local si = solidShoots[i]
+						for j = 1, n do
+							if j ~= i and distToTok[j] < math.huge then
+								local sj = solidShoots[j]
+								local dy = sj.topY - si.topY
+								if dy > 0.4 and dy <= stepUp then
+									local dxz = horizDistXZ(si.pos, sj.pos)
+									if dxz <= stepXZ then
+										local nd = distToTok[j] + 1
+										local nc = costToTok[j] + dxz + dy * 0.4
+										if nd < distToTok[i] or (nd == distToTok[i] and nc < costToTok[i]) then
+											distToTok[i] = nd
+											costToTok[i] = nc
+											nextStep[i] = j
+											changed = true
+										end
+									end
+								end
+							end
+						end
+					end
+					if not changed then
+						break
+					end
+				end
+			end
+
+			relax(maxTokUp, maxTokXZ, maxStepUp, maxStepXZ)
+
+			local anyReachable = false
+			for i = 1, n do
+				if distToTok[i] < math.huge then
+					anyReachable = true
+					break
+				end
+			end
+			if not anyReachable then
+				-- Guarantee fallback route from tallest shoot(s) to Token
+				local bestTop = n
+				distToTok[bestTop] = 1
+				costToTok[bestTop] = horizDistXZ(solidShoots[bestTop].pos, tokenPos)
+				nextStep[bestTop] = 0
+				relax(65, 90, 52, 68)
+			end
+
+			return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep }
+		end
+
+		local function stepBambooClimb(anom, bmState, climbMem, bfBounds)
+			local hum = getHumanoid()
+			local root = getRootPart()
+			if not hum or not root or hum.Health <= 0 then
+				return
+			end
+			local tokenPos = bmState.tokenPos
+			local solidShoots = bmState.solidShoots
+			if not tokenPos or #solidShoots == 0 then
+				return
+			end
+
+			local nowC = os.clock()
+			local myPos = root.Position
+			local vel = root.AssemblyLinearVelocity
+			local feetY = myPos.Y - 3.0
+			local groundY = bfBounds and (bfBounds.y - 3) or 19.7
+			local gNav = state.gliderNav
+			local hasGlider = gNav and gNav.hasGlider and gNav.hasGlider() or false
+			local isAir = gNav and gNav.isAirborne and gNav.isAirborne(hum) or (hum.FloorMaterial == Enum.Material.Air)
+
+			local grav = math.max(1, workspace.Gravity or 196.2)
+			local jp = (hum.UseJumpPower ~= false) and (hum.JumpPower or 65) or math.sqrt(2 * grav * (hum.JumpHeight or 7.2))
+			local normalJumpH = (jp * jp) / (2 * grav)
+			local springCfg = anom and anom.spring or nil
+			local springRise = math.max(normalJumpH + 10, tonumber(springCfg and (springCfg.Height or springCfg.LastHeight)) or 26)
+
+			-- A. Direct Token Grab when already at/near Token elevation
+			local dTokXZ = horizDistXZ(myPos, tokenPos)
+			local dTokY = tokenPos.Y - myPos.Y
+			if dTokXZ <= (hasGlider and 52 or 22) and (myPos.Y >= tokenPos.Y - 5.5 or (vel.Y > 14 and myPos.Y >= tokenPos.Y - 12)) then
+				hum:Move(Vector3.zero, false)
+				hum:MoveTo(tokenPos)
+				logger.observe("Bamboo -> Token", 0.5, tokenPos)
+				if dTokXZ <= 4.0 and myPos.Y > tokenPos.Y + 2.5 then
+					setBambooGlider(false)
+				elseif hasGlider and dTokXZ > 5.5 and vel.Y < 4 and myPos.Y >= tokenPos.Y - 4.5 and isAir then
+					setBambooGlider(true)
+				end
+				return
+			end
+
+			local route = planBambooRoute(solidShoots, tokenPos, springRise, hasGlider)
+
+			-- B. Detect if standing on or descending onto any solid shoot
+			local onShoot, descShoot = nil, nil
+			for i = #solidShoots, 1, -1 do
+				local s = solidShoots[i]
+				local dxz = horizDistXZ(myPos, s.pos)
+				local dyFeet = feetY - s.topY
+				if dxz <= s.radius + 2.2 and dyFeet >= -2.5 and dyFeet <= 3.8 and vel.Y <= 14 then
+					onShoot = s
+					break
+				elseif not descShoot and dxz <= s.radius + 2.6 and dyFeet > 3.8 and dyFeet <= 13 and vel.Y < -2 then
+					descShoot = s
+				end
+			end
+
+			-- C. Descending onto a shoot -> close Glider and prime JumpWindow for max spring bounce
+			if descShoot and not onShoot then
+				setBambooGlider(false)
+				if nowC - (climbMem.lastSpringFire or 0) >= 0.09 then
+					climbMem.lastSpringFire = nowC
+					triggerBambooSpringJump(hum, false)
+				end
+				local nextIdx = route.nextStep[descShoot.idx]
+				if nextIdx ~= nil then
+					climbMem.launchTarget = nextIdx == 0
+						and { pos = tokenPos, radius = 3.5, isToken = true, topY = tokenPos.Y }
+						or solidShoots[nextIdx]
+					climbMem.launchUntil = nowC + 3.2
+				end
+				if horizDistXZ(myPos, descShoot.pos) <= math.max(1.5, descShoot.radius * 0.45) then
+					hum:MoveTo(myPos)
+				else
+					hum:MoveTo(descShoot.pos)
+				end
+				logger.observe("Bamboo Land #" .. tostring(descShoot.shootId), 0.5, descShoot.pos)
+				return
+			end
+
+			-- D. Standing on a shoot -> trigger spring bounce toward next higher shoot or Token
+			if onShoot then
+				setBambooGlider(false)
+				if climbMem.lastShootId ~= onShoot.shootId then
+					climbMem.lastShootId = onShoot.shootId
+					climbMem.onShootSince = nowC
+				end
+				local nextIdx = route.nextStep[onShoot.idx]
+				local nextObj = nil
+				if nextIdx == 0 then
+					nextObj = { pos = tokenPos, radius = 3.5, isToken = true, topY = tokenPos.Y }
+				elseif nextIdx and solidShoots[nextIdx] then
+					nextObj = solidShoots[nextIdx]
+				else
+					nextObj = { pos = tokenPos, radius = 3.5, isToken = true, topY = tokenPos.Y }
+				end
+				climbMem.launchTarget = nextObj
+				climbMem.launchUntil = nowC + 3.2
+
+				if nowC - (climbMem.lastSpringFire or 0) >= 0.09 then
+					climbMem.lastSpringFire = nowC
+					local okEn, canJump = pcall(hum.GetStateEnabled, hum, Enum.HumanoidStateType.Jumping)
+					local shouldHop = (not okEn or canJump) and math.abs(vel.Y) < 4 and (nowC - (climbMem.onShootSince or nowC)) > 0.20
+					triggerBambooSpringJump(hum, shouldHop)
+				end
+
+				local dwell = nowC - (climbMem.onShootSince or nowC)
+				if math.abs(vel.Y) < 3 and dwell > 0.45 and (nowC - (climbMem.lastSpacePulse or 0)) > 0.45 and not isAir then
+					climbMem.lastSpacePulse = nowC
+					pcall(function()
+						VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+						task.delay(0.05, function()
+							pcall(VirtualInputManager.SendKeyEvent, VirtualInputManager, false, Enum.KeyCode.Space, false, game)
+						end)
+					end)
+				end
+
+				-- Stay centered on shoot while biasing slightly toward next target; if stalled > 2.2s step off to re-enter
+				if dwell > 2.2 then
+					hum:MoveTo(nextObj.pos)
+				else
+					local toNext = Vector3.new(nextObj.pos.X - onShoot.pos.X, 0, nextObj.pos.Z - onShoot.pos.Z)
+					local bias = toNext.Magnitude > 0.1 and (toNext.Unit * math.min(onShoot.radius * 0.35, 1.8)) or Vector3.zero
+					local holdPos = Vector3.new(onShoot.pos.X + bias.X, onShoot.topY, onShoot.pos.Z + bias.Z)
+					if horizDistXZ(myPos, holdPos) > 1.2 then
+						hum:MoveTo(holdPos)
+					else
+						hum:MoveTo(myPos)
+					end
+				end
+				logger.observe("Bamboo Bounce #" .. tostring(onShoot.shootId), 0.5, onShoot.pos)
+				return
+			end
+
+			-- E. Airborne after bouncing -> steer cleanly to launchTarget with mid-air bullseye brake
+			if feetY > groundY + 3.5 and climbMem.launchTarget and nowC < (climbMem.launchUntil or 0) then
+				local tgt = climbMem.launchTarget
+				local dTgtXZ = horizDistXZ(myPos, tgt.pos)
+				if tgt.isToken then
+					hum:Move(Vector3.zero, false)
+					hum:MoveTo(tokenPos)
+					if hasGlider and vel.Y < 4 and myPos.Y >= tokenPos.Y - 4.5 and dTgtXZ > 5.0 and isAir then
+						setBambooGlider(true)
+					elseif dTgtXZ <= 4.0 and myPos.Y > tokenPos.Y + 2.5 then
+						setBambooGlider(false)
+					end
+					logger.observe("Bamboo Air -> Token", 0.5, tokenPos)
+					return
+				else
+					setBambooGlider(false)
+					if dTgtXZ <= math.max(1.6, (tgt.radius or 3) * 0.45) then
+						hum:MoveTo(myPos)
+						if vel.Y < -1 and feetY <= tgt.topY + 12 and (nowC - (climbMem.lastSpringFire or 0)) >= 0.09 then
+							climbMem.lastSpringFire = nowC
+							triggerBambooSpringJump(hum, false)
+						end
+					else
+						hum:MoveTo(tgt.pos)
+					end
+					logger.observe("Bamboo Air -> #" .. tostring(tgt.shootId), 0.5, tgt.pos)
+					return
+				end
+			end
+
+			-- F. On the ground -> pick best jumpable entry shoot and launch cleanly onto its Platform
+			setBambooGlider(false)
+			climbMem.lastShootId = nil
+			local entryShoot, bestScore = nil, math.huge
+			for i = 1, #solidShoots do
+				local s = solidShoots[i]
+				local heightDelta = s.topY - groundY
+				local hops = route.distToTok[i] or math.huge
+				if heightDelta <= normalJumpH + 2.8 and hops < math.huge then
+					local sc = hops * 100 - heightDelta * 3 + horizDistXZ(myPos, s.pos) * 0.35
+					if sc < bestScore then
+						bestScore = sc
+						entryShoot = s
+					end
+				end
+			end
+			if not entryShoot then
+				for i = 1, #solidShoots do
+					if (route.distToTok[i] or math.huge) < math.huge then
+						entryShoot = solidShoots[i]
+						break
+					end
+				end
+			end
+			entryShoot = entryShoot or solidShoots[1]
+
+			local dEntryXZ = horizDistXZ(myPos, entryShoot.pos)
+			if nowC - (climbMem.lastGroundTryAt or 0) > 2.4 then
+				climbMem.lastGroundTryAt = nowC
+				climbMem.approachAngleIdx = ((climbMem.approachAngleIdx or 0) + 1) % 6
+			end
+
+			if dEntryXZ < entryShoot.radius + 2.3 and not isAir then
+				-- Too close under the bamboo cap -> back out slightly to get a clean jump arc
+				local ang = (climbMem.approachAngleIdx or 0) * (math.pi / 3)
+				local away = Vector3.new(myPos.X - entryShoot.pos.X, 0, myPos.Z - entryShoot.pos.Z)
+				local dir = away.Magnitude > 0.2 and away.Unit or Vector3.new(math.cos(ang), 0, math.sin(ang))
+				if (climbMem.approachAngleIdx or 0) > 0 then
+					local c, sn = math.cos(ang), math.sin(ang)
+					dir = Vector3.new(dir.X * c - dir.Z * sn, 0, dir.X * sn + dir.Z * c)
+				end
+				local backPos = clampPosToBounds(Vector3.new(
+					entryShoot.pos.X + dir.X * (entryShoot.radius + 7.5),
+					bfBounds and bfBounds.y or myPos.Y,
+					entryShoot.pos.Z + dir.Z * (entryShoot.radius + 7.5)
+				), bfBounds)
+				hum:MoveTo(backPos)
+				logger.observe("Bamboo Approach #" .. tostring(entryShoot.shootId), 0.5, backPos)
+			elseif dEntryXZ <= entryShoot.radius + 11.5 then
+				hum:MoveTo(entryShoot.pos)
+				if not isAir and (nowC - (climbMem.lastSpringFire or 0)) >= 0.22 then
+					climbMem.lastSpringFire = nowC
+					triggerBambooSpringJump(hum, true)
+					climbMem.launchTarget = entryShoot
+					climbMem.launchUntil = nowC + 2.0
+				end
+				logger.observe("Bamboo Jump -> #" .. tostring(entryShoot.shootId), 0.5, entryShoot.pos)
+			else
+				hum:MoveTo(entryShoot.pos)
+				logger.observe("Bamboo Entry #" .. tostring(entryShoot.shootId), 0.5, entryShoot.pos)
+			end
+		end
 
 		local function horizDistXZ(a, b)
 			local dx, dz = a.X - b.X, a.Z - b.Z
@@ -69943,13 +70559,14 @@ do
 		end
 
 		b26.runAnomaly = function()
-			local anom = b26.getActiveAnomaly()
+			local anom = b26.getActiveAnomaly(true)
 			if not anom or state.stop then
 				return
 			end
 			local enabledForKind = (anom.kind == "Bramble" and cfg.toys.autobramble)
 				or (anom.kind == "Sunflower" and cfg.toys.autosunflower)
-				or (anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and cfg.toys.autojoinanomaly)
+				or (anom.kind == "Bamboo" and cfg.toys.autobamboo)
+				or (anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and anom.kind ~= "Bamboo" and cfg.toys.autojoinanomaly)
 			if not enabledForKind then
 				return
 			end
@@ -69969,8 +70586,10 @@ do
 				enabledBloomsHere = true
 			end
 
+			b26.currentRunKind = anom.kind
 			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
 			local lastDodge = 0
+			local bambooClimbMem = {}
 			local okRun, errRun = pcall(function()
 				while true do
 					if not RunService.Heartbeat:Wait() then
@@ -69979,15 +70598,18 @@ do
 					if state.stop then
 						break
 					end
-					anom = b26.getActiveAnomaly()
+					anom = b26.getActiveAnomaly(true)
 					if not anom then
 						break
 					end
+					b26.currentRunKind = anom.kind
 					if anom.kind == "Bramble" and not cfg.toys.autobramble then
 						break
 					elseif anom.kind == "Sunflower" and not cfg.toys.autosunflower then
 						break
-					elseif anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and not cfg.toys.autojoinanomaly then
+					elseif anom.kind == "Bamboo" and not cfg.toys.autobamboo then
+						break
+					elseif anom.kind ~= "Bramble" and anom.kind ~= "Sunflower" and anom.kind ~= "Bamboo" and not cfg.toys.autojoinanomaly then
 						break
 					end
 
@@ -70120,6 +70742,50 @@ do
 								end
 							end
 						end
+					elseif anom.kind == "Bamboo" then
+						if anom.phase == "loot" then
+							setBambooGlider(false)
+							farmStep({ loot = true, loot2 = true, skipoverlap = true })
+						else
+							local bmState = readBambooState(anom)
+							if bmState.isClaimed then
+								setBambooGlider(false)
+								anom.phase = "loot"
+								anom.lootUntil = math.max(anom.lootUntil or 0, os.clock() + 10)
+								farmStep({ loot = true, loot2 = true, skipoverlap = true })
+							elseif bmState.isUnlocked and bmState.tokenPos and #bmState.solidShoots > 0 then
+								local bfPart = workspace.FlowerZones:FindFirstChild("Bamboo Field")
+								local bfBounds = getFieldBoundsXZ(bfPart)
+								stepBambooClimb(anom, bmState, bambooClimbMem, bfBounds)
+							else
+								setBambooGlider(false)
+								if shouldConvert() then
+									convertHoney()
+								else
+									local farmOrigin = anom.centre
+									local root = getRootPart()
+									if #bmState.growingShoots > 0 and root then
+										local bestG, bestD = nil, math.huge
+										for _, gs in ipairs(bmState.growingShoots) do
+											local d = horizDistXZ(root.Position, gs.pos)
+											if d < bestD then
+												bestD = d
+												bestG = gs
+											end
+										end
+										if bestG then
+											farmOrigin = bestG.pos
+										end
+									end
+									if farmOrigin then
+										logger.observe("Bamboo Unlocking", 0.6, farmOrigin)
+										farmStep({ origin = farmOrigin, range = 34, loot = true })
+									else
+										farmStep({ loot = true })
+									end
+								end
+							end
+						end
 					else
 						if anom.phase == "loot" then
 							farmStep({ loot = true, loot2 = true })
@@ -70134,6 +70800,8 @@ do
 				end
 			end)
 
+			b26.currentRunKind = nil
+			setBambooGlider(false)
 			for _, id in ipairs(ANOMALY_LOOT_IDS) do
 				tokenPriority.sprout[id] = savedPrio[id]
 			end
@@ -76314,6 +76982,8 @@ which bees and get all 3 targets if
 					if actAnom then
 						if actAnom.kind == "Sunflower" and actAnom.level then
 							anomalyLbl.Text = string.format("ACTIVE: Sunflower (L%d B%s %s) | Log: %d", tonumber(actAnom.level) or 1, tostring(actAnom.goodBeam or "?"), tostring(actAnom.phase), logCount)
+						elseif actAnom.kind == "Bamboo" then
+							anomalyLbl.Text = string.format("ACTIVE: Bamboo (%s %s) | Log: %d", tostring(actAnom.status or "?"), tostring(actAnom.phase), logCount)
 						else
 							anomalyLbl.Text = string.format("ACTIVE: %s (%s) | Log: %d", tostring(actAnom.field), tostring(actAnom.phase), logCount)
 						end
@@ -76445,8 +77115,12 @@ which bees and get all 3 targets if
 					Tooltip = "Walks to Sunflower Field during Sunflower Beams\nAnomaly, tracks the Good Beam, dodges Red/Bad\nBeams to avoid Burn, and loots finale drops.",
 				})
 
+				trFolder.AddSwitch("Auto Bamboo Minigame Anomaly", nil, "toys", "autobamboo", {
+					Tooltip = "Walks to Bamboo Field during Bamboo Minigame,\nfarms pollen to unlock Bamboo Shoots, spring-\nbounces up platforms & glides to claim Token.",
+				})
+
 				trFolder.AddSwitch("Auto Join Other Anomalies", nil, "toys", "autojoinanomaly", {
-					Tooltip = "Walks to Bamboo (or other unmapped) Field when\nan Anomaly triggers to farm & collect rewards.",
+					Tooltip = "Walks to other unmapped Fields when an\nAnomaly triggers to farm & collect rewards.",
 				})
 
 				trFolder.AddButton("Scan Hidden Treasures", function()
