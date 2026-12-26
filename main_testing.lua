@@ -63249,28 +63249,41 @@ do
 						end
 
 						local ok, result = pcall(function()
+							local function waitBeetle(sec)
+								local t0 = os.clock()
+								while os.clock() - t0 < sec do
+									if not v131.Parent or getHumanoid().Health == 0 then
+										return
+									end
+									task.wait(0.1)
+								end
+							end
 							if v132 == "down" then
 								v132 = "right"
 								walkTo(vector2, true, 8)
+								if not v131.Parent then return end
 								walkTo(vector6, true, 8)
-								task.wait(1)
+								waitBeetle(1)
 							elseif v132 == "right" then
 								v132 = "up"
 								walkTo(vector4, true, 8)
+								if not v131.Parent then return end
 								walkTo(vector8, true, 8)
-								task.wait(1)
+								waitBeetle(1)
 							elseif v132 ~= "up" then
 								if v132 == "left" then
 									v132 = "down"
 									walkTo(vector3, true, 8)
+									if not v131.Parent then return end
 									walkTo(vector9, true, 8)
-									task.wait(1)
+									waitBeetle(1)
 								end
 							else
 								v132 = "left"
 								walkTo(vector5, true, 8)
+								if not v131.Parent then return end
 								walkTo(vector7, true, 8)
-								task.wait(1)
+								waitBeetle(1)
 							end
 						end)
 
@@ -63290,25 +63303,42 @@ do
 					local options = {
 						ignorefield = true,
 						ignoreflower = true,
-						origin = Vector3.new(178, 5, 188),
+						origin = Vector3.new(182, 5, 195),
 						ignoreprio = true,
 						loot2 = true,
 						loot = true,
-						range = 50,
+						checkheight = true,
+						strictRange = true,
+						range = 72,
 					}
 
 					local now3 = os.clock()
+					local lastLootSeen = now3
 					local stats = discord.stats
 					stats["Total Boss Kills"] = stats["Total Boss Kills"] + 1
-
-					while os.clock() - now3 < 5 do
-						if RunService.Heartbeat:Wait() then
-							farmStep(options)
-							continue
-						end
-						break
+					if logger.observe then
+						logger.observe("Loot > King Beetle", 12, options.origin)
 					end
 
+					while os.clock() - now3 < 12 do
+						if getHumanoid().Health == 0 or state.stop then
+							break
+						end
+						if not RunService.Heartbeat:Wait() then
+							break
+						end
+						local bestTok, fbTok = tokenSys.pick(options)
+						if bestTok or fbTok then
+							lastLootSeen = os.clock()
+						elseif os.clock() - now3 >= 2.8 and os.clock() - lastLootSeen >= 1.2 then
+							break
+						end
+						farmStep(options)
+					end
+
+					if logger.endAction then
+						logger.endAction("Loot > ")
+					end
 					state.stopfasttween = nil
 				end
 			end
@@ -63456,6 +63486,7 @@ do
 						ignorefield = true,
 						ignoreflower = true,
 						checkheight = true,
+						strictRange = true,
 					}
 
 					local now2 = os.clock()
