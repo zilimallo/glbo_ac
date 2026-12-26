@@ -10881,10 +10881,15 @@ do
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
 
-		-- 24 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
+		-- 35 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
 		gNav.links = {
-			[3257] = { [2501] = "Glide", [2519] = "Glide", [2673] = "Glide" }, -- Red HQ slope -> Strawberry NW/S, Sunflower
-			[3261] = { [2501] = "Glide", [3293] = "Glide" }, -- Red HQ ridge -> Strawberry NW, Strawberry/Spider ledge
+			[3257] = { [2510] = "Glide", [2519] = "Glide", [2673] = "Glide" }, -- Red HQ slope -> Strawberry S (clears 3293), Sunflower
+			[3261] = { [2510] = "Glide", [3293] = "Glide" }, -- Red HQ ridge -> Strawberry S, Strawberry/Spider ledge
+			[3292] = { [2699] = "Glide", [1205] = "Glide" }, -- Strawberry Blue Ramp mid -> Sunflower E / Mushroom (clears Gingerbread House east)
+			[3293] = { [2640] = "Glide", [2641] = "Glide", [2625] = "Glide" }, -- Strawberry Blue Ramp top -> Sunflower W/Mid near Rose jump (clears Gingerbread & Red HQ)
+			[3265] = { [1867] = "Glide", [1888] = "Glide" }, -- 15-Bee above Rose -> Rose NW/N
+			[3279] = { [1891] = "Glide" }, -- Red HQ roof -> Rose center
+			[3243] = { [2679] = "Glide" }, -- Rose SE ledge -> Sunflower S / Hive
 			[3284] = { [1867] = "Glide" }, -- 15-Bee Ridge -> Rose
 			[624]  = { [2428] = "Glide" }, -- Cactus East -> Spider
 			[543]  = { [2508] = "Glide" }, -- Cactus South -> Strawberry
@@ -11128,6 +11133,26 @@ do
 			end
 			logger.log(string.format("Glider (%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), tostring(stepLabel or "Target"), glideTime, walkTime))
 			logger.observe("Glide / " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
+
+			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
+			local initSt = hum:GetState()
+			if initSt == Enum.HumanoidStateType.Jumping or initSt == Enum.HumanoidStateType.Freefall then
+				local initY = root.Position.Y
+				local settleT = os.clock()
+				while os.clock() - settleT < 0.45 do
+					if state.break1 or state.stop or hum.Health == 0 then
+						break
+					end
+					local stNow = hum:GetState()
+					if stNow ~= Enum.HumanoidStateType.Jumping and stNow ~= Enum.HumanoidStateType.Freefall then
+						break
+					end
+					if root.Position.Y < initY - 2.5 then
+						break
+					end
+					RunService.Heartbeat:Wait()
+				end
+			end
 
 			-- Steer toward target and jump immediately off the slope/ledge (works on both Android & PC)
 			hum:MoveTo(Vector3.new(toPos.X, root.Position.Y, toPos.Z))
@@ -76616,7 +76641,7 @@ discord.updateKey(n)
 						state.gliderNav.setPaths(n)
 					end
 				end, "vars", "glidershortcuts", {
-					Tooltip = "Adds 24 optimal downhill Glider edges to A* graph\n(e.g. Rose slope -> Strawberry, MTop/Pepper/Coconut/Pineapple)\nplus time-optimal direct glides & auto-fold Cannon landings.",
+					Tooltip = "Adds 35 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, 15-Bee/Red HQ/MTop/Pepper/Coconut/Pineapple)\nplus time-optimal direct glides & auto-fold Cannon landings.",
 				})
 
 				controls["Use Red Cannon"] = cannonSwitch
