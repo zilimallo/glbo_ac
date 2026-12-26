@@ -11151,7 +11151,7 @@ do
 					if hasActiveGlider() then
 						return true
 					end
-					if not isAirborne(hum) or state.break1 or state.stop then
+					if not isAirborne(hum) or state.break1 then
 						return false
 					end
 					RunService.Heartbeat:Wait()
@@ -11308,7 +11308,7 @@ do
 				local initY = root.Position.Y
 				local settleT = os.clock()
 				while os.clock() - settleT < 0.45 do
-					if state.break1 or state.stop or hum.Health == 0 then
+					if state.break1 or hum.Health == 0 then
 						break
 					end
 					local stNow = hum:GetState()
@@ -11327,7 +11327,7 @@ do
 			takeoffJump()
 			local riseStart = os.clock()
 			while os.clock() - riseStart < 0.26 do
-				if state.break1 or state.stop or hum.Health == 0 then
+				if state.break1 or hum.Health == 0 then
 					break
 				end
 				hum:MoveTo(Vector3.new(toPos.X, root.Position.Y, toPos.Z))
@@ -11337,8 +11337,8 @@ do
 				RunService.Heartbeat:Wait()
 			end
 
-			-- Deploy Glider / Parachute at jump apex via JumpRequest + getconnections + Space fallback
-			if not state.break1 and not state.stop and hum.Health > 0 then
+			-- Deploy Glider / Parachute at jump apex via Controls JumpRequest fn
+			if not state.break1 and hum.Health > 0 then
 				local deployed = setGliderState(true)
 				if not deployed then
 					logger.log("Glider deploy retry pending (state=" .. tostring(hum:GetState().Name) .. ")")
@@ -11352,7 +11352,7 @@ do
 			local redeployTried = false
 
 			while os.clock() - startT < maxDur do
-				if state.break1 or state.stop or hum.Health == 0 then
+				if state.break1 or hum.Health == 0 then
 					break
 				end
 				if not RunService.Heartbeat:Wait() then
@@ -11406,7 +11406,7 @@ do
 			if cfg.vars.glidershortcuts and maxGlideTime and maxGlideTime > 0 then
 				local gStart = os.clock()
 				while os.clock() - gStart < maxGlideTime do
-					if state.break1 or state.stop or getHumanoid().Health == 0 then
+					if state.break1 or getHumanoid().Health == 0 then
 						break
 					end
 					if not RunService.Heartbeat:Wait() then
@@ -11595,7 +11595,7 @@ do
 			local riseWait = math.clamp((tRise or 0.28) * 0.85, 0.17, 0.30)
 			local riseStart = os.clock()
 			while os.clock() - riseStart < riseWait do
-				if state.break1 or state.stop or hum.Health == 0 then
+				if state.break1 or hum.Health == 0 then
 					break
 				end
 				hum:MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
@@ -11605,7 +11605,7 @@ do
 				RunService.Heartbeat:Wait()
 			end
 
-			if not state.break1 and not state.stop and hum.Health > 0 then
+			if not state.break1 and hum.Health > 0 then
 				setGliderState(true)
 			end
 
@@ -11613,7 +11613,7 @@ do
 			local lastPos = root.Position
 			local lastCheck = hopStart
 			while os.clock() - hopStart < 1.65 do
-				if state.break1 or state.stop or hum.Health == 0 then
+				if state.break1 or hum.Health == 0 then
 					break
 				end
 				if not RunService.Heartbeat:Wait() then
