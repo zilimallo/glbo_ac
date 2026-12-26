@@ -114,6 +114,7 @@ local cfg = {
 		tweenspeed = 6,
 		jumpshortcuts = false,
 		glidershortcuts = false,
+		gliderhop = false,
 		cannon = false,
 	},
 	autofarm = {
@@ -10949,6 +10950,7 @@ do
 		local gNav = state.gliderNav
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
+		local lastHopAt = 0
 
 		-- 35 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
 		gNav.links = {
@@ -11335,6 +11337,236 @@ do
 			getHumanoid():MoveTo(getRootPart().Position)
 			waitForLanding()
 		end
+
+		function gNav.findHopRun(path, startIdx, root, hum)
+			if not (cfg and cfg.vars and cfg.vars.gliderhop) then
+				return nil
+			end
+			if os.clock() - lastHopAt < 0.30 then
+				return nil
+			end
+			if not root or not hum or hum.Health == 0 then
+				return nil
+			end
+			if hum:GetState() ~= Enum.HumanoidStateType.Running then
+				return nil
+			end
+			local tool = gNav.getTool()
+			if not tool or tool.name ~= "Glider" then
+				return nil
+			end
+			local ws = hum.WalkSpeed
+			if ws <= 0 or ws >= 47 then
+				return nil
+			end
+			local g = workspace.Gravity > 0 and workspace.Gravity or 196.2
+			local jp = hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * g * math.max(1, hum.JumpHeight))
+			if jp < 35 then
+				return nil
+			end
+			local tRise = jp / g
+			local peakH = (jp * jp) / (2 * g)
+			local tGlide = peakH / 17.5
+			local vEff = (ws * tRise + 54 * tGlide) / (tRise + tGlide + 0.08)
+			if vEff <= ws * 1.12 then
+				return nil
+			end
+
+			local cur = root.Position
+			local total = #path
+			local firstIdx = nil
+			local dirX, dirZ = 0, 0
+			for j = startIdx, total do
+				local wp = path[j]
+				if not wp or (wp.Label or "") ~= "" or not wp.Position then
+					return nil
+				end
+				if wp.Position.Y > cur.Y + 1.5 or wp.Position.Y < cur.Y - 8 then
+					return nil
+				end
+				local dx = wp.Position.X - cur.X
+				local dz = wp.Position.Z - cur.Z
+				local hd = math.sqrt(dx * dx + dz * dz)
+				if hd >= 6 then
+					firstIdx = j
+					dirX, dirZ = dx / hd, dz / hd
+					break
+				end
+			end
+			if not firstIdx then
+				return nil
+			end
+
+			local endIdx = firstIdx
+			local prevPos = cur
+			local runDist = 0
+			for j = firstIdx, total do
+				local wp = path[j]
+				if not wp or (wp.Label or "") ~= "" or not wp.Position then
+					break
+				end
+				local pos = wp.Position
+				if pos.Y > prevPos.Y + 1.5 or pos.Y < prevPos.Y - 8 then
+					break
+				end
+				local sdx = pos.X - prevPos.X
+				local sdz = pos.Z - prevPos.Z
+				local shd = math.sqrt(sdx * sdx + sdz * sdz)
+				if shd > 2 then
+					local dot = (sdx * dirX + sdz * dirZ) / shd
+					if dot < 0.90 then
+						break
+					end
+				end
+				local rdx = pos.X - cur.X
+				local rdz = pos.Z - cur.Z
+				local proj = rdx * dirX + rdz * dirZ
+				local perp = math.abs(rdx * dirZ - rdz * dirX)
+				if proj < runDist - 1 or perp > 6.5 then
+					break
+				end
+				endIdx = j
+				runDist = proj
+				prevPos = pos
+				if runDist >= 80 then
+					break
+				end
+			end
+
+			-- Leave buffer before any special waypoint (Jump / Glide / Cannon) right after this straight run
+			if endIdx < total and (path[endIdx + 1].Label or "") ~= "" and endIdx > firstIdx then
+				endIdx -= 1
+				local pEnd = path[endIdx].Position
+				runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
+			end
+
+			if runDist < 36 then
+				return nil
+			end
+
+			local rayParams = RaycastParams.new()
+			rayParams.FilterType = Enum.RaycastFilterType.Include
+			local filter = {}
+			if workspace:FindFirstChild("Map") then
+				table.insert(filter, workspace.Map)
+			end
+			if workspace:FindFirstChild("Gates") then
+				table.insert(filter, workspace.Gates)
+			end
+			if workspace:FindFirstChild("Toys") then
+				table.insert(filter, workspace.Toys)
+			end
+			rayParams.FilterDescendantsInstances = filter
+			pcall(function()
+				rayParams.RespectCanCollide = true
+			end)
+
+			-- 1. Headroom check (avoid caves/tunnels/roofs)
+			if workspace:Raycast(cur + Vector3.new(0, 2, 0), Vector3.new(0, peakH + 3.5, 0), rayParams) then
+				return nil
+			end
+
+			-- 2. Forward low & apex air-corridor clearance
+			local probeDist = math.min(runDist - 4, 34)
+			local fwdVec = Vector3.new(dirX * probeDist, 0, dirZ * probeDist)
+			if workspace:Raycast(cur + Vector3.new(0, 3.0, 0), fwdVec, rayParams) then
+				return nil
+			end
+			if workspace:Raycast(cur + Vector3.new(0, peakH * 0.7 + 2.0, 0), fwdVec, rayParams) then
+				return nil
+			end
+
+			-- 3. Solid landing floor ahead (avoid cliffs/pits)
+			local floorProbe = cur + Vector3.new(dirX * math.min(runDist - 6, 28), 6, dirZ * math.min(runDist - 6, 28))
+			if not workspace:Raycast(floorProbe, Vector3.new(0, -18, 0), rayParams) then
+				return nil
+			end
+
+			return path[endIdx].Position, endIdx, tRise, dirX, dirZ
+		end
+
+		function gNav.executeGliderHop(targetPos, tRise, startIdx, endIdx, path, dirX, dirZ)
+			local hum = getHumanoid()
+			local root = getRootPart()
+			if not hum or not root or hum.Health == 0 then
+				return startIdx
+			end
+
+			hum:MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
+			takeoffJump()
+
+			local riseWait = math.clamp((tRise or 0.28) * 0.85, 0.16, 0.30)
+			local riseStart = os.clock()
+			while os.clock() - riseStart < riseWait do
+				if state.break1 or state.stop or hum.Health == 0 then
+					break
+				end
+				hum:MoveTo(Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
+				if hum:GetState() == Enum.HumanoidStateType.Freefall and os.clock() - riseStart >= 0.15 then
+					break
+				end
+				RunService.Heartbeat:Wait()
+			end
+
+			if not state.break1 and not state.stop and hum.Health > 0 then
+				setGliderState(true)
+			end
+
+			local hopStart = os.clock()
+			local lastPos = root.Position
+			local lastCheck = hopStart
+			while os.clock() - hopStart < 1.65 do
+				if state.break1 or state.stop or hum.Health == 0 then
+					break
+				end
+				if not RunService.Heartbeat:Wait() then
+					break
+				end
+				local cur = root.Position
+				local hd = Vector3.new(targetPos.X - cur.X, 0, targetPos.Z - cur.Z).Magnitude
+				hum:MoveTo(Vector3.new(targetPos.X, cur.Y, targetPos.Z))
+				if hd <= 11 then
+					setGliderState(false)
+					break
+				end
+				local st = hum:GetState()
+				if not hasActiveGlider() and st ~= Enum.HumanoidStateType.Freefall and st ~= Enum.HumanoidStateType.Jumping and os.clock() - hopStart > 0.14 then
+					break
+				end
+				if os.clock() - lastCheck >= 0.40 then
+					local moved = Vector3.new(cur.X - lastPos.X, 0, cur.Z - lastPos.Z).Magnitude
+					lastPos = cur
+					lastCheck = os.clock()
+					if moved < 0.8 then
+						setGliderState(false)
+						break
+					end
+				end
+			end
+
+			setGliderState(false)
+			lastHopAt = os.clock()
+
+			-- Advance past any plain-walk waypoints we already flew over so we never backtrack
+			local curAfter = root.Position
+			local nextIdx = startIdx
+			while nextIdx < endIdx do
+				local wp = path[nextIdx]
+				if not wp or not wp.Position then
+					break
+				end
+				local dx = wp.Position.X - curAfter.X
+				local dz = wp.Position.Z - curAfter.Z
+				local proj = dx * dirX + dz * dirZ
+				local dist = math.sqrt(dx * dx + dz * dz)
+				if proj <= 3 or dist <= 9 then
+					nextIdx += 1
+				else
+					break
+				end
+			end
+			return nextIdx
+		end
 	end
 
 	local function travelTo(to, stepLabel)
@@ -11383,7 +11615,9 @@ do
 		end
 
 		local totalSteps = #path
-		for stepIdx, waypoint in ipairs(path) do
+		local stepIdx = 1
+		while stepIdx <= totalSteps do
+			local waypoint = path[stepIdx]
 			if not (not state.break1 and getHumanoid().Health ~= 0) then
 				break
 			end
@@ -11394,8 +11628,24 @@ do
 
 			if not (waypoint.Label == "" or waypoint.Label == "Jump" or waypoint.Label == "Jump1") then
 				handlers[waypoint.Label](waypoint.Position)
+				stepIdx += 1
 				continue
 			end
+
+			if waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
+				local hopTarget, hopEndIdx, hopRise, hdx, hdz = state.gliderNav.findHopRun(path, stepIdx, getRootPart(), getHumanoid())
+				if hopTarget then
+					if logger.setNav then
+						logger.setNav(dest, to, string.format("[%d/%d] Hop", stepIdx, totalSteps), false)
+					end
+					local nextIdx = state.gliderNav.executeGliderHop(hopTarget, hopRise, stepIdx, hopEndIdx, path, hdx, hdz)
+					if nextIdx > stepIdx then
+						stepIdx = nextIdx
+						continue
+					end
+				end
+			end
+
 			local position2 = getRootPart().Position
 			local stuckTime = 0
 
@@ -11459,6 +11709,7 @@ do
 
 				position2 = getRootPart().Position
 			end
+			stepIdx += 1
 		end
 	end
 
@@ -76622,6 +76873,7 @@ discord.updateKey(n)
 				local cannonSwitch = nil
 				local jumpSwitch = nil
 				local gliderSwitch = nil
+				local gliderHopSwitch = nil
 				local tweenSpeedSlider = nil
 
 				if state.tweenLocked then
@@ -76675,6 +76927,9 @@ discord.updateKey(n)
 							jumpSwitch.SetVisible(isWalk)
 							if gliderSwitch then
 								gliderSwitch.SetVisible(isWalk)
+							end
+							if gliderHopSwitch then
+								gliderHopSwitch.SetVisible(isWalk)
 							end
 							if tweenSpeedSlider then
 								tweenSpeedSlider.SetVisible(not isWalk)
@@ -76733,6 +76988,7 @@ discord.updateKey(n)
 					cfg.vars.cannon = false
 					cfg.vars.jumpshortcuts = false
 					cfg.vars.glidershortcuts = false
+					cfg.vars.gliderhop = false
 				end
 
 				cannonSwitch = Movement.AddSwitch("Use Red Cannon", function(n)
@@ -76749,6 +77005,10 @@ discord.updateKey(n)
 					end
 				end, "vars", "glidershortcuts", {
 					Tooltip = "Adds 35 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, 15-Bee/Red HQ/MTop/Pepper/Coconut/Pineapple)\nplus time-optimal direct glides & auto-fold Cannon landings.",
+				})
+
+				gliderHopSwitch = Movement.AddSwitch("Glider Hop (Flat Walk)", nil, "vars", "gliderhop", {
+					Tooltip = "Jump-glides across open straight flat walks when Glider is >12% faster\nthan current WalkSpeed (auto-pauses at high Haste, checks ceiling/walls/floor).",
 				})
 
 				controls["Use Red Cannon"] = cannonSwitch
