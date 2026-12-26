@@ -57651,7 +57651,10 @@ end
 											local questTask = quest.Tasks[k]
 											local entry = {}
 
-											if not (questTask.Type ~= "Collect Tokens" or not string.find(questTask.Tag, "Planter")) then
+											if not questTask then
+												continue
+											end
+											if not (questTask.Type ~= "Collect Tokens" or type(questTask.Tag) ~= "string" or not string.find(questTask.Tag, "Planter")) then
 												entry.Type = "Planter Tokens"
 											elseif questTask.Type ~= "Collect Items" or questTask.Source ~= "Planter" then
 												if questTask.Type == "Collect Nectar" then
@@ -57895,7 +57898,10 @@ end
 												local questTask = quest.Tasks[k]
 												local entry = {}
 
-												if not (questTask.Type ~= "Collect Tokens" or not string.find(questTask.Tag, "Planter")) then
+												if not questTask then
+													continue
+												end
+												if not (questTask.Type ~= "Collect Tokens" or type(questTask.Tag) ~= "string" or not string.find(questTask.Tag, "Planter")) then
 													entry.Type = "Planter Tokens"
 												elseif questTask.Type ~= "Collect Items" or questTask.Source ~= "Planter" then
 													if questTask.Type == "Collect Nectar" then
@@ -64446,11 +64452,14 @@ do
 											local v139 = v136.Tasks[k]
 											local v140 = {}
 
+											if not v139 then
+												continue
+											end
 											if not (v139.Type ~= "Collect Pollen" or not autoquest.pollen) then
 												v140.Type = "Farm"
 											elseif not (v139.Type ~= "Collect Goo" or not autoquest.goo) then
 												v140.Type = "Goo"
-											elseif not (v139.Type ~= "Defeat Monsters" or not autoquest.ants or not (not not (state.bees >= 15) and string.find(v139.MonsterType, "Ant"))) then
+											elseif not (v139.Type ~= "Defeat Monsters" or not autoquest.ants or not (not not (state.bees >= 15) and type(v139.MonsterType) == "string" and string.find(v139.MonsterType, "Ant"))) then
 												v140.Type = "Ant"
 											elseif not (v139.Type ~= "Defeat Monsters" or not autoquest.mobs) then
 												v140.Type = "Mob"
@@ -64460,11 +64469,11 @@ do
 												v140.Type = "Rage"
 											elseif not (v139.Type ~= "Match Pairs" or not autoquest.memorymatch) then
 												v140.Type = "Match"
-											elseif not (not string.find(v139.Type, "Puffshrooms") or not autoquest.puffshrooms) then
+											elseif not (type(v139.Type) ~= "string" or not string.find(v139.Type, "Puffshrooms") or not autoquest.puffshrooms) then
 												v140.Type = "Puffshrooms"
 											elseif not (v139.Type ~= "Donate To Wind Shrine" or not autoquest.windshrine or state.bees ~= 35) then
 												v140.Type = "Donate"
-											elseif not (v139.Type ~= "Use Toy" or not autoquest.toys or not string.find(v139.Toy, "Field Booster") and not string.find(v139.Toy, "Portal")) then
+											elseif not (v139.Type ~= "Use Toy" or not autoquest.toys or type(v139.Toy) ~= "string" or not string.find(v139.Toy, "Field Booster") and not string.find(v139.Toy, "Portal")) then
 												v140.Type = "Toy"
 											elseif not (v139.Type ~= "Share Jelly Beans" or not autoquest.sharebeans) then
 												v140.Type = "Share"
