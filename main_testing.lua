@@ -2379,8 +2379,8 @@ do
 			ScreenGui.ActivityHud:Destroy()
 		end
 
-		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 300, 364)
-		local HUD_H = 302
+		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 310, 412)
+		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 120, 220, 310)
 		local HUD_COLLAPSED_H = 26
 		local hudCollapsed = false
 		local hudHistory = {}
@@ -2446,12 +2446,12 @@ do
 		local hudTitle = Instance.new("TextLabel")
 		hudTitle.BackgroundTransparency = 1
 		hudTitle.Font = Enum.Font.GothamBold
-		hudTitle.Text = "Activity Monitor"
+		hudTitle.Text = "Atlas  /  Activity"
 		hudTitle.TextColor3 = Color3.fromRGB(224, 230, 238)
 		hudTitle.TextSize = 12
 		hudTitle.TextXAlignment = Enum.TextXAlignment.Left
 		hudTitle.Position = UDim2.new(0, 23, 0, 0)
-		hudTitle.Size = UDim2.new(1, -188, 1, 0)
+		hudTitle.Size = UDim2.new(1, -166, 1, 0)
 		hudTitle.ZIndex = 22
 		hudTitle.TextTruncate = Enum.TextTruncate.AtEnd
 		hudTitle.Parent = hudBar
@@ -2464,8 +2464,8 @@ do
 		copyBtn.Text = "Copy"
 		copyBtn.TextColor3 = Color3.fromRGB(208, 216, 226)
 		copyBtn.TextSize = 11
-		copyBtn.Position = UDim2.new(1, -72, 0.5, -9)
-		copyBtn.Size = UDim2.new(0, 42, 0, 18)
+		copyBtn.Position = UDim2.new(1, -68, 0.5, -9)
+		copyBtn.Size = UDim2.new(0, 38, 0, 18)
 		copyBtn.ZIndex = 22
 		copyBtn.Parent = hudBar
 		local copyCorner = Instance.new("UICorner")
@@ -2572,9 +2572,9 @@ do
 		-- Diagnostics stay local. Recording is opt-in and independent of HUD visibility.
 		local recBtn = copyBtn:Clone()
 		recBtn.Name = "Record"
-		recBtn.Position = UDim2.new(1, -160, 0.5, -10)
-		recBtn.Size = UDim2.new(0, 82, 0, 20)
-		recBtn.Text = "Record"
+		recBtn.Position = UDim2.new(1, -138, 0.5, -9)
+		recBtn.Size = UDim2.new(0, 66, 0, 18)
+		recBtn.Text = "Rec"
 		recBtn.Parent = hudBar
 		local motionLbl = makeHudLine(19, 16, Enum.Font.GothamMedium, 11, Color3.fromRGB(180,216,202), "")
 		local fileLbl = makeHudLine(247, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
@@ -3540,7 +3540,7 @@ do
 		end
 
 		local function updateButtons()
-			recBtn.Text = rec.active and ("Stop  " .. clockText(os.clock()-rec.start)) or rec.failed and "Retry" or "Record"
+			recBtn.Text = rec.active and ("Stop " .. clockText(os.clock()-rec.start)) or rec.failed and "Retry" or "Rec"
 			recBtn.BackgroundColor3 = rec.active and Color3.fromRGB(154,53,60) or color_3
 		end
 
@@ -3704,7 +3704,54 @@ do
 		logger.setAction = logger.observe
 		logger.setHudMode = function(modeText)
 			hudMode = modeText or ""
-			activity.modeUntil = os.clock() + 1.5
+			activity.modeUntil = os.clock() + 300
+		end
+		logger.resolveDest = function(target, label)
+			if type(label) == "string" and label ~= "" then
+				return label
+			end
+			if typeof(target) == "Vector3" then
+				local sp = localPlayer and localPlayer:FindFirstChild("SpawnPos")
+				if sp and sp.Value and (target - sp.Value.Position).Magnitude <= 26 then
+					return "Hive"
+				end
+				if getFieldAt then
+					local ok, zone = pcall(getFieldAt, target)
+					if ok and zone and zone.Name then
+						return zone.Name
+					end
+				end
+				return string.format("%.0f,%.0f,%.0f", target.X, target.Y, target.Z)
+			end
+			return "Target"
+		end
+		logger.setNav = function(dest, target, stepText, resetTimer)
+			local label = "Moving to > " .. tostring(dest or "Target")
+			local now = os.clock()
+			if state then
+				state.navDest = tostring(dest or "Target")
+				state.navTarget = target
+				state.navStep = stepText
+			end
+			if resetTimer or activity.label ~= label then
+				if resetTimer or not (state and state.navStarted) then
+					activity.started = now
+					if state then state.navStarted = now end
+				else
+					activity.started = state.navStarted
+				end
+				appendEvent("ACTION", label)
+			end
+			activity.label, activity.expires, activity.target = label, now + 6, target
+		end
+		logger.clearNav = function()
+			if state then
+				state.navDest = nil
+				state.navTarget = nil
+				state.navStep = nil
+				state.navStarted = nil
+			end
+			logger.endAction("Moving to > ")
 		end
 		logger.endAction = function(prefix)
 			if string.sub(activity.label,1,#prefix) == prefix then
@@ -3864,13 +3911,30 @@ do
 			motion.last, motion.prev, motion.root = now, p, root
 			local current = now < activity.expires
 			local action = current and activity.label or (now < activity.modeUntil and hudMode ~= "" and hudMode) or "Idle"
+			local navFallback = false
 			if not p or not hum or hum.Health <= 0 then action = "Waiting for character"
 			elseif state and state.fasttween then action = "Rare token travel"
 			elseif state and state.stop and not current then action = "Autofarm paused"
-			elseif not current and motion.speed >= 0.5 then action = "Moving" end
+			elseif not current and motion.speed >= 0.5 then
+				if state and state.navDest then
+					action = "Moving to > " .. tostring(state.navDest)
+					navFallback = true
+				elseif now < activity.modeUntil and hudMode ~= "" then
+					action = hudMode .. " (Moving)"
+				elseif motion.field and motion.field ~= "-" then
+					action = "Moving @ " .. motion.field
+				else
+					action = "Moving"
+				end
+			end
 			local timed = current and action == activity.label
-			if timed and activity.target and p then
-				local dx, dz = activity.target.X-p.X, activity.target.Z-p.Z
+			local navPrefix = string.sub(action, 1, 12) == "Moving to > "
+			if (timed or navFallback) and navPrefix and state and state.navStep and state.navStep ~= "" then
+				action ..= " " .. state.navStep
+			end
+			local distTarget = (timed and activity.target) or (navFallback and state and state.navTarget)
+			if distTarget and p then
+				local dx, dz = distTarget.X-p.X, distTarget.Z-p.Z
 				action ..= string.format("  %.1f st",math.sqrt(dx*dx+dz*dz))
 			end
 			if timed then action ..= string.format("  %.1fs", now-activity.started) end
@@ -3918,7 +3982,12 @@ do
 				hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Atlas") or "Atlas  /  Activity"
 				actionLbl.Text = hudAction
 				motionLbl.Text, metaLbl.Text = metrics, meta
-				statusDot.BackgroundColor3 = rec.active and Color3.fromRGB(255,104,104) or motion.idle>=1 and Color3.fromRGB(235,191,108) or Color3.fromRGB(131,213,167)
+				local isNavNow = string.sub(hudAction, 1, 12) == "Moving to > " or string.sub(hudAction, 1, 8) == "Glide > "
+				statusDot.BackgroundColor3 = rec.active and Color3.fromRGB(226,114,114)
+					or isNavNow and Color3.fromRGB(126,184,226)
+					or (state and state.stop and not current) and Color3.fromRGB(148,158,172)
+					or motion.idle>=1 and Color3.fromRGB(228,190,114)
+					or Color3.fromRGB(131,213,167)
 				updateButtons()
 			end
 			if rec.active and #rec.lines >= 3900 and not rec.busy then storeLog() updateButtons() end
@@ -11132,7 +11201,7 @@ do
 				return
 			end
 			logger.log(string.format("Glider (%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), tostring(stepLabel or "Target"), glideTime, walkTime))
-			logger.observe("Glide / " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
+			logger.observe("Glide > " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
 
 			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
 			local initSt = hum:GetState()
@@ -11221,7 +11290,7 @@ do
 
 			setGliderState(false)
 			waitForLanding()
-			logger.endAction("Glide / ")
+			logger.endAction("Glide > ")
 		end
 
 		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset)
@@ -11273,6 +11342,11 @@ do
 			error("return", 0)
 		end
 
+		local dest = logger.resolveDest and logger.resolveDest(to, stepLabel) or tostring(stepLabel or "Target")
+		if logger.setNav then
+			logger.setNav(dest, to, nil, false)
+		end
+
 		waitForLanding()
 		state.break1 = nil
 		local cannon = cfg.vars.cannon
@@ -11281,11 +11355,13 @@ do
 		if cfg.vars.glidershortcuts and path and state.gliderNav then
 			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
 			if okGlide then
-				state.gliderNav.executeDirectGlide(to, stepLabel, gTime, wTime, toolName)
+				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName)
 				if state.break1 or getHumanoid().Health == 0 then
+					if logger.clearNav then logger.clearNav() end
 					return
 				end
 				if distanceTo(to) <= 10 then
+					if logger.clearNav then logger.clearNav() end
 					return
 				end
 				path = findPath(getRootPart().Position, to, cannon)
@@ -11293,20 +11369,27 @@ do
 		end
 
 		if not path and distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then
+			if logger.clearNav then logger.clearNav() end
 			logger.warn("No path found", stepLabel and "(" .. stepLabel .. ")" or nil)
 			getHumanoid().Health = 0
 			localPlayer.CharacterAdded:Wait()
 			task.wait(1)
 			error("return", 0)
 		elseif not path then
+			if logger.clearNav then logger.clearNav() end
 			logger.warn("No path found", stepLabel and "(" .. stepLabel .. ")" or nil)
 			task.wait(1)
 			error("return", 0)
 		end
 
-		for _, waypoint in ipairs(path) do
+		local totalSteps = #path
+		for stepIdx, waypoint in ipairs(path) do
 			if not (not state.break1 and getHumanoid().Health ~= 0) then
 				break
+			end
+
+			if logger.setNav then
+				logger.setNav(dest, to, string.format("[%d/%d]", stepIdx, totalSteps), false)
 			end
 
 			if not (waypoint.Label == "" or waypoint.Label == "Jump" or waypoint.Label == "Jump1") then
@@ -11381,10 +11464,14 @@ do
 
 	goTo = function(target, label, gentleTween)
 		if distanceTo(target) > 10 then
-			logger.observe("Travel / " .. tostring(cfg.vars.movement) .. " / " .. tostring(label or "Target"), 12, target)
+			local dest = logger.resolveDest and logger.resolveDest(target, label) or tostring(label or "Target")
+			if logger.setNav then
+				logger.setNav(dest, target, nil, true)
+			end
 			if not state.fasttween then
 				state.stopface = true
 			else
+				if logger.clearNav then logger.clearNav() end
 				error("return", 0)
 			end
 
@@ -11394,13 +11481,13 @@ do
 			end
 
 			if cfg.vars.movement ~= "Tween" then
-				travelTo(target, label)
+				travelTo(target, dest)
 			else
 				target += Vector3.new(0, 7, 0)
 				tweenTo(target, gentleTween)
 			end
 
-			logger.endAction("Travel / ")
+			if logger.clearNav then logger.clearNav() end
 			if distanceTo(target) > 10 then
 				error("return", 0)
 			else
@@ -11411,9 +11498,15 @@ do
 
 	goToField = function()
 		if getFieldAt(getRootPart().Position) ~= currentField then
+			local fieldGoal = position + Vector3.new(0, 0, currentFieldName == "Coconut Field" and -10 or 0)
+			local dest = logger.resolveDest and logger.resolveDest(fieldGoal, currentFieldName) or tostring(currentFieldName or "Field")
+			if logger.setNav then
+				logger.setNav(dest, fieldGoal, nil, true)
+			end
 			if not state.fasttween then
 				state.stopface = true
 			else
+				if logger.clearNav then logger.clearNav() end
 				error("return", 0)
 			end
 
@@ -11423,11 +11516,12 @@ do
 			end
 
 			if cfg.vars.movement ~= "Tween" then
-				travelTo(position + Vector3.new(0, 0, currentFieldName == "Coconut Field" and -10 or 0), currentFieldName)
+				travelTo(fieldGoal, dest)
 			else
 				tweenTo(position + Vector3.new(0, (currentFieldName == "Coconut Field" or currentFieldName == "Stump Field") and 16 or 9, currentFieldName == "Coconut Field" and -10 or 0))
 			end
 
+			if logger.clearNav then logger.clearNav() end
 			if getFieldAt(getRootPart().Position) ~= currentField then
 				local field = getFieldAt(getRootPart().Position)
 				logger.warn("Failed to move to", currentFieldName)
@@ -11499,7 +11593,7 @@ do
 		end
 		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
 		local gTime = 0.75 + hd / tool.speed
-		state.gliderNav.executeDirectGlide(waypoint, "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name)
+		state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name)
 	end
 
 	handlers.DiamondGlider = function(waypoint)
@@ -59216,7 +59310,7 @@ if BlenderCommand then
 						goTo(position2, name)
 					end
 				else
-					goTo(position2 + Vector3.new(0, 10, 0))
+					goTo(position2 + Vector3.new(0, 10, 0), name)
 				end
 
 				if not input:pressActivateButton() then
@@ -59657,7 +59751,7 @@ if BlenderCommand then
 							goTo(position2, name)
 						end
 					else
-						goTo(position2 + Vector3.new(0, 10, 0))
+						goTo(position2 + Vector3.new(0, 10, 0), name)
 					end
 
 					if not input:pressActivateButton() then
@@ -62192,7 +62286,7 @@ do
 		end
 
 		if helpingCommando then
-			goTo(Vector3.new(470, 49, 165))
+			goTo(Vector3.new(470, 49, 165), "Commando Chick")
 
 			while not (not commando.Parent or getHumanoid().Health == 0) do
 				RunService.Heartbeat:Wait()
@@ -62249,7 +62343,7 @@ do
 		currentFieldName = nil
 
 		if cfg.combat.commandomethod ~= "Tween" then
-			goTo(position)
+			goTo(position, "Commando Chick")
 			local now = os.clock()
 
 			while not commando and os.clock() - now < 2 do
@@ -71744,7 +71838,11 @@ do
 					v134()
 				end)
 
-				if not n then logger.endAction("Travel / ") end
+				if not n then
+					if logger.clearNav then logger.clearNav() end
+					logger.endAction("Travel / ")
+					logger.endAction("Glide > ")
+				end
 				if not n and O ~= "return" and not string.find(O, "invalid key to 'next'", 1, true) then
 					logger.observe("Autofarm / Error wait", 1)
 					task.wait()
