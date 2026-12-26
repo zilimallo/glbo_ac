@@ -82,6 +82,8 @@
 			TornadoInstance = true,
 			Gust = true,
 			Claw = true,
+			AreaRing = true,
+			LobSparkles = true,
 		}
 
 		function beesmas26.buildLiveWorldSnapshot()

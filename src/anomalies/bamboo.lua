@@ -72,16 +72,18 @@
 			local solidShoots, growingShoots = {}, {}
 			if bmFolder then
 				for _, child in ipairs(bmFolder:GetChildren()) do
-					if child:IsA("Model") or child:IsA("BasePart") then
+					if child.Name ~= "HintArrow" and (child:IsA("Model") or child:IsA("BasePart")) then
 						local plat = child:IsA("BasePart") and child
 							or child:FindFirstChild("Platform")
 							or child:FindFirstChild("Top")
 							or child:FindFirstChild("Cap")
 						if plat and plat:IsA("BasePart") then
 							local solidAttr = child:GetAttribute("Solid")
+							local lockedAttr = child:GetAttribute("Locked") == true
 							local isSolid = (solidAttr == true) or (solidAttr == nil and plat.CanCollide == true)
 							local shootId = tonumber(child:GetAttribute("ShootID")) or tonumber(string.match(child.Name, "%d+")) or 0
 							local needVal = tonumber(child:GetAttribute("Need")) or 0
+							local meterVal = tonumber(child:GetAttribute("Meter")) or 0
 							-- Verified from BambooMinigameListener.luau: Platform is an upright Cylinder (Size.X = vertical thickness, Size.Y = diameter)
 							local isCyl = (plat.Name == "Platform") or (plat:IsA("Part") and plat.Shape == Enum.PartType.Cylinder)
 							local topY = plat.Position.Y + (isCyl and plat.Size.X or plat.Size.Y) * 0.5
@@ -94,11 +96,14 @@
 								radius = rad,
 								shootId = shootId,
 								need = needVal,
+								meter = meterVal,
+								locked = lockedAttr,
 								solid = isSolid,
 							}
 							if isSolid then
 								table.insert(solidShoots, item)
-							else
+							end
+							if not isSolid or (needVal > 0 and not lockedAttr and meterVal < needVal) then
 								table.insert(growingShoots, item)
 							end
 						end
@@ -136,7 +141,7 @@
 			}
 		end
 
-		local function planBambooRoute(solidShoots, tokenPos, springRise, hasGlider)
+		local function planBambooRoute(solidShoots, tokenPos, springRise, hasGlider, groundY, normalJumpH)
 			local n = #solidShoots
 			local distToTok, costToTok, nextStep = {}, {}, {}
 			for i = 1, n do
@@ -145,80 +150,89 @@
 				nextStep[i] = nil
 			end
 			if n == 0 or not tokenPos then
-				return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep }
+				return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep, reachable = false }
 			end
 
-			local maxTokUp = math.clamp(springRise * 1.30, 24, 48)
-			local maxTokXZ = hasGlider and 62 or 34
-			local maxStepUp = math.clamp(springRise * 1.18, 20, 42)
-			local maxStepXZ = 38
+			-- Verified from BambooMinigameListener.luau: Spring.Height = 40, columns spaced ~22 st apart horizontally
+			local maxTokUp = math.clamp(springRise - 1, 24, 42)
+			local maxTokXZ = hasGlider and 48 or 30
+			local maxStepUp = math.clamp(springRise - 3, 22, 38)
+			local maxStepXZ = 34
 
-			local function relax(tokUp, tokXZ, stepUp, stepXZ)
-				for i = 1, n do
-					local s = solidShoots[i]
-					local dy = tokenPos.Y - s.topY
-					local dxz = horizDistXZ(s.pos, tokenPos)
-					if dy <= tokUp and dxz <= tokXZ then
-						local c = dxz + math.max(0, dy) * 0.5
-						if 1 < distToTok[i] or (1 == distToTok[i] and c < costToTok[i]) then
-							distToTok[i] = 1
-							costToTok[i] = c
-							nextStep[i] = 0
-						end
+			for i = 1, n do
+				local s = solidShoots[i]
+				local dy = tokenPos.Y - s.topY
+				local dxz = horizDistXZ(s.pos, tokenPos)
+				if dy <= maxTokUp and dxz <= maxTokXZ then
+					local c = dxz + math.max(0, dy) * 0.5
+					if 1 < distToTok[i] or (1 == distToTok[i] and c < costToTok[i]) then
+						distToTok[i] = 1
+						costToTok[i] = c
+						nextStep[i] = 0
 					end
 				end
-				for _ = 1, math.min(n, 16) do
-					local changed = false
-					for i = 1, n do
-						local si = solidShoots[i]
-						for j = 1, n do
-							if j ~= i and distToTok[j] < math.huge then
-								local sj = solidShoots[j]
-								local dy = sj.topY - si.topY
-								if dy > 0.4 and dy <= stepUp then
-									local dxz = horizDistXZ(si.pos, sj.pos)
-									if dxz <= stepXZ then
-										local nd = distToTok[j] + 1
-										local nc = costToTok[j] + dxz + dy * 0.4
-										if nd < distToTok[i] or (nd == distToTok[i] and nc < costToTok[i]) then
-											distToTok[i] = nd
-											costToTok[i] = nc
-											nextStep[i] = j
-											changed = true
-										end
+			end
+
+			for _ = 1, math.min(n, 16) do
+				local changed = false
+				for i = 1, n do
+					local si = solidShoots[i]
+					for j = 1, n do
+						if j ~= i and distToTok[j] < math.huge then
+							local sj = solidShoots[j]
+							local dy = sj.topY - si.topY
+							if dy > 0.5 and dy <= maxStepUp then
+								local dxz = horizDistXZ(si.pos, sj.pos)
+								if dxz <= maxStepXZ then
+									local nd = distToTok[j] + 1
+									local nc = costToTok[j] + dxz + dy * 0.4
+									if nd < distToTok[i] or (nd == distToTok[i] and nc < costToTok[i]) then
+										distToTok[i] = nd
+										costToTok[i] = nc
+										nextStep[i] = j
+										changed = true
 									end
 								end
 							end
 						end
 					end
-					if not changed then
-						break
-					end
 				end
-			end
-
-			relax(maxTokUp, maxTokXZ, maxStepUp, maxStepXZ)
-
-			local anyReachable = false
-			for i = 1, n do
-				if distToTok[i] < math.huge then
-					anyReachable = true
+				if not changed then
 					break
 				end
 			end
-			if not anyReachable then
-				-- Guarantee fallback route from tallest shoot(s) to Token
-				local bestTop = n
-				distToTok[bestTop] = 1
-				costToTok[bestTop] = horizDistXZ(solidShoots[bestTop].pos, tokenPos)
-				nextStep[bestTop] = 0
-				relax(65, 90, 52, 68)
+
+			-- Require an actual solid shoot path from a ground-jumpable entry shoot all the way to TokenPos
+			local reachable = false
+			local maxEntryY = (groundY or 19.7) + (normalJumpH or 11) + 4.5
+			for i = 1, n do
+				if distToTok[i] < math.huge and solidShoots[i].topY <= maxEntryY then
+					reachable = true
+					break
+				end
 			end
 
-			return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep }
+			return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep, reachable = reachable }
 		end
 
-		local function stepBambooClimb(anom, bmState, climbMem, bfBounds)
+		local function canClimbBambooNow(anom, bmState, bfBounds)
+			if not bmState or not bmState.isUnlocked or not bmState.tokenPos or #bmState.solidShoots == 0 then
+				return false, nil
+			end
+			local hum = getHumanoid()
+			local gNav = state.gliderNav
+			local hasGlider = gNav and gNav.hasGlider and gNav.hasGlider() or false
+			local groundY = bfBounds and (bfBounds.y - 3) or 19.7
+			local grav = math.max(1, workspace.Gravity or 196.2)
+			local jp = hum and ((hum.UseJumpPower ~= false) and (hum.JumpPower or 65) or math.sqrt(2 * grav * (hum.JumpHeight or 7.2))) or 65
+			local normalJumpH = (jp * jp) / (2 * grav)
+			local springCfg = anom and anom.spring or nil
+			local springRise = tonumber(springCfg and springCfg.Height) or 40
+			local route = planBambooRoute(bmState.solidShoots, bmState.tokenPos, springRise, hasGlider, groundY, normalJumpH)
+			return route.reachable == true, route
+		end
+
+		local function stepBambooClimb(anom, bmState, climbMem, bfBounds, preRoute)
 			local hum = getHumanoid()
 			local root = getRootPart()
 			if not hum or not root or hum.Health <= 0 then
@@ -243,12 +257,11 @@
 			local jp = (hum.UseJumpPower ~= false) and (hum.JumpPower or 65) or math.sqrt(2 * grav * (hum.JumpHeight or 7.2))
 			local normalJumpH = (jp * jp) / (2 * grav)
 			local springCfg = anom and anom.spring or nil
-			local springRise = math.max(normalJumpH + 10, tonumber(springCfg and (springCfg.Height or springCfg.LastHeight)) or 26)
+			local springRise = tonumber(springCfg and springCfg.Height) or 40
 
 			-- A. Direct Token Grab when already at/near Token elevation
 			local dTokXZ = horizDistXZ(myPos, tokenPos)
-			local dTokY = tokenPos.Y - myPos.Y
-			if dTokXZ <= (hasGlider and 52 or 22) and (myPos.Y >= tokenPos.Y - 5.5 or (vel.Y > 14 and myPos.Y >= tokenPos.Y - 12)) then
+			if dTokXZ <= (hasGlider and 48 or 22) and (myPos.Y >= tokenPos.Y - 5.5 or (vel.Y > 14 and myPos.Y >= tokenPos.Y - 12)) then
 				hum:Move(Vector3.zero, false)
 				hum:MoveTo(tokenPos)
 				logger.observe("Bamboo -> Token", 0.5, tokenPos)
@@ -260,7 +273,7 @@
 				return
 			end
 
-			local route = planBambooRoute(solidShoots, tokenPos, springRise, hasGlider)
+			local route = preRoute or planBambooRoute(solidShoots, tokenPos, springRise, hasGlider, groundY, normalJumpH)
 
 			-- B. Detect if standing on or descending onto any solid shoot
 			local onShoot, descShoot = nil, nil
@@ -276,10 +289,10 @@
 				end
 			end
 
-			-- C. Descending onto a shoot -> close Glider and prime JumpWindow for max spring bounce
+			-- C. Descending onto a shoot -> close Glider and prime JumpWindow (<0.06s) for max spring bounce
 			if descShoot and not onShoot then
 				setBambooGlider(false)
-				if nowC - (climbMem.lastSpringFire or 0) >= 0.09 then
+				if nowC - (climbMem.lastSpringFire or 0) >= 0.04 then
 					climbMem.lastSpringFire = nowC
 					triggerBambooSpringJump(hum, false)
 				end
@@ -299,7 +312,7 @@
 				return
 			end
 
-			-- D. Standing on a shoot -> trigger spring bounce toward next higher shoot or Token
+			-- D. Standing on a shoot -> trigger spring bounce purely via BambooMinigameListener JumpRequest (<0.06s sets v151=true)
 			if onShoot then
 				setBambooGlider(false)
 				if climbMem.lastShootId ~= onShoot.shootId then
@@ -318,31 +331,19 @@
 				climbMem.launchTarget = nextObj
 				climbMem.launchUntil = nowC + 3.2
 
-				if nowC - (climbMem.lastSpringFire or 0) >= 0.09 then
+				-- Verified from BambooMinigameListener.luau line 1429: os.clock() - u85 <= 0.06 sets v151=true without touching Space/Glider
+				if nowC - (climbMem.lastSpringFire or 0) >= 0.04 then
 					climbMem.lastSpringFire = nowC
-					local okEn, canJump = pcall(hum.GetStateEnabled, hum, Enum.HumanoidStateType.Jumping)
-					local shouldHop = (not okEn or canJump) and math.abs(vel.Y) < 4 and (nowC - (climbMem.onShootSince or nowC)) > 0.20
-					triggerBambooSpringJump(hum, shouldHop)
+					triggerBambooSpringJump(hum, false)
 				end
 
 				local dwell = nowC - (climbMem.onShootSince or nowC)
-				-- Verified from BambooMinigameListener.luau: when stationary on a shoot, Space held (v151) immediately starts beginSpring(0, true)
-				if math.abs(vel.Y) < 4 and dwell >= 0.08 and (nowC - (climbMem.lastSpacePulse or 0)) > 0.30 and not isAir then
-					climbMem.lastSpacePulse = nowC
-					pcall(function()
-						VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-						task.delay(0.08, function()
-							pcall(VirtualInputManager.SendKeyEvent, VirtualInputManager, false, Enum.KeyCode.Space, false, game)
-						end)
-					end)
-				end
-
-				-- Stay centered on shoot while biasing slightly toward next target; if stalled > 2.2s step off to re-enter
+				-- Stay centered on shoot until spring launches; if stalled > 2.2s step off to re-enter
 				if dwell > 2.2 then
 					hum:MoveTo(nextObj.pos)
 				else
 					local toNext = Vector3.new(nextObj.pos.X - onShoot.pos.X, 0, nextObj.pos.Z - onShoot.pos.Z)
-					local bias = toNext.Magnitude > 0.1 and (toNext.Unit * math.min(onShoot.radius * 0.35, 1.8)) or Vector3.zero
+					local bias = toNext.Magnitude > 0.1 and (toNext.Unit * math.min(onShoot.radius * 0.35, 1.6)) or Vector3.zero
 					local holdPos = Vector3.new(onShoot.pos.X + bias.X, onShoot.topY, onShoot.pos.Z + bias.Z)
 					if horizDistXZ(myPos, holdPos) > 1.2 then
 						hum:MoveTo(holdPos)

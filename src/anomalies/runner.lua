@@ -251,15 +251,16 @@
 							farmStep({ loot = true, loot2 = true, skipoverlap = true })
 						else
 							local bmState = readBambooState(anom)
+							local bfPart = workspace.FlowerZones:FindFirstChild("Bamboo Field")
+							local bfBounds = getFieldBoundsXZ(bfPart)
+							local canClimb, bmRoute = canClimbBambooNow(anom, bmState, bfBounds)
 							if bmState.isClaimed then
 								setBambooGlider(false)
 								anom.phase = "loot"
 								anom.lootUntil = math.max(anom.lootUntil or 0, os.clock() + 10)
 								farmStep({ loot = true, loot2 = true, skipoverlap = true })
-							elseif bmState.isUnlocked and bmState.tokenPos and #bmState.solidShoots > 0 then
-								local bfPart = workspace.FlowerZones:FindFirstChild("Bamboo Field")
-								local bfBounds = getFieldBoundsXZ(bfPart)
-								stepBambooClimb(anom, bmState, bambooClimbMem, bfBounds)
+							elseif canClimb then
+								stepBambooClimb(anom, bmState, bambooClimbMem, bfBounds, bmRoute)
 							else
 								setBambooGlider(false)
 								if shouldConvert() then
@@ -281,7 +282,7 @@
 										end
 									end
 									if farmOrigin then
-										logger.observe("Bamboo Unlocking", 0.6, farmOrigin)
+										logger.observe(bmState.isUnlocked and "Bamboo Growing Shoots" or "Bamboo Unlocking", 0.6, farmOrigin)
 										farmStep({ origin = farmOrigin, range = 34, loot = true })
 									else
 										farmStep({ loot = true })
