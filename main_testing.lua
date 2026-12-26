@@ -8028,7 +8028,10 @@ do
 				beesmas26.noteAnomaly("Sunflower", "Sunflower Field", "active")
 				local sf = beesmas26.activeAnomalies.Sunflower
 				if sf then
-					sf.goodBeam = nil
+					local attrGood = sfHap and tonumber(sfHap:GetAttribute("Good")) or nil
+					local attrLvl = sfHap and tonumber(sfHap:GetAttribute("Level")) or nil
+					sf.goodBeam = attrGood
+					sf.level = attrLvl or sf.level
 					sf.sawWorldFolder = true
 				end
 			end
@@ -8072,6 +8075,16 @@ do
 							cur.sawWorldFolder = true
 							cur.worldGoneAt = nil
 							cur.lastEvent = nowC
+							if sfHap then
+								local attrGood = tonumber(sfHap:GetAttribute("Good"))
+								local attrLvl = tonumber(sfHap:GetAttribute("Level"))
+								if attrGood then
+									cur.goodBeam = attrGood
+								end
+								if attrLvl then
+									cur.level = attrLvl
+								end
+							end
 						elseif cur.sawWorldFolder then
 							if not cur.worldGoneAt then
 								cur.worldGoneAt = nowC
@@ -8579,9 +8592,49 @@ do
 					lobPathMod = require(m)
 				end
 			end)
+			local lobById = {}
 			local loggedLobSchema = false
 			connections:Add("lobFx", fxEv.OnClientEvent:Connect(function(effectName, effectData)
 				if effectName ~= "Lob" or not cfg.autofarm.farmlobs or type(effectData) ~= "table" then
+					return
+				end
+				-- Exact LocalFX.Lob schema: Caught removes lob immediately, Bounce recomputes landing via LobPath.MakeFrom
+				if effectData.Caught ~= nil then
+					local old = lobById[effectData.Caught]
+					if old then
+						lobById[effectData.Caught] = nil
+						if tracked and tracked.lobs then
+							tracked.lobs[old] = nil
+						end
+					end
+					return
+				end
+				if effectData.Bounce ~= nil then
+					local old = lobById[effectData.Bounce]
+					if old and lobPathMod and lobPathMod.MakeFrom and typeof(effectData.Pos) == "Vector3" and typeof(effectData.Velocity) == "Vector3" then
+						local okF, flight = pcall(lobPathMod.MakeFrom, effectData.Pos, effectData.Velocity, tonumber(effectData.Gravity) or workspace.Gravity, old.FloorY or (effectData.Pos.Y - 3), old.TopY)
+						if okF and type(flight) == "table" then
+							local tLand = flight.TimeFloor or flight.TimeEnd or 1.5
+							if lobPathMod.LandAge then
+								local okL, la = pcall(lobPathMod.LandAge, flight, old.Radius or 1.925)
+								if okL and type(la) == "number" then
+									tLand = la
+								end
+							end
+							if lobPathMod.PositionAt then
+								local okP, newPos = pcall(lobPathMod.PositionAt, flight, tLand)
+								if okP and typeof(newPos) == "Vector3" then
+									old.Position = newPos
+								end
+							end
+							local nowB = os.clock()
+							old.Start = nowB
+							old.Expires = nowB + (tonumber(flight.TimeEnd) or tLand) + 0.45
+							if tracked and tracked.lobs then
+								tracked.lobs[old] = old
+							end
+						end
+					end
 					return
 				end
 				if not loggedLobSchema then
@@ -8608,13 +8661,7 @@ do
 					return
 				end
 
-				local landPos = nil
-				if lobPathMod and lobPathMod.CatchSpotAt then
-					local okSpot, spot = pcall(lobPathMod.CatchSpotAt, effectData)
-					if okSpot and typeof(spot) == "Vector3" then
-						landPos = spot
-					end
-				end
+				local landPos = typeof(effectData.Goal) == "Vector3" and effectData.Goal or nil
 				if not landPos then
 					for _, key in ipairs({ "EndPos", "TargetPos", "LandPos", "CatchPos", "End", "To", "Dest", "Pos", "Target" }) do
 						if typeof(effectData[key]) == "Vector3" then
@@ -8627,21 +8674,46 @@ do
 					return
 				end
 
+				local floorY = tonumber(effectData.FloorY) or (typeof(effectData.Start) == "Vector3" and (effectData.Start.Y - 3)) or (landPos.Y - 3)
+				local topY = tonumber(effectData.TopY)
 				local dur = tonumber(effectData.FlightTime or effectData.Dur or effectData.Duration)
 					or (lobPathMod and tonumber(lobPathMod.FLIGHT_TIME))
 					or 2
+				if lobPathMod and lobPathMod.Make and typeof(effectData.Start) == "Vector3" and typeof(effectData.Goal) == "Vector3" then
+					local okM, flight = pcall(lobPathMod.Make, effectData.Start, effectData.Goal, floorY, topY, effectData.PeakHeight, effectData.FlightTime)
+					if okM and type(flight) == "table" and tonumber(flight.TimeEnd) then
+						dur = tonumber(flight.TimeFloor) or tonumber(flight.TimeEnd) or dur
+					end
+				end
+
+				local lobId = effectData.ID
+				if lobId ~= nil and lobById[lobId] and tracked and tracked.lobs then
+					tracked.lobs[lobById[lobId]] = nil
+				end
+
 				local nowC = os.clock()
+				local rad = (type(effectData.Size) == "number" and effectData.Size > 0 and effectData.Size or 3.85) * 0.5
 				local lobEntry = {
 					Name = true,
+					ID = lobId,
 					Position = landPos,
+					FloorY = floorY,
+					TopY = topY,
+					Radius = rad,
 					Start = nowC,
 					Expires = nowC + dur + 0.6,
 					kind = "fx",
 				}
 				tracked.lobs[lobEntry] = lobEntry
+				if lobId ~= nil then
+					lobById[lobId] = lobEntry
+				end
 				threadCount += 1
-				threads.list[threadCount] = task.delay(dur + 0.6, function()
-					if tracked and tracked.lobs then
+				threads.list[threadCount] = task.delay(dur + 2.5, function()
+					if lobId ~= nil and lobById[lobId] == lobEntry and os.clock() >= (lobEntry.Expires or 0) then
+						lobById[lobId] = nil
+					end
+					if tracked and tracked.lobs and os.clock() >= (lobEntry.Expires or 0) then
 						tracked.lobs[lobEntry] = nil
 					end
 				end)
@@ -10589,6 +10661,7 @@ do
 		end
 
 		local pickTime = os.clock()
+		local walkSpeed = math.max(16, getHumanoid().WalkSpeed)
 		local scan=logger.pickScan()
 		if scan then scan.stage="links" scan.root=root end
 		local function mark(entry,result)
@@ -10597,6 +10670,15 @@ do
 		local function usable(entry, applyRange)
 			if entry.retryAfter and pickTime < entry.retryAfter then if scan then mark(entry,"retry") end return false end
 			local pos = entry.Position
+
+			local tokInfo = entry.ID and tokenSys.map[entry.ID]
+			if tokInfo and tokInfo.End then
+				local rem = tokInfo.End - pickTime - 0.45
+				if rem <= 0 or (rem * walkSpeed) * (rem * walkSpeed) < flatDistanceSq(pos, root) then
+					if scan then mark(entry, "expire") end
+					return false
+				end
+			end
 
 			if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) and not tokenSys.smileyReady(entry.Start, pos, entry) then
 				if scan then mark(entry,"smiley") end
@@ -57005,6 +57087,7 @@ end
 				end
 				local nowC = os.clock()
 				local ws = math.max(16, getHumanoid().WalkSpeed)
+				local hasFxOnField = false
 				local hasDiscOnField = false
 				local validList = {}
 
@@ -57019,7 +57102,9 @@ end
 						local okField = (opts.ignorefield and getFieldAt(pos) ~= nil) or (not opts.ignorefield and getFieldAt(pos) == currentField)
 						if okField and (not opts.avoid or not isPathClear(pos, opts.avoid)) then
 							local kind = isFx and "fx" or (type(meta) == "table" and meta.kind or "disc")
-							if kind == "disc" then
+							if kind == "fx" then
+								hasFxOnField = true
+							elseif kind == "disc" then
 								hasDiscOnField = true
 							end
 							table.insert(validList, { target = k, pos = pos, kind = kind, startT = startT, expires = isFx and k.Expires or (startT + 2.6) })
@@ -57029,14 +57114,17 @@ end
 
 				local bestTarget, bestScore = nil, math.huge
 				for _, item in ipairs(validList) do
-					if hasDiscOnField and item.kind ~= "disc" then
+					-- Prefer exact FX Goal landing spot over moving mid-air ShadowDisc; fall back to disc if no FX lob on field
+					if hasFxOnField and item.kind ~= "fx" then
+						continue
+					elseif not hasFxOnField and hasDiscOnField and item.kind ~= "disc" then
 						continue
 					end
 					local dist = distanceTo(item.pos, true)
 					local walkTime = dist / ws
 					local remaining = math.max(0.25, item.expires - nowC)
 					if walkTime <= remaining + 0.65 then
-						local score = walkTime + (item.kind == "disc" and 0 or 0.4)
+						local score = walkTime + (item.kind == "fx" and 0 or (item.kind == "disc" and 0.25 or 0.45))
 						if score < bestScore then
 							bestScore = score
 							bestTarget = item.target
@@ -69662,6 +69750,37 @@ do
 			"2542899798", -- Glitter
 		}
 
+		local function horizDistXZ(a, b)
+			local dx, dz = a.X - b.X, a.Z - b.Z
+			return math.sqrt(dx * dx + dz * dz)
+		end
+
+		local function getFieldBoundsXZ(fieldPart)
+			if not fieldPart then
+				return nil
+			end
+			local fp, fs = fieldPart.Position, fieldPart.Size
+			return {
+				minX = fp.X - fs.X / 2 + 3,
+				maxX = fp.X + fs.X / 2 - 3,
+				minZ = fp.Z - fs.Z / 2 + 3,
+				maxZ = fp.Z + fs.Z / 2 - 3,
+				y = fp.Y + 3,
+				center = Vector3.new(fp.X, fp.Y + 3, fp.Z),
+			}
+		end
+
+		local function clampPosToBounds(pos, bounds)
+			if not bounds then
+				return pos
+			end
+			return Vector3.new(
+				math.clamp(pos.X, bounds.minX, bounds.maxX),
+				bounds.y,
+				math.clamp(pos.Z, bounds.minZ, bounds.maxZ)
+			)
+		end
+
 		local cachedBambooJumpFn = nil
 		local cachedBambooJumpCheckAt = 0
 
@@ -69746,8 +69865,10 @@ do
 							local isSolid = (solidAttr == true) or (solidAttr == nil and plat.CanCollide == true)
 							local shootId = tonumber(child:GetAttribute("ShootID")) or tonumber(string.match(child.Name, "%d+")) or 0
 							local needVal = tonumber(child:GetAttribute("Need")) or 0
-							local topY = plat.Position.Y + plat.Size.Y * 0.5
-							local rad = math.max(2.0, math.max(plat.Size.X, plat.Size.Z) * 0.5)
+							-- Verified from BambooMinigameListener.luau: Platform is an upright Cylinder (Size.X = vertical thickness, Size.Y = diameter)
+							local isCyl = (plat.Name == "Platform") or (plat:IsA("Part") and plat.Shape == Enum.PartType.Cylinder)
+							local topY = plat.Position.Y + (isCyl and plat.Size.X or plat.Size.Y) * 0.5
+							local rad = math.max(2.0, (isCyl and plat.Size.Y or math.max(plat.Size.X, plat.Size.Z)) * 0.5)
 							local item = {
 								model = child,
 								plat = plat,
@@ -69988,11 +70109,12 @@ do
 				end
 
 				local dwell = nowC - (climbMem.onShootSince or nowC)
-				if math.abs(vel.Y) < 3 and dwell > 0.45 and (nowC - (climbMem.lastSpacePulse or 0)) > 0.45 and not isAir then
+				-- Verified from BambooMinigameListener.luau: when stationary on a shoot, Space held (v151) immediately starts beginSpring(0, true)
+				if math.abs(vel.Y) < 4 and dwell >= 0.08 and (nowC - (climbMem.lastSpacePulse or 0)) > 0.30 and not isAir then
 					climbMem.lastSpacePulse = nowC
 					pcall(function()
 						VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
-						task.delay(0.05, function()
+						task.delay(0.08, function()
 							pcall(VirtualInputManager.SendKeyEvent, VirtualInputManager, false, Enum.KeyCode.Space, false, game)
 						end)
 					end)
@@ -70108,37 +70230,6 @@ do
 			end
 		end
 
-		local function horizDistXZ(a, b)
-			local dx, dz = a.X - b.X, a.Z - b.Z
-			return math.sqrt(dx * dx + dz * dz)
-		end
-
-		local function getFieldBoundsXZ(fieldPart)
-			if not fieldPart then
-				return nil
-			end
-			local fp, fs = fieldPart.Position, fieldPart.Size
-			return {
-				minX = fp.X - fs.X / 2 + 3,
-				maxX = fp.X + fs.X / 2 - 3,
-				minZ = fp.Z - fs.Z / 2 + 3,
-				maxZ = fp.Z + fs.Z / 2 - 3,
-				y = fp.Y + 3,
-				center = Vector3.new(fp.X, fp.Y + 3, fp.Z),
-			}
-		end
-
-		local function clampPosToBounds(pos, bounds)
-			if not bounds then
-				return pos
-			end
-			return Vector3.new(
-				math.clamp(pos.X, bounds.minX, bounds.maxX),
-				bounds.y,
-				math.clamp(pos.Z, bounds.minZ, bounds.maxZ)
-			)
-		end
-
 		local function looksLikeGoodBeamColor(col)
 			if typeof(col) ~= "Color3" then
 				return false
@@ -70217,7 +70308,16 @@ do
 				end
 			end
 
-			local goodIdx = anom and tonumber(anom.goodBeam) or nil
+			local attrGood = sfHap and tonumber(sfHap:GetAttribute("Good")) or nil
+			local attrLvl = sfHap and tonumber(sfHap:GetAttribute("Level")) or nil
+			if attrGood and anom then
+				anom.goodBeam = attrGood
+			end
+			if attrLvl and anom then
+				anom.level = attrLvl
+			end
+
+			local goodIdx = attrGood or (anom and tonumber(anom.goodBeam) or nil)
 			if not goodIdx then
 				-- Joined mid-event fallback: inspect circle/beam visuals for the non-red (yellow/gold) Good Beam
 				local lowestIdx = nil
@@ -70249,13 +70349,13 @@ do
 
 			local goodBeam = goodIdx and beams[goodIdx] or nil
 			local goodPos = goodBeam and goodBeam.pos or nil
-			local goodRadius = goodBeam and math.clamp(goodBeam.radius or 11.5, 7, 15) or 11.5
+			local goodRadius = goodBeam and math.clamp(goodBeam.radius or 13.5, 7, 16) or 13.5
 			local badList, avoidMap = {}, {}
 			local nearestBad = nil
 
 			for idx, b in pairs(beams) do
 				if idx ~= goodIdx then
-					local badR = math.clamp(b.radius or 11.5, 7, 15)
+					local badR = math.clamp(b.radius or 13.5, 7, 16)
 					local dangerR = badR + 2.5
 					local dist = myPos and horizDistXZ(myPos, b.pos) or math.huge
 					local item = {
