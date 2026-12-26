@@ -33521,6 +33521,10 @@ do
 			pickBoostedField(nil, true)
 		end
 
+		if state.beesmas26 and state.beesmas26.runAnomaly then
+			state.beesmas26.runAnomaly()
+		end
+
 		if cfg.puffshrooms.enabled then
 			farmPuffshroom()
 		end
@@ -33583,6 +33587,10 @@ do
 					state.conversions = 0
 				end
 			end
+		end
+
+		if state.beesmas26 and state.beesmas26.runAnomaly then
+			state.beesmas26.runAnomaly()
 		end
 
 		if not cfg.convert.convertHoney and not cfg.convert.convertHiveBalloon or not shouldConvert(true) then

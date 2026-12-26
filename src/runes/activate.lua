@@ -234,7 +234,18 @@
 						end)
 					end
 				end
-				task.wait(1.5)
+
+				-- Wait up to 8s right in the field for the ~4.7s Rune flight animation + Anomaly Start event
+				-- so the bot never walks off to Boosters/Toys/another field before joining the Anomaly it just triggered!
+				local waitStart = os.clock()
+				while os.clock() - waitStart < 8.0 do
+					if state.stop or b26.getActiveAnomaly(true) then
+						break
+					end
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+				end
 			else
 				b26.checkedRunes[runeKey] = os.clock() + 240
 				logger.log(string.format("Rune: Skipped %s @ %s (prompt='%s')", tostring(info.name), tostring(info.field), promptText ~= "" and promptText or "silent"))
