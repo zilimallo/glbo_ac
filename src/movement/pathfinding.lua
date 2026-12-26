@@ -16,7 +16,7 @@
 		if cfg.vars.glidershortcuts and path and state.gliderNav then
 			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
 			if okGlide then
-				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName)
+				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName, false, to, path, 1)
 				if state.break1 or getHumanoid().Health == 0 then
 					if logger.clearNav then logger.clearNav() end
 					return
@@ -97,11 +97,11 @@
 				continue
 			end
 
-			-- Mid-Path Cliff Direct Glide: when walking out to a high ledge overlooking the destination, glide straight over the chasm
-			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 4) then
+			-- Mid-Path Cliff & Downhill Direct Glide: when walking out to a ledge/slope overlooking the destination, glide straight there
+			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 1.5) then
 				local curMid = getRootPart() and getRootPart().Position or nil
 				local midHum = getHumanoid()
-				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 14 then
+				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 6 then
 					local remPath = {}
 					for j = stepIdx, totalSteps do
 						table.insert(remPath, path[j])
@@ -109,7 +109,7 @@
 					local okMid, gT, wT, tName = state.gliderNav.shouldGlideDirect(curMid, to, remPath)
 					if okMid then
 						lastMidGlideAt = os.clock()
-						state.gliderNav.executeDirectGlide(to, dest, gT, wT, tName)
+						state.gliderNav.executeDirectGlide(to, dest, gT, wT, tName, false, to, path, stepIdx)
 						if state.break1 or getHumanoid().Health == 0 then
 							break
 						end
@@ -127,14 +127,14 @@
 				end
 			end
 
-			-- Mid-Path Valley / Chasm Glider: glide straight over deep valleys, pits, or sunken terrain to a later waypoint
+			-- Mid-Path Valley / Chasm / Downhill Glider: glide straight over deep valleys, sunken terrain, or slopes to a later waypoint
 			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
 				local vTarget, vEndIdx, vGlideT, vWalkT, vTool, vIsValley = state.gliderNav.findValleyGlide(path, stepIdx, getRootPart(), getHumanoid())
 				if vTarget then
 					if logger.setNav then
 						logger.setNav(dest, to, string.format("[%d/%d] %s", stepIdx, totalSteps, vIsValley and "Valley" or "Glide"), false)
 					end
-					state.gliderNav.executeDirectGlide(vTarget, dest, vGlideT, vWalkT, vTool, true)
+					local vHitIdx, vHitPos = state.gliderNav.executeDirectGlide(vTarget, dest, vGlideT, vWalkT, vTool, vIsValley, to, path, vEndIdx)
 					if state.break1 or getHumanoid().Health == 0 then
 						break
 					end
@@ -142,10 +142,12 @@
 						break
 					end
 					local curAfterV = getRootPart() and getRootPart().Position or nil
+					local effVIdx = type(vHitIdx) == "number" and vHitIdx or vEndIdx
+					local effVPos = vHitPos or vTarget
 					if curAfterV then
-						local dArrXZ = Vector3.new(vTarget.X - curAfterV.X, 0, vTarget.Z - curAfterV.Z).Magnitude
-						if dArrXZ <= 15 and math.abs(curAfterV.Y - vTarget.Y) <= 8 then
-							stepIdx = vEndIdx >= totalSteps and totalSteps or (vEndIdx + 1)
+						local dArrXZ = Vector3.new(effVPos.X - curAfterV.X, 0, effVPos.Z - curAfterV.Z).Magnitude
+						if dArrXZ <= 18 and math.abs(curAfterV.Y - effVPos.Y) <= 10 then
+							stepIdx = effVIdx >= totalSteps and totalSteps or (effVIdx + 1)
 							continue
 						end
 						local newPath = findPath(curAfterV, to, cannon)
@@ -227,11 +229,21 @@
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
 			local escapeAttempts = 0
+			local caughtAirIdx, caughtAirPos = nil, nil
 
 			while distanceTo(waypoint.Position, true) > 4 do
 				local dt = RunService.Heartbeat:Wait()
 				if not dt or state.break1 or hum.Health == 0 then
 					break
+				end
+
+				-- Fall-to-Glide Catch: when dropping off a cliff/ledge/stair mid-walk, catch with Glider and fly straight ahead
+				if cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and hum:GetState() == Enum.HumanoidStateType.Freefall then
+					local cIdx, cPos = state.gliderNav.tryAirborneGlideCatch(path, stepIdx, to, getRootPart(), hum)
+					if cIdx then
+						caughtAirIdx, caughtAirPos = cIdx, cPos
+						break
+					end
 				end
 
 				local curNow = getRootPart().Position
@@ -303,6 +315,26 @@
 				end
 
 				position2 = curNow
+			end
+			if caughtAirIdx then
+				if state.break1 or hum.Health == 0 or distanceTo(to) <= 10 then
+					break
+				end
+				local curAfterCatch = getRootPart() and getRootPart().Position or nil
+				if curAfterCatch and caughtAirPos then
+					local dXZ = Vector3.new(caughtAirPos.X - curAfterCatch.X, 0, caughtAirPos.Z - curAfterCatch.Z).Magnitude
+					if dXZ <= 18 and math.abs(curAfterCatch.Y - caughtAirPos.Y) <= 10 then
+						stepIdx = caughtAirIdx >= totalSteps and totalSteps or (caughtAirIdx + 1)
+						continue
+					end
+				end
+				local newPath = findPath(getRootPart().Position, to, cannon)
+				if newPath and #newPath > 0 then
+					path = newPath
+					totalSteps = #path
+					stepIdx = 1
+					continue
+				end
 			end
 			stepIdx += 1
 		end
@@ -463,18 +495,18 @@
 		return state.gliderNav.cannonGlide(0.7, waypoint, 1.8, nil, to, path, stepIdx)
 	end
 
-	handlers.Glide = function(waypoint)
+	handlers.Glide = function(waypoint, to, path, stepIdx)
 		if not state.gliderNav then
-			return
+			return stepIdx, waypoint
 		end
 		local tool = state.gliderNav.getTool()
 		local root = getRootPart()
 		if not tool or not root then
-			return
+			return stepIdx, waypoint
 		end
 		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
-		local gTime = 0.75 + hd / tool.speed
-		state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name, true)
+		local gTime = 0.72 + hd / tool.speed
+		return state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name, true, to, path, stepIdx)
 	end
 
 	handlers.DiamondGlider = function(waypoint)
@@ -651,8 +683,23 @@
 		waitForLanding()
 	end
 
-	handlers.Drop = function()
-		task.wait(0.5)
+	handlers.Drop = function(waypoint, to, path, stepIdx)
+		local t0 = os.clock()
+		while os.clock() - t0 < 0.5 do
+			local hum = getHumanoid()
+			if state.break1 or not hum or hum.Health == 0 then
+				return
+			end
+			if cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and hum:GetState() == Enum.HumanoidStateType.Freefall then
+				local cIdx, cPos = state.gliderNav.tryAirborneGlideCatch(path, stepIdx, to, getRootPart(), hum)
+				if cIdx then
+					return cIdx, cPos
+				end
+			end
+			if not RunService.Heartbeat:Wait() then
+				break
+			end
+		end
 		waitForLanding()
 	end
 

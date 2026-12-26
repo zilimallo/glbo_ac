@@ -39209,11 +39209,11 @@ discord.updateKey(n)
 						state.gliderNav.setPaths(n)
 					end
 				end, "vars", "glidershortcuts", {
-					Tooltip = "Adds 35 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, 15-Bee/Red HQ/MTop/Pepper/Coconut/Pineapple)\nplus time-optimal direct glides & auto-fold Cannon landings.",
+					Tooltip = "Adds 44 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, Polar Bear, 35-Zone/Coconut -> Red Cannon, MTop -> Stump)\nplus valley/slope glides, fall-to-glide catch, mid-air upgrades & controlled landings.",
 				})
 
 				gliderHopSwitch = Movement.AddSwitch("Glider Hop (Flat Walk)", nil, "vars", "gliderhop", {
-					Tooltip = "Jump-glides across open straight flat walks when Glider is >12% faster\nthan current WalkSpeed (auto-pauses at high Haste, checks ceiling/walls/floor).",
+					Tooltip = "Chained jump-glides across open flat & gently sloped walks when Glider is >10% faster\nthan current WalkSpeed (adapts to JumpPower, checks ceiling/shoulders/floor).",
 				})
 
 				controls["Use Red Cannon"] = cannonSwitch
