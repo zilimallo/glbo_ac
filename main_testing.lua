@@ -73574,7 +73574,7 @@ which bees and get all 3 targets if
 				if state.beesmas then
 					mainQuestFolder.AddSwitch("Auto Bee Bear", nil, "autoquest", "beebear")
 					mainQuestFolder.AddSwitch("Auto Gummy Bear", nil, "autoquest", "gummybear")
-					mainQuestFolder.AddSwitch("Auto Stick Bug", nil, "autoquest", "stickbug", { Tween = true })
+					mainQuestFolder.AddSwitch("Auto Stick Bug", nil, "autoquest", "stickbug")
 				end
 
 				for _, questEntry in ipairs({
