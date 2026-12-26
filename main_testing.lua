@@ -10945,7 +10945,7 @@ do
 		local cachedTool, cachedToolAt = nil, 0
 		local injectedLinks = {}
 		local lastHopAt = 0
-		local useConnFire = false
+		local cachedCtrlChar, cachedCtrlFn = nil, nil
 
 		-- 35 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
 		gNav.links = {
@@ -11029,28 +11029,71 @@ do
 			return hasActiveGlider() == wantOpen
 		end
 
-		local function fireJumpOnce()
-			if not useConnFire and firesignal then
-				if pcall(firesignal, UserInputService.JumpRequest) then
-					return true
-				end
+		-- Re-enable any JumpRequest connections left disabled by older script versions (restores manual Glider immediately)
+		local function healJumpConnections()
+			if not getconnections then
+				return
 			end
-			if getconnections then
-				local fired = false
-				pcall(function()
-					for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
-						if conn and conn.Enabled then
-							if conn.Function then
-								task.spawn(conn.Function)
-								fired = true
-							elseif conn.Fire then
-								pcall(conn.Fire, conn)
-								fired = true
+			pcall(function()
+				for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
+					if conn and not conn.Enabled and conn.Enable then
+						pcall(conn.Enable, conn)
+					end
+				end
+			end)
+		end
+
+		healJumpConnections()
+
+		local function getControlsJumpFn()
+			if not getconnections then
+				return nil
+			end
+			local char = localPlayer.Character
+			if cachedCtrlFn and cachedCtrlChar == char and char and char.Parent then
+				return cachedCtrlFn
+			end
+			cachedCtrlChar, cachedCtrlFn = char, nil
+			pcall(function()
+				local fallbackFn = nil
+				for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
+					if conn then
+						if not conn.Enabled and conn.Enable then
+							pcall(conn.Enable, conn)
+						end
+						if conn.Function then
+							local src = ""
+							if debug and debug.info then
+								pcall(function()
+									src = tostring(debug.info(conn.Function, "sl") or "")
+								end)
+							end
+							if string.find(src, "Controls", 1, true) then
+								cachedCtrlFn = conn.Function
+								break
+							elseif not string.find(src, "BambooMinigame", 1, true) and not fallbackFn then
+								fallbackFn = conn.Function
 							end
 						end
 					end
-				end)
-				if fired then
+				end
+				if not cachedCtrlFn then
+					cachedCtrlFn = fallbackFn
+				end
+			end)
+			return cachedCtrlFn
+		end
+
+		local function fireJumpOnce()
+			-- Verified live on MuMuPlayer Android & PC: calling Controls' JumpRequest fn directly opens/closes Glider synchronously (0ms SV)
+			local ctrlFn = getControlsJumpFn()
+			if ctrlFn then
+				if pcall(ctrlFn) then
+					return true
+				end
+			end
+			if firesignal then
+				if pcall(firesignal, UserInputService.JumpRequest) then
 					return true
 				end
 			end
@@ -11064,7 +11107,7 @@ do
 			if not hum or hum.Health == 0 then
 				return
 			end
-			-- Native jump without disabling JumpRequest, then prime Controls' 1st-jump counter once airborne
+			-- Native jump, let StateChanged mark airborne, then prime Controls' 1st-jump counter (u3: 0 -> 1)
 			hum.Jump = true
 			local t0 = os.clock()
 			while os.clock() - t0 < 0.25 do
@@ -11073,6 +11116,7 @@ do
 				end
 				RunService.Heartbeat:Wait()
 			end
+			task.wait(0.04)
 			if isAirborne(hum) and not hasActiveGlider() then
 				fireJumpOnce()
 			end
@@ -11084,7 +11128,7 @@ do
 			end
 			local hum = getHumanoid()
 			if wantOpen then
-				-- Never fire Open on the ground (prevents desyncing PlayerScripts.Controls up[5] lock)
+				-- Never fire Open on the ground
 				if not isAirborne(hum) then
 					return false
 				end
@@ -11105,27 +11149,7 @@ do
 				end
 				if isAirborne(hum) and not hasActiveGlider() then
 					fireJumpOnce()
-					if waitGliderState(true, 0.06) then
-						return true
-					end
-				end
-				-- Fallback once to getconnections Fire if firesignal was a silent no-op on this executor
-				if not useConnFire and getconnections and isAirborne(hum) and not hasActiveGlider() then
-					useConnFire = true
-					local w2 = os.clock()
-					while os.clock() - w2 < 0.17 do
-						if hasActiveGlider() then
-							return true
-						end
-						if not isAirborne(hum) or state.break1 or state.stop then
-							return false
-						end
-						RunService.Heartbeat:Wait()
-					end
-					if isAirborne(hum) and not hasActiveGlider() then
-						fireJumpOnce()
-						waitGliderState(true, 0.06)
-					end
+					waitGliderState(true, 0.06)
 				end
 				return hasActiveGlider()
 			else
