@@ -10700,6 +10700,71 @@ do
 			return char ~= nil and (char:FindFirstChild("Glider") ~= nil or char:FindFirstChild("Parachute") ~= nil)
 		end
 
+		local function waitGliderState(wantOpen, timeout)
+			local t0 = os.clock()
+			while os.clock() - t0 < timeout do
+				if hasActiveGlider() == wantOpen then
+					return true
+				end
+				RunService.Heartbeat:Wait()
+			end
+			return hasActiveGlider() == wantOpen
+		end
+
+		local function takeoffJump()
+			local hum = getHumanoid()
+			if not hum or hum.Health == 0 then
+				return
+			end
+			disableJumpRequests()
+			local t0 = os.clock()
+			while os.clock() - t0 < 0.25 do
+				local st = hum:GetState()
+				if st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall then
+					break
+				end
+				RunService.Heartbeat:Wait()
+			end
+		end
+
+		local function setGliderState(wantOpen)
+			if hasActiveGlider() == wantOpen then
+				return true
+			end
+			if firesignal then
+				if secureCall then
+					pcall(secureCall, firesignal, UserInputService.JumpRequest)
+				else
+					pcall(firesignal, UserInputService.JumpRequest)
+				end
+				if waitGliderState(wantOpen, 0.26) then
+					return true
+				end
+			end
+			if getconnections then
+				local firedConn = false
+				pcall(function()
+					for _, conn in pairs(getconnections(UserInputService.JumpRequest)) do
+						if conn and conn.Enabled then
+							if conn.Fire then
+								pcall(conn.Fire, conn)
+								firedConn = true
+							elseif conn.Function then
+								task.spawn(conn.Function)
+								firedConn = true
+							end
+						end
+					end
+				end)
+				if firedConn and waitGliderState(wantOpen, 0.22) then
+					return true
+				end
+			end
+			input.prepareInput()
+			input.pressKey(Enum.KeyCode.Space, true)
+			return waitGliderState(wantOpen, 0.18)
+		end
+
 		function gNav.getTool()
 			local nowC = os.clock()
 			if nowC - cachedToolAt > 10 then
@@ -10830,23 +10895,34 @@ do
 			logger.log(string.format("Glider (%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), tostring(stepLabel or "Target"), glideTime, walkTime))
 			logger.observe("Glide / " .. tostring(stepLabel or "Target"), math.min(10, glideTime + 2), toPos)
 
+			-- Steer toward target and jump immediately off the slope/ledge (works on both Android & PC)
 			hum:MoveTo(Vector3.new(toPos.X, root.Position.Y, toPos.Z))
-			task.wait(0.12)
-			input.prepareInput()
-			input.pressKey(Enum.KeyCode.Space)
-			task.wait(0.24)
-			input.prepareInput()
-			input.pressKey(Enum.KeyCode.Space)
-			task.wait(0.15)
-			if not hasActiveGlider() and hum:GetState() == Enum.HumanoidStateType.Freefall then
-				input.prepareInput()
-				input.pressKey(Enum.KeyCode.Space)
+			takeoffJump()
+			local riseStart = os.clock()
+			while os.clock() - riseStart < 0.26 do
+				if state.break1 or state.stop or hum.Health == 0 then
+					break
+				end
+				hum:MoveTo(Vector3.new(toPos.X, root.Position.Y, toPos.Z))
+				if hum:GetState() == Enum.HumanoidStateType.Freefall and os.clock() - riseStart >= 0.16 then
+					break
+				end
+				RunService.Heartbeat:Wait()
+			end
+
+			-- Deploy Glider / Parachute at jump apex via JumpRequest + getconnections + Space fallback
+			if not state.break1 and not state.stop and hum.Health > 0 then
+				local deployed = setGliderState(true)
+				if not deployed then
+					logger.log("Glider deploy retry pending (state=" .. tostring(hum:GetState().Name) .. ")")
+				end
 			end
 
 			local startT = os.clock()
 			local maxDur = math.min(10, glideTime + 3.5)
 			local lastCheckPos = root.Position
 			local lastCheckT = startT
+			local redeployTried = false
 
 			while os.clock() - startT < maxDur do
 				if state.break1 or state.stop or hum.Health == 0 then
@@ -10860,11 +10936,13 @@ do
 				local aboveY = cur.Y - toPos.Y
 				hum:MoveTo(Vector3.new(toPos.X, cur.Y, toPos.Z))
 
+				if not redeployTried and not hasActiveGlider() and hum:GetState() == Enum.HumanoidStateType.Freefall and os.clock() - startT > 0.15 and horizDist > 12 and aboveY > 5 then
+					redeployTried = true
+					setGliderState(true)
+				end
+
 				if horizDist <= 9 or aboveY <= 3 then
-					if hasActiveGlider() then
-						input.prepareInput()
-						input.pressKey(Enum.KeyCode.Space)
-					end
+					setGliderState(false)
 					hum:MoveTo(cur)
 					break
 				end
@@ -10876,19 +10954,13 @@ do
 					lastCheckPos = cur
 					lastCheckT = os.clock()
 					if moved < 0.8 then
-						if hasActiveGlider() then
-							input.prepareInput()
-							input.pressKey(Enum.KeyCode.Space)
-						end
+						setGliderState(false)
 						break
 					end
 				end
 			end
 
-			if hasActiveGlider() then
-				input.prepareInput()
-				input.pressKey(Enum.KeyCode.Space)
-			end
+			setGliderState(false)
 			waitForLanding()
 			logger.endAction("Glide / ")
 		end
@@ -10896,10 +10968,14 @@ do
 		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset)
 			useToyAt("Red Cannon", "Fire the Red Cannon")
 			task.wait(launchWait)
-			input.pressKey(Enum.KeyCode.Space)
-			input.pressKey(Enum.KeyCode.Space)
 			local targetPos = offset and (waypoint + offset) or waypoint
 			getHumanoid():MoveTo(targetPos)
+			if cfg.vars.glidershortcuts then
+				setGliderState(true)
+			else
+				input.pressKey(Enum.KeyCode.Space)
+				input.pressKey(Enum.KeyCode.Space)
+			end
 			if cfg.vars.glidershortcuts and maxGlideTime and maxGlideTime > 0 then
 				local gStart = os.clock()
 				while os.clock() - gStart < maxGlideTime do
@@ -10921,10 +10997,11 @@ do
 						end
 					end
 				end
-			elseif maxGlideTime and maxGlideTime > 0 then
-				task.wait(maxGlideTime)
-			end
-			if not cfg.vars.glidershortcuts or hasActiveGlider() then
+				setGliderState(false)
+			else
+				if maxGlideTime and maxGlideTime > 0 then
+					task.wait(maxGlideTime)
+				end
 				input.pressKey(Enum.KeyCode.Space)
 			end
 			getHumanoid():MoveTo(getRootPart().Position)
