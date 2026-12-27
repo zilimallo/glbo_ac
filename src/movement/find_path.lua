@@ -164,6 +164,15 @@ local function findPath(from, to, useCannon, nodes, links, noGlide)
 						continue
 					end
 					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18
+				elseif link.label:sub(1, 3) == "YC_" or link.label:sub(1, 3) == "BC_" or link.label:sub(1, 3) == "SL_" then
+					if not useCannon or not glideTool then
+						continue
+					end
+					if (from - to).magnitude < 140 then
+						newCost = baseCost + (neighborPosition - currentPosition).magnitude
+					else
+						newCost = baseCost + 45 + (neighborPosition - currentPosition).magnitude * 0.25
+					end
 				elseif not useCannon or link.label == "" or link.label == "Jump" or link.label == "Jump1" or link.label == "CoconutJump" or link.label == "MultiJump" or link.label == "Drop" or link.label == "Wait" or (from - to).magnitude < 300 then
 					newCost = baseCost + (neighborPosition - currentPosition).magnitude
 				else
@@ -259,23 +268,45 @@ end
 
 local useToyAt
 
+local launcherToysFast = {
+	["Red Cannon"] = true,
+	["Yellow Cannon"] = true,
+	["Blue Cannon"] = true,
+	["Slingshot"] = true,
+}
+
 useToyAt = function(toyName, expectedPrompt, retried)
 	local toy = workspace.Toys[toyName]
+	local platPos = toy and toy:FindFirstChild("Platform") and toy.Platform.Position
+	if not platPos then
+		error("return", 0)
+	end
 
-	if not (distanceTo(toy.Platform.Position) < 12) then
+	if not (distanceTo(platPos) < 11) then
 		if not retried then
-			walkTo(toy.Platform.Position, true, 8)
+			walkTo(platPos, true, 6)
 			useToyAt(toyName, expectedPrompt, true)
 		else
-			task.wait(0.5)
+			task.wait(0.35)
 			error("return", 0)
 		end
-	elseif input:pressActivateButton() ~= expectedPrompt then
-		controls["Use Red Cannon"].Set(false)
-		error("return", 0)
 	else
-		secureCall(gameApi.Toys, localPlayer, toy)
-		task.wait(toyName == "Red Cannon" and 0.1 or 1)
+		local prompt = input:pressActivateButton()
+		if prompt ~= expectedPrompt then
+			if not retried then
+				walkTo(platPos, true, 5)
+				task.wait(0.12)
+				useToyAt(toyName, expectedPrompt, true)
+				return
+			end
+			if type(prompt) == "string" and (prompt:find("Discover") or prompt:find("Requires")) and toyName == "Red Cannon" then
+				controls["Use Red Cannon"].Set(false)
+			end
+			error("return", 0)
+		else
+			secureCall(gameApi.Toys, localPlayer, toy)
+			task.wait(launcherToysFast[toyName] and 0.08 or 1)
+		end
 	end
 end
 

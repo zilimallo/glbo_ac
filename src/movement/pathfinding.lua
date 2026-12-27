@@ -1,5 +1,31 @@
 	local lastNavFailPos, lastNavFailAt, navConsecFails = nil, 0, 0
 
+	local redCannonLabels = {
+		["Pineapple Patch"] = true, ["Stump Field"] = true, ["Treat Dispenser"] = true,
+		["Badge Guild"] = true, ["Cactus Field"] = true, ["Honey Bee"] = true,
+		["Mythic Meteor Shower"] = true, ["Pine Tree Forest"] = true, ["Polar Bear"] = true,
+		["Pumpkin Patch"] = true, ["Rose Field"] = true, ["20BeeGate"] = true,
+		["Bamboo Field"] = true, ["Blue Flower Field"] = true, ["Blue HQ"] = true,
+		["Brown Bear"] = true, ["Clover Field"] = true, ["Mountain Top Field"] = true,
+		["Spider Field"] = true, ["Star Hall"] = true, ["Strawberry Field"] = true,
+	}
+
+	local function getLauncherToyForLabel(lbl)
+		if not lbl or lbl == "" then
+			return nil
+		end
+		if redCannonLabels[lbl] then
+			return "Red Cannon"
+		elseif lbl == "YellowCannon" or lbl:sub(1, 3) == "YC_" then
+			return "Yellow Cannon"
+		elseif lbl == "BlueCannon" or lbl:sub(1, 3) == "BC_" then
+			return "Blue Cannon"
+		elseif lbl == "Slingshot" or lbl:sub(1, 3) == "SL_" then
+			return "Slingshot"
+		end
+		return nil
+	end
+
 	local function recordBlockedNavNode(pos)
 		if not pos then
 			return
@@ -249,15 +275,36 @@
 			end
 
 			local hum = getHumanoid()
-			hum:MoveTo(waypoint.Position)
+			-- If the very next step fires a Cannon/Slingshot, walk straight onto the open Platform pad center (avoids bumping cannon wheels/barrel!)
+			local nextStepLbl = stepIdx < totalSteps and path[stepIdx + 1].Label or nil
+			local upcomingLauncher = (waypoint.Label == "") and getLauncherToyForLabel(nextStepLbl) or nil
+			local walkGoalPos = waypoint.Position
+			if upcomingLauncher then
+				local lToy = workspace.Toys and workspace.Toys:FindFirstChild(upcomingLauncher)
+				local lPlat = lToy and lToy:FindFirstChild("Platform")
+				if lPlat and lPlat:IsA("BasePart") then
+					local pPos = lPlat.Position
+					local curL = getRootPart().Position
+					local dPadXZ = Vector3.new(pPos.X - curL.X, 0, pPos.Z - curL.Z).Magnitude
+					if dPadXZ <= 10.5 and math.abs(pPos.Y - curL.Y) <= 6.5 then
+						stepIdx += 1
+						continue
+					end
+					if Vector3.new(pPos.X - waypoint.Position.X, 0, pPos.Z - waypoint.Position.Z).Magnitude <= 16 then
+						walkGoalPos = Vector3.new(pPos.X, pPos.Y + 2, pPos.Z)
+					end
+				end
+			end
+			hum:MoveTo(walkGoalPos)
 			local startY = position2.Y
 			local nextWp = (stepIdx < totalSteps and (path[stepIdx + 1].Label or "") == "") and path[stepIdx + 1].Position or nil
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
 			local escapeAttempts = 0
 			local caughtAirIdx, caughtAirPos = nil, nil
+			local arriveTol = upcomingLauncher and 8.5 or 4
 
-			while distanceTo(waypoint.Position, true) > 4 do
+			while distanceTo(walkGoalPos, true) > arriveTol do
 				local dt = RunService.Heartbeat:Wait()
 				if not dt or state.break1 or hum.Health == 0 then
 					break
@@ -306,10 +353,10 @@
 					if escapeAttempts == 1 then
 						-- Attempt 1: hop straight over low obstacles (planters, rails, Gift Box edges)
 						disableJumpRequests()
-						hum:MoveTo(waypoint.Position)
+						hum:MoveTo(walkGoalPos)
 					elseif escapeAttempts == 2 or escapeAttempts == 3 then
 						-- Attempt 2/3: sidestep right then left around Beesmas Gift Boxes / walls while jumping
-						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						local side = escapeAttempts == 2 and 1 or -1
 						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
@@ -317,20 +364,20 @@
 						disableJumpRequests()
 						task.wait(0.38)
 						if not state.break1 and hum.Health > 0 then
-							hum:MoveTo(waypoint.Position)
+							hum:MoveTo(walkGoalPos)
 						end
 						progressPos = getRootPart().Position
 						progressT = os.clock()
 					elseif escapeAttempts == 4 then
 						-- Attempt 4: back out of tight V-corners (e.g. Gift Box next to awning/wall) and jump
-						local toWp = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z)
+						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						local perp = Vector3.new(-dir.Z, 0, dir.X)
 						hum:MoveTo(curNow - dir * 8 + perp * 10)
 						disableJumpRequests()
 						task.wait(0.42)
 						if not state.break1 and hum.Health > 0 then
-							hum:MoveTo(waypoint.Position)
+							hum:MoveTo(walkGoalPos)
 						end
 						progressPos = getRootPart().Position
 						progressT = os.clock()
@@ -464,72 +511,73 @@
 		end
 	end
 
+	-- Live-server calibrated Red Cannon + Glider split timings (verified against exact 3D OBB + recorded server flight T=2.86s, Apex Y=250 @ 1.91s)
 	handlers["Pineapple Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.85, waypoint, 3, Vector3.new(0, 0, 20), to, path, stepIdx)
+		return state.gliderNav.cannonGlide(2.15, waypoint, 5.2, Vector3.new(0, 0, 20), to, path, stepIdx)
 	end
 
 	handlers["Stump Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.85, waypoint, 5.4, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(2.20, waypoint, 7.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Treat Dispenser"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.6, waypoint, 2.3, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(2.15, waypoint, 4.0, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Badge Guild"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.95, waypoint, 4.7, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.00, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Cactus Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.95, waypoint, 2.7, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.15, waypoint, 4.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Honey Bee"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.15, waypoint, 6, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.60, waypoint, 7.8, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Mythic Meteor Shower"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.95, waypoint, 6, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.45, waypoint, 6.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pine Tree Forest"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.925, waypoint, 5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.15, waypoint, 6.8, nil, to, path, stepIdx)
 	end
 
 	handlers["Polar Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.2, waypoint, 1.4, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.45, waypoint, 3.2, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pumpkin Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.95, waypoint, 3.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.55, waypoint, 5.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Rose Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.55, waypoint, 3, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.45, waypoint, 3.8, nil, to, path, stepIdx)
 	end
 
 	handlers["20BeeGate"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.6, waypoint, 5, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.75, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Bamboo Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.25, waypoint, 2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.65, waypoint, 3.8, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue Flower Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.7, waypoint, 3.3, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.10, waypoint, 4.8, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue HQ"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.55, waypoint, 4.4, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.20, waypoint, 6.0, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Brown Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.4, waypoint, 6, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(1.05, waypoint, 7.2, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Clover Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.5, waypoint, 4, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.85, waypoint, 5.5, nil, to, path, stepIdx)
 	end
 
 	handlers["Mountain Top Field"] = function(waypoint, to, path, stepIdx)
@@ -537,15 +585,45 @@
 	end
 
 	handlers["Spider Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.9, waypoint, 2.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.30, waypoint, 3.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Star Hall"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.75, waypoint, 4.15, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.80, waypoint, 5.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Strawberry Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.7, waypoint, 1.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(1.00, waypoint, 3.5, nil, to, path, stepIdx)
+	end
+
+	-- Live-server 3D-verified Yellow Cannon / Blue Cannon / Slingshot + Glider mid-air split routes
+	local extraLauncherSplits = {
+		YC_Clover     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 3.8, false },
+		YC_Bamboo     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 3.2, false },
+		YC_BlueFlower = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 2.8, false },
+		YC_Spider     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 5.1, false },
+		YC_Mushroom   = { "Yellow Cannon", "Fire the Yellow Cannon", 1.05, 3.8, false },
+		YC_Strawberry = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 6.2, false },
+		YC_StarHall   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 4.3, true },
+		YC_Sunflower  = { "Yellow Cannon", "Fire the Yellow Cannon", 1.60, 4.2, false },
+		BC_Bamboo     = { "Blue Cannon",   "Fire the Blue Cannon",   0.95, 5.0, false },
+		BC_BlueFlower = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 3.2, false },
+		BC_BlueHQ     = { "Blue Cannon",   "Fire the Blue Cannon",   1.65, 3.8, true },
+		BC_BrownBear  = { "Blue Cannon",   "Fire the Blue Cannon",   1.80, 3.9, true },
+		BC_Spider     = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 4.1, false },
+		BC_Mushroom   = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 2.6, false },
+		BC_Dandelion  = { "Blue Cannon",   "Fire the Blue Cannon",   0.75, 3.6, false },
+		BC_20BeeGate  = { "Blue Cannon",   "Fire the Blue Cannon",   1.15, 6.3, true },
+		BC_StarHall   = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 4.0, true },
+		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.50, 2.6, false },
+		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      1.30, 3.9, false },
+		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.30, 4.7, false },
+		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.35, 4.5, false },
+	}
+	for splitLbl, spec in pairs(extraLauncherSplits) do
+		handlers[splitLbl] = function(waypoint, to, path, stepIdx)
+			return state.gliderNav.launcherGlide(spec[1], spec[2], spec[3], waypoint, spec[4], nil, to, path, stepIdx, spec[5] and { precision = true } or nil)
+		end
 	end
 
 	handlers.Glide = function(waypoint, to, path, stepIdx)
@@ -906,6 +984,6 @@
 		return state.gliderNav.simpleCannon("Yellow Cannon", "Fire the Yellow Cannon", waypoint, to, path, stepIdx)
 	end
 
-	handlers.Slingshot = function()
-		useToyAt("Slingshot", "Use the Slingshot")
+	handlers.Slingshot = function(waypoint, to, path, stepIdx)
+		return state.gliderNav.simpleCannon("Slingshot", "Use the Slingshot", waypoint, to, path, stepIdx)
 	end
