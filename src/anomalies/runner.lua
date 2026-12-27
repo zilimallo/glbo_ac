@@ -162,6 +162,7 @@
 						end
 					elseif anom.kind == "Sunflower" then
 						if anom.phase == "loot" then
+							logger.observe("Sunflower Loot", 0.6)
 							farmStep({ loot = true, loot2 = true, skipoverlap = true })
 						else
 							if shouldConvert() then
@@ -172,62 +173,33 @@
 								local goodPos, goodRadius, badList, avoidMap, nearestBad = readSunflowerBeams(anom, sfBounds)
 								local hum = getHumanoid()
 								local root = getRootPart()
-								local recentlyBurned = (os.clock() - (anom.lastBurn or 0)) < 0.65
+								local lvl = tonumber(anom.level) or 1
+								local recentlyBurned = (os.clock() - (anom.lastBurn or 0)) < 0.55
+								local safeGoodSpot, goodHasSafeSpot = pickSafeGoodBeamSpot(goodPos, goodRadius, badList, sfBounds)
+								local inDanger = nearestBad and nearestBad.dist < nearestBad.dangerR
 
-								if hum and root and (recentlyBurned or (nearestBad and nearestBad.dist < nearestBad.dangerR)) then
-									local escTarget = nil
-									if nearestBad and nearestBad.dist < nearestBad.dangerR + 2 then
-										local ax, az = root.Position.X - nearestBad.pos.X, root.Position.Z - nearestBad.pos.Z
-										local aLen = math.sqrt(ax * ax + az * az)
-										if aLen < 0.1 then
-											if goodPos then
-												ax, az = goodPos.X - nearestBad.pos.X, goodPos.Z - nearestBad.pos.Z
-												aLen = math.sqrt(ax * ax + az * az)
-											end
-											if aLen < 0.1 then
-												ax, az, aLen = 1, 0, 1
-											end
-										end
-										local ux, uz = ax / aLen, az / aLen
-										local pushPos = clampPosToBounds(Vector3.new(
-											nearestBad.pos.X + ux * (nearestBad.dangerR + 4.5),
-											sfBounds and sfBounds.y or root.Position.Y,
-											nearestBad.pos.Z + uz * (nearestBad.dangerR + 4.5)
-										), sfBounds)
-										if goodPos and horizDistXZ(goodPos, nearestBad.pos) > nearestBad.dangerR + 1 then
-											local gx, gz = goodPos.X - root.Position.X, goodPos.Z - root.Position.Z
-											local gLen = math.sqrt(gx * gx + gz * gz)
-											if gLen > 0.1 and (ux * (gx / gLen) + uz * (gz / gLen)) > 0.35 then
-												escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
-											else
-												escTarget = pushPos
-											end
-										else
-											escTarget = pushPos
-										end
-									elseif goodPos then
-										escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
-									elseif sfBounds then
-										escTarget = sfBounds.center
-									end
-									if escTarget then
-										hum:Move(Vector3.zero, false)
-										hum:MoveTo(escTarget)
-										logger.moveSource("SunflowerEscape", escTarget)
-									end
-								elseif hum and root and goodPos then
-									local dGood = horizDistXZ(root.Position, goodPos)
-									local innerR = math.max(5.5, goodRadius - 4.5)
-									local collectR = math.max(6.5, goodRadius - 2.5)
-									if dGood > innerR then
-										local stepPos = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
+								if hum and root and (recentlyBurned or inDanger) then
+									local escTarget = pickSunflowerEscapeSpot(root.Position, goodHasSafeSpot and safeGoodSpot or nil, badList, sfBounds)
+									hum:Move(Vector3.zero, false)
+									hum:MoveTo(escTarget)
+									logger.moveSource("SunflowerDodge", escTarget)
+									logger.observe(string.format("Sunflower Lv%d Dodge", lvl), 0.5, escTarget)
+								elseif hum and root and safeGoodSpot and goodHasSafeSpot then
+									local dGoal = horizDistXZ(root.Position, safeGoodSpot)
+									local dGoodCenter = goodPos and horizDistXZ(root.Position, goodPos) or dGoal
+									local stayR = math.max(4.5, goodRadius - 4.0)
+									if dGoodCenter > stayR or dGoal > 6.5 then
+										local stepPos = computeSafeSunflowerStep(root.Position, safeGoodSpot, badList, sfBounds)
 										hum:Move(Vector3.zero, false)
 										hum:MoveTo(stepPos)
 										logger.moveSource("SunflowerBeam", stepPos)
+										logger.observe(string.format("Sunflower Lv%d -> Good", lvl), 0.5, safeGoodSpot)
 									else
+										logger.observe(string.format("Sunflower Lv%d Good Beam", lvl), 0.5, safeGoodSpot)
+										local collectR = math.max(5.5, goodRadius - 3.0)
 										farmStep({
 											avoid = avoidMap,
-											origin = goodPos,
+											origin = safeGoodSpot,
 											range = collectR,
 											strictRange = true,
 											loot = true,
@@ -235,12 +207,19 @@
 											skipoverlap = true,
 											ignoreflower = true,
 										})
-										if root and horizDistXZ(root.Position, goodPos) > 4.5 then
+										if root and horizDistXZ(root.Position, safeGoodSpot) > 5.0 then
 											hum:Move(Vector3.zero, false)
-											hum:MoveTo(clampPosToBounds(goodPos, sfBounds))
+											hum:MoveTo(safeGoodSpot)
 										end
 									end
+								elseif hum and root and goodPos and not goodHasSafeSpot then
+									-- Entire Good Beam is temporarily covered by lethal red beams -> wait safely right outside it!
+									local waitSpot = pickSunflowerEscapeSpot(root.Position, goodPos, badList, sfBounds)
+									hum:Move(Vector3.zero, false)
+									hum:MoveTo(waitSpot)
+									logger.observe(string.format("Sunflower Lv%d Wait Safe", lvl), 0.5, waitSpot)
 								else
+									logger.observe(string.format("Sunflower Lv%d", lvl), 0.5)
 									farmStep({ avoid = avoidMap, loot = true, skipoverlap = true })
 								end
 							end

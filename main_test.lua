@@ -71470,70 +71470,126 @@ do
 			return col.G >= 0.52 and col.G >= col.R * 0.6
 		end
 
+		local function evalSunflowerRagePath(pathStr, serverNow, standY)
+			if type(pathStr) ~= "string" or pathStr == "" then
+				return nil
+			end
+			local parts = string.split(pathStr, ";")
+			local startT = tonumber(parts[1])
+			if not startT or #parts < 3 then
+				return nil
+			end
+			local elapsed = serverNow - startT
+			if elapsed < 0 then
+				return nil
+			end
+			local prevX, prevZ, prevT = nil, nil, nil
+			for i = 2, #parts do
+				local seg = string.split(parts[i], ",")
+				local px, pz, pt = tonumber(seg[1]), tonumber(seg[2]), tonumber(seg[3])
+				if not (px and pz and pt) then
+					return nil
+				end
+				if prevT and elapsed <= pt then
+					local dt = pt - prevT
+					local a = dt <= 0 and 1 or math.clamp((elapsed - prevT) / dt, 0, 1)
+					return Vector3.new(prevX + (px - prevX) * a, standY, prevZ + (pz - prevZ) * a)
+				end
+				prevX, prevZ, prevT = px, pz, pt
+			end
+			if prevX and prevZ then
+				return Vector3.new(prevX, standY, prevZ)
+			end
+			return nil
+		end
+
 		local function readSunflowerBeams(anom, bounds)
 			local root = getRootPart()
 			local myPos = root and root.Position or nil
 			local standY = (bounds and bounds.y) or (myPos and myPos.Y) or 7
+			local okNow, serverNow = pcall(workspace.GetServerTimeNow, workspace)
+			if not okNow or type(serverNow) ~= "number" then
+				serverNow = os.clock()
+			end
 			local beams = {}
 
+			-- Verified from SunflowerBeamsAnomalyListener.luau:
+			-- Beam<idx>.Centre.Value is the LAMP ON THE WALL (NOT the ground spot!).
+			-- The actual live ground spot is Beam<idx>:GetAttribute("Pos") + Vel/At/RagePath, with Radius/On/Dark/Big/PulseAt/Rage/Chase!
 			local hap = workspace:FindFirstChild("Happenings")
 			local sfHap = hap and hap:FindFirstChild("SunflowerBeamsAnomaly")
 			if sfHap then
 				for _, child in ipairs(sfHap:GetChildren()) do
 					local idx = tonumber(string.match(child.Name, "^Beam(%d+)$"))
 					if idx then
-						local centreVal = child:FindFirstChild("Centre")
-						local target = centreVal and centreVal:IsA("ObjectValue") and centreVal.Value or nil
-						local rawPos, rad = nil, nil
-						if target then
-							if target:IsA("BasePart") then
-								rawPos = target.Position
-								local md = math.max(target.Size.X, target.Size.Y, target.Size.Z)
-								if md >= 6 and md <= 34 then
-									rad = md / 2
-								end
-							elseif target:IsA("Attachment") then
-								rawPos = target.WorldPosition
-							elseif target:IsA("Model") then
-								rawPos = b26.getPos(target)
+						local attrPos = child:GetAttribute("Pos")
+						local attrVel = child:GetAttribute("Vel")
+						local attrAt = child:GetAttribute("At")
+						local attrRadius = tonumber(child:GetAttribute("Radius"))
+						local attrOn = child:GetAttribute("On")
+						local attrDark = child:GetAttribute("Dark") == true
+						local attrBig = child:GetAttribute("Big") == true
+						local attrRage = tonumber(child:GetAttribute("Rage")) or 0
+						local attrPulseAt = tonumber(child:GetAttribute("PulseAt"))
+						local attrChase = tonumber(child:GetAttribute("Chase")) or 0
+						local attrRagePath = child:GetAttribute("RagePath")
+
+						local rawPos = nil
+						if typeof(attrPos) == "Vector3" then
+							local vel = typeof(attrVel) == "Vector3" and attrVel or Vector3.zero
+							local age = type(attrAt) == "number" and math.clamp(serverNow - attrAt, 0, 0.35) or 0
+							rawPos = attrPos + vel * age
+						end
+						if type(attrRagePath) == "string" and attrRagePath ~= "" then
+							local rpPos = evalSunflowerRagePath(attrRagePath, serverNow, standY)
+							if rpPos then
+								rawPos = rpPos
 							end
 						end
-						if not rawPos then
-							rawPos = b26.getPos(child)
-						end
-						if rawPos then
-							beams[idx] = {
-								idx = idx,
-								pos = Vector3.new(rawPos.X, standY, rawPos.Z),
-								radius = rad,
-								beamFolder = child,
-								centreObj = target,
-							}
-						end
+
+						beams[idx] = {
+							idx = idx,
+							pos = rawPos and Vector3.new(rawPos.X, standY, rawPos.Z) or nil,
+							vel = typeof(attrVel) == "Vector3" and Vector3.new(attrVel.X, 0, attrVel.Z) or Vector3.zero,
+							radius = (attrRadius and attrRadius >= 4 and attrRadius <= 36) and attrRadius or nil,
+							isOn = (attrOn ~= false) and not attrDark,
+							isBig = attrBig,
+							rage = attrRage,
+							pulseSoon = (attrPulseAt ~= nil and attrPulseAt > 0 and (attrPulseAt - serverNow) >= -0.25 and (attrPulseAt - serverNow) <= 1.6),
+							chasingMe = (localPlayer and attrChase == localPlayer.UserId),
+							ragePath = attrRagePath,
+							beamFolder = child,
+						}
 					end
 				end
 			end
 
+			-- Live smoothed client ground spot from Particles.SunflowerBeamsAnomalyLocal.Circle<idx>
 			local particles = workspace:FindFirstChild("Particles")
 			local sfLocal = particles and particles:FindFirstChild("SunflowerBeamsAnomalyLocal")
 			if sfLocal then
 				for _, child in ipairs(sfLocal:GetChildren()) do
 					local idx = tonumber(string.match(child.Name, "^Circle(%d+)$"))
 					if idx and child:IsA("BasePart") then
-						local md = math.max(child.Size.X, child.Size.Y, child.Size.Z)
-						local rad = (md >= 6 and md <= 34) and (md / 2) or nil
 						local p = Vector3.new(child.Position.X, standY, child.Position.Z)
 						if not beams[idx] then
 							beams[idx] = {
 								idx = idx,
 								pos = p,
-								radius = rad,
+								vel = Vector3.zero,
+								radius = nil,
+								isOn = true,
+								isBig = false,
+								rage = 0,
+								pulseSoon = false,
+								chasingMe = false,
 								circlePart = child,
 							}
 						else
 							beams[idx].circlePart = child
-							if not beams[idx].radius and rad then
-								beams[idx].radius = rad
+							-- Prefer live Circle<idx> ground position when server Pos attribute is absent or stale
+							if not beams[idx].pos then
+								beams[idx].pos = p
 							end
 						end
 					end
@@ -71551,61 +71607,79 @@ do
 
 			local goodIdx = attrGood or (anom and tonumber(anom.goodBeam) or nil)
 			if not goodIdx then
-				-- Joined mid-event fallback: inspect circle/beam visuals for the non-red (yellow/gold) Good Beam
 				local lowestIdx = nil
 				for idx, b in pairs(beams) do
-					if not lowestIdx or idx < lowestIdx then
-						lowestIdx = idx
-					end
-					if b.circlePart and looksLikeGoodBeamColor(b.circlePart.Color) then
-						goodIdx = idx
-						break
-					end
-					local inspectRoot = b.circlePart or b.beamFolder
-					if inspectRoot then
-						for _, d in ipairs(inspectRoot:GetDescendants()) do
-							if d:IsA("Beam") and d.Color and d.Color.Keypoints and d.Color.Keypoints[1] then
-								if looksLikeGoodBeamColor(d.Color.Keypoints[1].Value) then
-									goodIdx = idx
-									break
+					if b.pos then
+						if not lowestIdx or idx < lowestIdx then
+							lowestIdx = idx
+						end
+						local inspectRoot = b.circlePart or b.beamFolder
+						if inspectRoot then
+							for _, d in ipairs(inspectRoot:GetDescendants()) do
+								if d:IsA("Beam") and d.Color and d.Color.Keypoints and d.Color.Keypoints[1] then
+									if looksLikeGoodBeamColor(d.Color.Keypoints[1].Value) then
+										goodIdx = idx
+										break
+									end
 								end
 							end
-						end
-						if goodIdx then
-							break
+							if goodIdx then
+								break
+							end
 						end
 					end
 				end
-				goodIdx = goodIdx or (beams[1] and 1 or lowestIdx)
+				goodIdx = goodIdx or (beams[1] and beams[1].pos and 1 or lowestIdx)
 			end
 
 			local goodBeam = goodIdx and beams[goodIdx] or nil
-			local goodPos = goodBeam and goodBeam.pos or nil
-			local goodRadius = goodBeam and math.clamp(goodBeam.radius or 13.5, 7, 16) or 13.5
+			local goodPos = (goodBeam and goodBeam.pos) and clampPosToBounds(goodBeam.pos, bounds) or nil
+			local goodRadius = goodBeam and math.clamp(goodBeam.radius or 13.5, 7, 22) or 13.5
 			local badList, avoidMap = {}, {}
 			local nearestBad = nil
 
 			for idx, b in pairs(beams) do
-				if idx ~= goodIdx then
-					local badR = math.clamp(b.radius or 13.5, 7, 16)
-					local dangerR = badR + 2.5
+				if idx ~= goodIdx and b.pos and b.isOn ~= false then
+					local badR = math.clamp(b.radius or (b.isBig and 18 or 13.5), 7, 26)
+					local extraPad = 2.6
+					if b.isBig or b.pulseSoon then
+						extraPad += 2.5
+					end
+					if b.rage == 8 or b.chasingMe then
+						extraPad += 2.5
+					end
+					local dangerR = badR + extraPad
+					local predPos = b.pos + b.vel * 0.28
+					if type(b.ragePath) == "string" and b.ragePath ~= "" then
+						local pAhead = evalSunflowerRagePath(b.ragePath, serverNow + 0.28, standY)
+						if pAhead then
+							predPos = pAhead
+						end
+					end
 					local dist = myPos and horizDistXZ(myPos, b.pos) or math.huge
+					local predDist = myPos and horizDistXZ(myPos, predPos) or math.huge
 					local item = {
 						idx = idx,
 						pos = b.pos,
+						predPos = predPos,
+						vel = b.vel,
 						radius = badR,
 						dangerR = dangerR,
-						dist = dist,
+						dist = math.min(dist, predDist),
+						curDist = dist,
+						chasingMe = b.chasingMe,
+						rage = b.rage,
+						pulseSoon = b.pulseSoon,
 					}
 					table.insert(badList, item)
-					if not nearestBad or dist < nearestBad.dist then
+					if not nearestBad or item.dist < nearestBad.dist then
 						nearestBad = item
 					end
 					local mapR = dangerR
 					if goodPos then
 						local dg = horizDistXZ(b.pos, goodPos)
-						if dg < mapR + 3 then
-							mapR = math.max(badR * 0.85, dg - 3)
+						if dg < mapR + 2 then
+							mapR = math.max(badR * 0.9, dg - 2)
 						end
 					end
 					if mapR >= 4 then
@@ -71627,6 +71701,70 @@ do
 			local cx, cz = a.X + abx * t, a.Z + abz * t
 			local dx, dz = p.X - cx, p.Z - cz
 			return math.sqrt(dx * dx + dz * dz), t
+		end
+
+		local function sunflowerPointHazard(pt, badList, bounds)
+			local penalty = 0
+			local insideCount = 0
+			local minClear = math.huge
+			for _, b in ipairs(badList) do
+				local dCur = horizDistXZ(pt, b.pos)
+				local dPred = b.predPos and horizDistXZ(pt, b.predPos) or dCur
+				local dEff = math.min(dCur, dPred)
+				local clear = dEff - b.dangerR
+				if clear < minClear then
+					minClear = clear
+				end
+				if dCur < b.radius + 1.0 then
+					insideCount += 1
+					penalty += 5000 + (b.radius + 1.0 - dCur) * 250
+				elseif clear < 0 then
+					insideCount += 1
+					penalty += 1200 + (-clear) * 140
+				elseif clear < 6 then
+					penalty += (6 - clear) * 12
+				end
+			end
+			-- Gentle anti-wall-pin penalty so dodging prefers open interior over dead-end field walls
+			if bounds then
+				local edgeClear = math.min(pt.X - bounds.minX, bounds.maxX - pt.X, pt.Z - bounds.minZ, bounds.maxZ - pt.Z)
+				if edgeClear < 5 then
+					penalty += (5 - edgeClear) * 18
+				end
+			end
+			return penalty, insideCount, minClear
+		end
+
+		local function pickSafeGoodBeamSpot(goodPos, goodRadius, badList, bounds)
+			if not goodPos then
+				return nil, false
+			end
+			local center = clampPosToBounds(goodPos, bounds)
+			if not badList or #badList == 0 then
+				return center, true
+			end
+			local cPen, cInside = sunflowerPointHazard(center, badList, bounds)
+			if cInside == 0 then
+				return center, true
+			end
+			-- Good Beam center is overlapped by a red beam -> shift to the safe side of the Good Beam ring!
+			local ringR = math.max(3.5, goodRadius - 4.2)
+			local bestPt, bestPen, bestInside = center, cPen, cInside
+			for i = 0, 7 do
+				local ang = i * (math.pi / 4)
+				local cand = clampPosToBounds(Vector3.new(
+					goodPos.X + math.cos(ang) * ringR,
+					bounds and bounds.y or goodPos.Y,
+					goodPos.Z + math.sin(ang) * ringR
+				), bounds)
+				if horizDistXZ(cand, goodPos) <= goodRadius - 1.5 then
+					local pen, ins = sunflowerPointHazard(cand, badList, bounds)
+					if ins < bestInside or (ins == bestInside and pen < bestPen) then
+						bestPt, bestPen, bestInside = cand, pen, ins
+					end
+				end
+			end
+			return bestPt, bestInside == 0
 		end
 
 		local function computeSafeSunflowerStep(myPos, targetPos, badList, bounds)
@@ -71653,7 +71791,7 @@ do
 				return clampedTarget
 			end
 			local perpX, perpZ = -dirZ / dirLen, dirX / dirLen
-			local bypassDist = blocker.dangerR + 4
+			local bypassDist = blocker.dangerR + 4.5
 			local bestCand, bestScore = nil, math.huge
 			for _, sign in ipairs({ 1, -1 }) do
 				local rawCand = Vector3.new(
@@ -71662,24 +71800,60 @@ do
 					blocker.pos.Z + perpZ * sign * bypassDist
 				)
 				local cand = clampPosToBounds(rawCand, bounds)
-				local hits, minMargin = 0, math.huge
-				for _, b in ipairs(badList) do
-					local m = horizDistXZ(cand, b.pos) - b.dangerR
-					if m < 0 then
-						hits += 1
-					end
-					if m < minMargin then
-						minMargin = m
-					end
-				end
-				local outPenalty = horizDistXZ(rawCand, cand) * 4
-				local score = hits * 1000 + outPenalty + horizDistXZ(myPos, cand) + horizDistXZ(cand, clampedTarget) - math.min(minMargin, 10)
+				local pen = sunflowerPointHazard(cand, badList, bounds)
+				local outPenalty = horizDistXZ(rawCand, cand) * 12
+				local score = pen + outPenalty + horizDistXZ(myPos, cand) + horizDistXZ(cand, clampedTarget)
 				if score < bestScore then
 					bestScore = score
 					bestCand = cand
 				end
 			end
 			return bestCand or clampedTarget
+		end
+
+		local function pickSunflowerEscapeSpot(myPos, goodGoal, badList, bounds)
+			local standY = bounds and bounds.y or myPos.Y
+			local bestPt, bestScore = nil, math.huge
+			local goalRef = goodGoal or (bounds and bounds.center) or myPos
+
+			local function evalCand(cand)
+				local pen = sunflowerPointHazard(cand, badList, bounds)
+				local pathCrossPen = 0
+				for _, b in ipairs(badList) do
+					local dSeg, t = segDistXZ(myPos, cand, b.pos)
+					if t > 0.15 and dSeg < b.radius + 1.0 then
+						pathCrossPen += 1800
+					end
+				end
+				local moveDist = horizDistXZ(myPos, cand)
+				local stuckPen = moveDist < 4 and 400 or 0
+				local goalDist = horizDistXZ(cand, goalRef)
+				local sc = pen + pathCrossPen + stuckPen + goalDist * 1.4
+				if sc < bestScore then
+					bestScore = sc
+					bestPt = cand
+				end
+			end
+
+			-- Sample 16 compass points around player (never backs into a dead-end wall!) + safe Good Beam spot
+			for _, rad in ipairs({ 15, 26 }) do
+				for i = 0, 7 do
+					local ang = i * (math.pi / 4)
+					local cand = clampPosToBounds(Vector3.new(
+						myPos.X + math.cos(ang) * rad,
+						standY,
+						myPos.Z + math.sin(ang) * rad
+					), bounds)
+					evalCand(cand)
+				end
+			end
+			if goodGoal then
+				evalCand(clampPosToBounds(goodGoal, bounds))
+			end
+			if bounds and bounds.center then
+				evalCand(bounds.center)
+			end
+			return bestPt or (bounds and bounds.center) or myPos
 		end
 
 		local function collectBrambleHazards(anom)
@@ -72115,6 +72289,7 @@ do
 						end
 					elseif anom.kind == "Sunflower" then
 						if anom.phase == "loot" then
+							logger.observe("Sunflower Loot", 0.6)
 							farmStep({ loot = true, loot2 = true, skipoverlap = true })
 						else
 							if shouldConvert() then
@@ -72125,62 +72300,33 @@ do
 								local goodPos, goodRadius, badList, avoidMap, nearestBad = readSunflowerBeams(anom, sfBounds)
 								local hum = getHumanoid()
 								local root = getRootPart()
-								local recentlyBurned = (os.clock() - (anom.lastBurn or 0)) < 0.65
+								local lvl = tonumber(anom.level) or 1
+								local recentlyBurned = (os.clock() - (anom.lastBurn or 0)) < 0.55
+								local safeGoodSpot, goodHasSafeSpot = pickSafeGoodBeamSpot(goodPos, goodRadius, badList, sfBounds)
+								local inDanger = nearestBad and nearestBad.dist < nearestBad.dangerR
 
-								if hum and root and (recentlyBurned or (nearestBad and nearestBad.dist < nearestBad.dangerR)) then
-									local escTarget = nil
-									if nearestBad and nearestBad.dist < nearestBad.dangerR + 2 then
-										local ax, az = root.Position.X - nearestBad.pos.X, root.Position.Z - nearestBad.pos.Z
-										local aLen = math.sqrt(ax * ax + az * az)
-										if aLen < 0.1 then
-											if goodPos then
-												ax, az = goodPos.X - nearestBad.pos.X, goodPos.Z - nearestBad.pos.Z
-												aLen = math.sqrt(ax * ax + az * az)
-											end
-											if aLen < 0.1 then
-												ax, az, aLen = 1, 0, 1
-											end
-										end
-										local ux, uz = ax / aLen, az / aLen
-										local pushPos = clampPosToBounds(Vector3.new(
-											nearestBad.pos.X + ux * (nearestBad.dangerR + 4.5),
-											sfBounds and sfBounds.y or root.Position.Y,
-											nearestBad.pos.Z + uz * (nearestBad.dangerR + 4.5)
-										), sfBounds)
-										if goodPos and horizDistXZ(goodPos, nearestBad.pos) > nearestBad.dangerR + 1 then
-											local gx, gz = goodPos.X - root.Position.X, goodPos.Z - root.Position.Z
-											local gLen = math.sqrt(gx * gx + gz * gz)
-											if gLen > 0.1 and (ux * (gx / gLen) + uz * (gz / gLen)) > 0.35 then
-												escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
-											else
-												escTarget = pushPos
-											end
-										else
-											escTarget = pushPos
-										end
-									elseif goodPos then
-										escTarget = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
-									elseif sfBounds then
-										escTarget = sfBounds.center
-									end
-									if escTarget then
-										hum:Move(Vector3.zero, false)
-										hum:MoveTo(escTarget)
-										logger.moveSource("SunflowerEscape", escTarget)
-									end
-								elseif hum and root and goodPos then
-									local dGood = horizDistXZ(root.Position, goodPos)
-									local innerR = math.max(5.5, goodRadius - 4.5)
-									local collectR = math.max(6.5, goodRadius - 2.5)
-									if dGood > innerR then
-										local stepPos = computeSafeSunflowerStep(root.Position, goodPos, badList, sfBounds)
+								if hum and root and (recentlyBurned or inDanger) then
+									local escTarget = pickSunflowerEscapeSpot(root.Position, goodHasSafeSpot and safeGoodSpot or nil, badList, sfBounds)
+									hum:Move(Vector3.zero, false)
+									hum:MoveTo(escTarget)
+									logger.moveSource("SunflowerDodge", escTarget)
+									logger.observe(string.format("Sunflower Lv%d Dodge", lvl), 0.5, escTarget)
+								elseif hum and root and safeGoodSpot and goodHasSafeSpot then
+									local dGoal = horizDistXZ(root.Position, safeGoodSpot)
+									local dGoodCenter = goodPos and horizDistXZ(root.Position, goodPos) or dGoal
+									local stayR = math.max(4.5, goodRadius - 4.0)
+									if dGoodCenter > stayR or dGoal > 6.5 then
+										local stepPos = computeSafeSunflowerStep(root.Position, safeGoodSpot, badList, sfBounds)
 										hum:Move(Vector3.zero, false)
 										hum:MoveTo(stepPos)
 										logger.moveSource("SunflowerBeam", stepPos)
+										logger.observe(string.format("Sunflower Lv%d -> Good", lvl), 0.5, safeGoodSpot)
 									else
+										logger.observe(string.format("Sunflower Lv%d Good Beam", lvl), 0.5, safeGoodSpot)
+										local collectR = math.max(5.5, goodRadius - 3.0)
 										farmStep({
 											avoid = avoidMap,
-											origin = goodPos,
+											origin = safeGoodSpot,
 											range = collectR,
 											strictRange = true,
 											loot = true,
@@ -72188,12 +72334,19 @@ do
 											skipoverlap = true,
 											ignoreflower = true,
 										})
-										if root and horizDistXZ(root.Position, goodPos) > 4.5 then
+										if root and horizDistXZ(root.Position, safeGoodSpot) > 5.0 then
 											hum:Move(Vector3.zero, false)
-											hum:MoveTo(clampPosToBounds(goodPos, sfBounds))
+											hum:MoveTo(safeGoodSpot)
 										end
 									end
+								elseif hum and root and goodPos and not goodHasSafeSpot then
+									-- Entire Good Beam is temporarily covered by lethal red beams -> wait safely right outside it!
+									local waitSpot = pickSunflowerEscapeSpot(root.Position, goodPos, badList, sfBounds)
+									hum:Move(Vector3.zero, false)
+									hum:MoveTo(waitSpot)
+									logger.observe(string.format("Sunflower Lv%d Wait Safe", lvl), 0.5, waitSpot)
 								else
+									logger.observe(string.format("Sunflower Lv%d", lvl), 0.5)
 									farmStep({ avoid = avoidMap, loot = true, skipoverlap = true })
 								end
 							end
