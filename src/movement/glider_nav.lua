@@ -470,10 +470,29 @@
 			return true
 		end
 
+		local NIGHT_MM_POS = Vector3.new(-17.5, 306.5, -270)
+
+		local function isNightMemoryPath(finalDest, path)
+			if typeof(finalDest) == "Vector3" and (finalDest - NIGHT_MM_POS).Magnitude <= 28 then
+				return true
+			end
+			if type(path) == "table" then
+				for i = 1, #path do
+					if path[i] and path[i].Label == "Night" then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
 		local function pickMidAirGlideTarget(curPos, defaultTarget, defaultIdx, finalDest, path, tool)
 			local fallbackIdx = type(defaultIdx) == "number" and defaultIdx or nil
 			local total = type(path) == "table" and #path or 0
 			local isDefFinal = fallbackIdx ~= nil and total > 0 and fallbackIdx >= total
+			if isNightMemoryPath(finalDest, path) then
+				return defaultTarget, fallbackIdx, isDefFinal
+			end
 			if not (cfg and cfg.vars and cfg.vars.glidershortcuts) or not tool or not curPos or total == 0 or not fallbackIdx then
 				return defaultTarget, fallbackIdx, isDefFinal
 			end
@@ -1161,10 +1180,31 @@
 		function gNav.mountainTopCannon(waypoint, finalDest, path, stepIdx)
 			local rootBefore = getRootPart()
 			local startY = rootBefore and rootBefore.Position.Y or 18
+			local isNight = isNightMemoryPath(finalDest, path)
 			useToyAt("Red Cannon", "Fire the Red Cannon")
 
 			local tookOff, alreadyAirborne = waitForCannonTakeoff(startY, 1.1)
 			if not tookOff then
+				return stepIdx, waypoint
+			end
+
+			-- Legacy Night Memory Match behavior: land cleanly on Mountain Top with zero Glider interference
+			if isNight then
+				local airStartN = os.clock()
+				local maxWaitN = alreadyAirborne and 3.10 or 3.20
+				while os.clock() - airStartN < maxWaitN do
+					local hum = getHumanoid()
+					if state.break1 or not hum or hum.Health == 0 then
+						return stepIdx, waypoint
+					end
+					if os.clock() - airStartN >= 2.20 and not isAirborne(hum) then
+						break
+					end
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+				end
+				waitForLanding()
 				return stepIdx, waypoint
 			end
 

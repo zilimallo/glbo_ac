@@ -10038,9 +10038,19 @@ local function isBlockedStartNode(pos)
 	return false
 end
 
-local function findPath(from, to, useCannon, nodes, links, noGlide)
+local NIGHT_MM_POS = Vector3.new(-17.5, 306.5, -270)
+
+local function isNightMemoryTarget(to)
+	return typeof(to) == "Vector3" and (to - NIGHT_MM_POS).Magnitude <= 28
+end
+
+local function findPath(from, to, useCannon, nodes, links, noGlide, legacyNight)
 	local nodePositions = nodes or pathNodes
 	local nodeLinks = links or pathLinks
+	local isNight = legacyNight == true or isNightMemoryTarget(to)
+	if isNight then
+		noGlide = true
+	end
 	local startNode = nil
 	local startScore = math.huge
 	local fallbackNode12, fallbackScore12 = nil, math.huge
@@ -10048,32 +10058,53 @@ local function findPath(from, to, useCannon, nodes, links, noGlide)
 	local goalNode = nil
 	local huge2 = math.huge
 
-	-- Exclude only characters & non-wall dynamic folders with RespectCanCollide=true so Blue HQ walls, Cave, Shops, Gift Boxes, Snowmen, and locked Gates ALL block properly
-	local exclude = {}
-	for _, pl in ipairs(findPathPlayersSvc:GetPlayers()) do
-		if pl.Character then
-			table.insert(exclude, pl.Character)
-		end
-	end
-	for _, folderName in ipairs(findPathExcludeNames) do
-		local f = workspace:FindFirstChild(folderName)
-		if f then
-			table.insert(exclude, f)
-		end
-	end
-
 	local raycastParams = RaycastParams.new()
-	raycastParams.FilterDescendantsInstances = exclude
-	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-	pcall(function()
-		raycastParams.RespectCanCollide = true
-	end)
+	if isNight then
+		-- Legacy main.lua raycast for Night Memory Match: avoids thin night Moon Platforms clipping startNode LOS
+		local includeList = {}
+		if workspace:FindFirstChild("Map") then
+			table.insert(includeList, workspace.Map)
+		end
+		if workspace:FindFirstChild("Gates") then
+			table.insert(includeList, workspace.Gates)
+		end
+		local lb = workspace:FindFirstChild("Leaderboards")
+		if lb then
+			table.insert(includeList, lb)
+		end
+		raycastParams.FilterDescendantsInstances = includeList
+		raycastParams.FilterType = Enum.RaycastFilterType.Include
+	else
+		-- Exclude only characters & non-wall dynamic folders with RespectCanCollide=true so Blue HQ walls, Cave, Shops, Gift Boxes, Snowmen, and locked Gates ALL block properly
+		local exclude = {}
+		for _, pl in ipairs(findPathPlayersSvc:GetPlayers()) do
+			if pl.Character then
+				table.insert(exclude, pl.Character)
+			end
+		end
+		for _, folderName in ipairs(findPathExcludeNames) do
+			local f = workspace:FindFirstChild(folderName)
+			if f then
+				table.insert(exclude, f)
+			end
+		end
+		raycastParams.FilterDescendantsInstances = exclude
+		raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+		pcall(function()
+			raycastParams.RespectCanCollide = true
+		end)
+	end
 
 	for k, nodePosition in pairs(nodePositions) do
 		local magnitude = (from - nodePosition).magnitude
 		local magnitude2 = (to - nodePosition).magnitude
 
-		if magnitude < 100 then
+		if isNight then
+			if magnitude < startScore and magnitude < 100 and not workspace:Raycast(from, nodePosition - from, raycastParams) then
+				startScore = magnitude
+				startNode = k
+			end
+		elseif magnitude < 100 then
 			local dy = nodePosition.Y - from.Y
 			local targetPt = nodePosition + Vector3.new(0, 1.5, 0)
 			local clear = not workspace:Raycast(from, targetPt - from, raycastParams)
@@ -11801,10 +11832,29 @@ do
 			return true
 		end
 
+		local NIGHT_MM_POS = Vector3.new(-17.5, 306.5, -270)
+
+		local function isNightMemoryPath(finalDest, path)
+			if typeof(finalDest) == "Vector3" and (finalDest - NIGHT_MM_POS).Magnitude <= 28 then
+				return true
+			end
+			if type(path) == "table" then
+				for i = 1, #path do
+					if path[i] and path[i].Label == "Night" then
+						return true
+					end
+				end
+			end
+			return false
+		end
+
 		local function pickMidAirGlideTarget(curPos, defaultTarget, defaultIdx, finalDest, path, tool)
 			local fallbackIdx = type(defaultIdx) == "number" and defaultIdx or nil
 			local total = type(path) == "table" and #path or 0
 			local isDefFinal = fallbackIdx ~= nil and total > 0 and fallbackIdx >= total
+			if isNightMemoryPath(finalDest, path) then
+				return defaultTarget, fallbackIdx, isDefFinal
+			end
 			if not (cfg and cfg.vars and cfg.vars.glidershortcuts) or not tool or not curPos or total == 0 or not fallbackIdx then
 				return defaultTarget, fallbackIdx, isDefFinal
 			end
@@ -12492,10 +12542,31 @@ do
 		function gNav.mountainTopCannon(waypoint, finalDest, path, stepIdx)
 			local rootBefore = getRootPart()
 			local startY = rootBefore and rootBefore.Position.Y or 18
+			local isNight = isNightMemoryPath(finalDest, path)
 			useToyAt("Red Cannon", "Fire the Red Cannon")
 
 			local tookOff, alreadyAirborne = waitForCannonTakeoff(startY, 1.1)
 			if not tookOff then
+				return stepIdx, waypoint
+			end
+
+			-- Legacy Night Memory Match behavior: land cleanly on Mountain Top with zero Glider interference
+			if isNight then
+				local airStartN = os.clock()
+				local maxWaitN = alreadyAirborne and 3.10 or 3.20
+				while os.clock() - airStartN < maxWaitN do
+					local hum = getHumanoid()
+					if state.break1 or not hum or hum.Health == 0 then
+						return stepIdx, waypoint
+					end
+					if os.clock() - airStartN >= 2.20 and not isAirborne(hum) then
+						break
+					end
+					if not RunService.Heartbeat:Wait() then
+						break
+					end
+				end
+				waitForLanding()
 				return stepIdx, waypoint
 			end
 
@@ -12939,9 +13010,20 @@ do
 		waitForLanding()
 		state.break1 = nil
 		local cannon = cfg.vars.cannon
-		local path = findPath(getRootPart().Position, to, cannon)
+		local isNightRoute = (stepLabel == "Night Memory Match")
+			or (dest == "Night Memory Match")
+			or (typeof(to) == "Vector3" and (to - Vector3.new(-17.5, 306.5, -270)).Magnitude <= 28)
+		local path = findPath(getRootPart().Position, to, cannon, nil, nil, isNightRoute, isNightRoute)
+		if not isNightRoute and path then
+			for i = 1, #path do
+				if path[i] and path[i].Label == "Night" then
+					isNightRoute = true
+					break
+				end
+			end
+		end
 
-		if cfg.vars.glidershortcuts and path and state.gliderNav then
+		if not isNightRoute and cfg.vars.glidershortcuts and path and state.gliderNav then
 			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
 			if okGlide then
 				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName, false, to, path, 1)
@@ -12983,7 +13065,7 @@ do
 				return false
 			end
 			-- After 3 replans in one trip, disable A* Glide links on the replan so we walk cleanly on foot
-			local newPath = findPath(pos, to, cannon, nil, nil, replanCount >= 3)
+			local newPath = findPath(pos, to, cannon, nil, nil, isNightRoute or replanCount >= 3, isNightRoute)
 			if newPath and #newPath > 0 then
 				path = newPath
 				totalSteps = #path
@@ -13044,7 +13126,7 @@ do
 			end
 
 			-- Mid-Path Cliff & Downhill Direct Glide: when walking out to a ledge/slope overlooking the destination, glide straight there
-			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 1.5) then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 1.5) then
 				local curMid = getRootPart() and getRootPart().Position or nil
 				local midHum = getHumanoid()
 				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 6 then
@@ -13070,7 +13152,7 @@ do
 			end
 
 			-- Mid-Path Valley / Chasm / Downhill Glider: glide straight over deep valleys, sunken terrain, or slopes to a later waypoint
-			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
 				local vTarget, vEndIdx, vGlideT, vWalkT, vTool, vIsValley = state.gliderNav.findValleyGlide(path, stepIdx, getRootPart(), getHumanoid())
 				if vTarget then
 					if logger.setNav then
@@ -13099,7 +13181,7 @@ do
 				end
 			end
 
-			if waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
 				local hopTarget, hopEndIdx, hopRise, hdx, hdz = state.gliderNav.findHopRun(path, stepIdx, getRootPart(), getHumanoid())
 				if hopTarget then
 					if logger.setNav then
@@ -13194,6 +13276,22 @@ do
 				local dt = RunService.Heartbeat:Wait()
 				if not dt or state.break1 or hum.Health == 0 then
 					break
+				end
+
+				-- Legacy main.lua walk loop on Night Memory Match route (no Glider catch, no slope-skip, no 12-stud sidestepping off floating Moon Platforms)
+				if isNightRoute then
+					local curNight = getRootPart().Position
+					if (curNight - position2).Magnitude >= 0.1 then
+						stuckTime = 0
+					else
+						stuckTime += dt
+						if stuckTime > 0.18 then
+							stopMovement()
+							return
+						end
+					end
+					position2 = curNight
+					continue
 				end
 
 				-- Fall-to-Glide Catch: when dropping off a cliff/ledge/stair mid-walk, catch with Glider and fly straight ahead
@@ -13848,6 +13946,9 @@ do
 	end
 
 	handlers.Night = function(waypoint)
+		if state.gliderNav and state.gliderNav.hasActiveGlider and state.gliderNav.hasActiveGlider() then
+			state.gliderNav.setGliderState(false)
+		end
 		task.wait(0.25)
 		disableJumpRequests()
 		getHumanoid():MoveTo(waypoint)

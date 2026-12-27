@@ -53,9 +53,20 @@
 		waitForLanding()
 		state.break1 = nil
 		local cannon = cfg.vars.cannon
-		local path = findPath(getRootPart().Position, to, cannon)
+		local isNightRoute = (stepLabel == "Night Memory Match")
+			or (dest == "Night Memory Match")
+			or (typeof(to) == "Vector3" and (to - Vector3.new(-17.5, 306.5, -270)).Magnitude <= 28)
+		local path = findPath(getRootPart().Position, to, cannon, nil, nil, isNightRoute, isNightRoute)
+		if not isNightRoute and path then
+			for i = 1, #path do
+				if path[i] and path[i].Label == "Night" then
+					isNightRoute = true
+					break
+				end
+			end
+		end
 
-		if cfg.vars.glidershortcuts and path and state.gliderNav then
+		if not isNightRoute and cfg.vars.glidershortcuts and path and state.gliderNav then
 			local okGlide, gTime, wTime, toolName = state.gliderNav.shouldGlideDirect(getRootPart().Position, to, path)
 			if okGlide then
 				state.gliderNav.executeDirectGlide(to, dest, gTime, wTime, toolName, false, to, path, 1)
@@ -97,7 +108,7 @@
 				return false
 			end
 			-- After 3 replans in one trip, disable A* Glide links on the replan so we walk cleanly on foot
-			local newPath = findPath(pos, to, cannon, nil, nil, replanCount >= 3)
+			local newPath = findPath(pos, to, cannon, nil, nil, isNightRoute or replanCount >= 3, isNightRoute)
 			if newPath and #newPath > 0 then
 				path = newPath
 				totalSteps = #path
@@ -158,7 +169,7 @@
 			end
 
 			-- Mid-Path Cliff & Downhill Direct Glide: when walking out to a ledge/slope overlooking the destination, glide straight there
-			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 1.5) then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and (os.clock() - lastMidGlideAt >= 1.5) then
 				local curMid = getRootPart() and getRootPart().Position or nil
 				local midHum = getHumanoid()
 				if curMid and midHum and midHum:GetState() == Enum.HumanoidStateType.Running and (curMid.Y - to.Y) >= 6 then
@@ -184,7 +195,7 @@
 			end
 
 			-- Mid-Path Valley / Chasm / Downhill Glider: glide straight over deep valleys, sunken terrain, or slopes to a later waypoint
-			if waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.findValleyGlide then
 				local vTarget, vEndIdx, vGlideT, vWalkT, vTool, vIsValley = state.gliderNav.findValleyGlide(path, stepIdx, getRootPart(), getHumanoid())
 				if vTarget then
 					if logger.setNav then
@@ -213,7 +224,7 @@
 				end
 			end
 
-			if waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
+			if not isNightRoute and waypoint.Label == "" and cfg.vars.gliderhop and state.gliderNav and state.gliderNav.findHopRun then
 				local hopTarget, hopEndIdx, hopRise, hdx, hdz = state.gliderNav.findHopRun(path, stepIdx, getRootPart(), getHumanoid())
 				if hopTarget then
 					if logger.setNav then
@@ -308,6 +319,22 @@
 				local dt = RunService.Heartbeat:Wait()
 				if not dt or state.break1 or hum.Health == 0 then
 					break
+				end
+
+				-- Legacy main.lua walk loop on Night Memory Match route (no Glider catch, no slope-skip, no 12-stud sidestepping off floating Moon Platforms)
+				if isNightRoute then
+					local curNight = getRootPart().Position
+					if (curNight - position2).Magnitude >= 0.1 then
+						stuckTime = 0
+					else
+						stuckTime += dt
+						if stuckTime > 0.18 then
+							stopMovement()
+							return
+						end
+					end
+					position2 = curNight
+					continue
 				end
 
 				-- Fall-to-Glide Catch: when dropping off a cliff/ledge/stair mid-walk, catch with Glider and fly straight ahead
@@ -962,6 +989,9 @@
 	end
 
 	handlers.Night = function(waypoint)
+		if state.gliderNav and state.gliderNav.hasActiveGlider and state.gliderNav.hasActiveGlider() then
+			state.gliderNav.setGliderState(false)
+		end
 		task.wait(0.25)
 		disableJumpRequests()
 		getHumanoid():MoveTo(waypoint)

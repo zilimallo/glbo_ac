@@ -25,9 +25,19 @@ local function isBlockedStartNode(pos)
 	return false
 end
 
-local function findPath(from, to, useCannon, nodes, links, noGlide)
+local NIGHT_MM_POS = Vector3.new(-17.5, 306.5, -270)
+
+local function isNightMemoryTarget(to)
+	return typeof(to) == "Vector3" and (to - NIGHT_MM_POS).Magnitude <= 28
+end
+
+local function findPath(from, to, useCannon, nodes, links, noGlide, legacyNight)
 	local nodePositions = nodes or pathNodes
 	local nodeLinks = links or pathLinks
+	local isNight = legacyNight == true or isNightMemoryTarget(to)
+	if isNight then
+		noGlide = true
+	end
 	local startNode = nil
 	local startScore = math.huge
 	local fallbackNode12, fallbackScore12 = nil, math.huge
@@ -35,32 +45,53 @@ local function findPath(from, to, useCannon, nodes, links, noGlide)
 	local goalNode = nil
 	local huge2 = math.huge
 
-	-- Exclude only characters & non-wall dynamic folders with RespectCanCollide=true so Blue HQ walls, Cave, Shops, Gift Boxes, Snowmen, and locked Gates ALL block properly
-	local exclude = {}
-	for _, pl in ipairs(findPathPlayersSvc:GetPlayers()) do
-		if pl.Character then
-			table.insert(exclude, pl.Character)
-		end
-	end
-	for _, folderName in ipairs(findPathExcludeNames) do
-		local f = workspace:FindFirstChild(folderName)
-		if f then
-			table.insert(exclude, f)
-		end
-	end
-
 	local raycastParams = RaycastParams.new()
-	raycastParams.FilterDescendantsInstances = exclude
-	raycastParams.FilterType = Enum.RaycastFilterType.Exclude
-	pcall(function()
-		raycastParams.RespectCanCollide = true
-	end)
+	if isNight then
+		-- Legacy main.lua raycast for Night Memory Match: avoids thin night Moon Platforms clipping startNode LOS
+		local includeList = {}
+		if workspace:FindFirstChild("Map") then
+			table.insert(includeList, workspace.Map)
+		end
+		if workspace:FindFirstChild("Gates") then
+			table.insert(includeList, workspace.Gates)
+		end
+		local lb = workspace:FindFirstChild("Leaderboards")
+		if lb then
+			table.insert(includeList, lb)
+		end
+		raycastParams.FilterDescendantsInstances = includeList
+		raycastParams.FilterType = Enum.RaycastFilterType.Include
+	else
+		-- Exclude only characters & non-wall dynamic folders with RespectCanCollide=true so Blue HQ walls, Cave, Shops, Gift Boxes, Snowmen, and locked Gates ALL block properly
+		local exclude = {}
+		for _, pl in ipairs(findPathPlayersSvc:GetPlayers()) do
+			if pl.Character then
+				table.insert(exclude, pl.Character)
+			end
+		end
+		for _, folderName in ipairs(findPathExcludeNames) do
+			local f = workspace:FindFirstChild(folderName)
+			if f then
+				table.insert(exclude, f)
+			end
+		end
+		raycastParams.FilterDescendantsInstances = exclude
+		raycastParams.FilterType = Enum.RaycastFilterType.Exclude
+		pcall(function()
+			raycastParams.RespectCanCollide = true
+		end)
+	end
 
 	for k, nodePosition in pairs(nodePositions) do
 		local magnitude = (from - nodePosition).magnitude
 		local magnitude2 = (to - nodePosition).magnitude
 
-		if magnitude < 100 then
+		if isNight then
+			if magnitude < startScore and magnitude < 100 and not workspace:Raycast(from, nodePosition - from, raycastParams) then
+				startScore = magnitude
+				startNode = k
+			end
+		elseif magnitude < 100 then
 			local dy = nodePosition.Y - from.Y
 			local targetPt = nodePosition + Vector3.new(0, 1.5, 0)
 			local clear = not workspace:Raycast(from, targetPt - from, raycastParams)
