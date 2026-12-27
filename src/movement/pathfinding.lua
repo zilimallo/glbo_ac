@@ -1026,11 +1026,14 @@
 		local dx0, dz0 = waypoint.X - root.Position.X, waypoint.Z - root.Position.Z
 		local dy0 = waypoint.Y - root.Position.Y
 		local initHd = math.sqrt(dx0 * dx0 + dz0 * dz0)
-		local dir0 = initHd > 0.1 and Vector3.new(dx0 / initHd, 0, dz0 / initHd) or Vector3.zero
 		local isSteepWallClimb = dy0 > 14
 
-		-- Simultaneous full-throttle forward steer + native jump (ZERO Glider on Night Moon Platforms to prevent 70 st/s overshoot into void)
-		hum:Move(dir0, false)
+		-- Simultaneous persistent lookahead MoveTo + native jump (ControlModule:OnRenderStepped never wipes MoveTo; ZERO Glider on Night Moon Platforms)
+		if initHd > 0.1 then
+			hum:MoveTo(Vector3.new(root.Position.X + (dx0 / initHd) * 30, root.Position.Y, root.Position.Z + (dz0 / initHd) * 30))
+		else
+			hum:MoveTo(waypoint)
+		end
 		disableJumpRequests()
 
 		local jumpStart = os.clock()
@@ -1058,9 +1061,8 @@
 			local hd = math.sqrt(dx * dx + dz * dz)
 
 			if hd > 2.5 then
-				hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
+				hum:MoveTo(Vector3.new(cur.X + (dx / hd) * 30, cur.Y, cur.Z + (dz / hd) * 30))
 			else
-				hum:Move(Vector3.zero, false)
 				hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
 			end
 
@@ -1087,7 +1089,6 @@
 		if gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() then
 			gNav.setGliderState(false)
 		end
-		hum:Move(Vector3.zero, false)
 		root = getRootPart()
 		if root and hum.Health > 0 then
 			hum:MoveTo(root.Position)

@@ -395,7 +395,7 @@
 		local function getJumpPeak(hum)
 			local g = workspace.Gravity > 0 and workspace.Gravity or 196.2
 			local jp = hum and (hum.UseJumpPower and hum.JumpPower or math.sqrt(2 * g * math.max(1, hum.JumpHeight))) or 50
-			local peakH = math.clamp((jp * jp) / (2 * g), 6, 13.5)
+			local peakH = math.clamp((jp * jp) / (2 * g), 6, 18.5)
 			return peakH, jp / g
 		end
 
@@ -662,12 +662,12 @@
 					end
 				end
 
-				-- Crisp unit-vector Move keeps exact 70 st/s SteeringVelocity with zero MoveTo slowdown/wobble
-				if hd > 1.5 then
+				-- Lookahead MoveTo sets persistent C++ WalkToPoint (unlike hum:Move which ControlModule:OnRenderStepped wipes every frame!)
+				if hd > 14 then
 					local inv = 1 / hd
-					hum:Move(Vector3.new(dx * inv, 0, dz * inv), false)
+					hum:MoveTo(Vector3.new(cur.X + dx * inv * math.max(hd, 35), cur.Y, cur.Z + dz * inv * math.max(hd, 35)))
 				else
-					hum:Move(Vector3.zero, false)
+					hum:MoveTo(Vector3.new(activeTarget.X, cur.Y, activeTarget.Z))
 				end
 
 				if not redeployTried and not hasActiveGlider() and isAirborne(hum) and (now - gStart) >= 0.14 and hd > 14 and aboveY > 8 then
@@ -675,7 +675,13 @@
 					setGliderState(true)
 				end
 
-				local arriveR = (isPrecision or isFinalTarget) and 5.0 or 7.0
+				-- V4 Physics Lead-Fold: BSS Glider cruises at fixed 70 st/s along LookVector and coasts during freefall; fold early by predicted drop drift so we land dead-on target
+				local arriveR = (isPrecision or isFinalTarget) and 6.0 or 7.5
+				if aboveY > 6 and hasActiveGlider() then
+					local tDrop = math.sqrt(2 * aboveY / 192.5)
+					local coastLead = spd * 0.20 * (1 - math.exp(-tDrop / 0.25))
+					arriveR = math.clamp(coastLead, arriveR, 14.0)
+				end
 				if hd <= arriveR then
 					break
 				end
@@ -692,34 +698,7 @@
 				end
 			end
 
-			-- V4 Pre-Fold Air Brake: zero MoveDirection while SteeringVelocity (MaxForce=99999) is active so vH snaps 70 -> 0 in ~1 frame instead of +21.4 st ballistic overshoot
-			local humBrake = getHumanoid()
-			if humBrake and humBrake.Health > 0 then
-				humBrake:Move(Vector3.zero, false)
-				if hasActiveGlider() then
-					local brakeT0 = os.clock()
-					while os.clock() - brakeT0 < 0.10 do
-						local rB = getRootPart()
-						if not rB or not hasActiveGlider() or state.break1 then
-							break
-						end
-						local bv = rB.AssemblyLinearVelocity
-						if (bv.X * bv.X + bv.Z * bv.Z) < 144 then
-							break
-						end
-						humBrake:Move(Vector3.zero, false)
-						if not RunService.Heartbeat:Wait() then
-							break
-						end
-					end
-				end
-			end
-
 			setGliderState(false)
-			local humClear = getHumanoid()
-			if humClear and humClear.Health > 0 then
-				humClear:Move(Vector3.zero, false)
-			end
 
 			-- Identify safe next walk waypoint for smooth drop blending (wide open intermediate landings only)
 			local nextSteer = nil
@@ -1186,7 +1165,9 @@
 					local ddx, ddz = activeTarget.X - curDeploy.X, activeTarget.Z - curDeploy.Z
 					local dhd = math.sqrt(ddx * ddx + ddz * ddz)
 					if dhd > 1 then
-						humDeploy:Move(Vector3.new(ddx / dhd, 0, ddz / dhd), false)
+						humDeploy:MoveTo(Vector3.new(curDeploy.X + (ddx / dhd) * math.max(dhd, 35), curDeploy.Y, curDeploy.Z + (ddz / dhd) * math.max(dhd, 35)))
+					else
+						humDeploy:MoveTo(Vector3.new(activeTarget.X, curDeploy.Y, activeTarget.Z))
 					end
 				end
 				setGliderState(true)
@@ -1280,7 +1261,9 @@
 							local udx, udz = upgPos.X - cur.X, upgPos.Z - cur.Z
 							local uhd = math.sqrt(udx * udx + udz * udz)
 							if uhd > 1 then
-								hum:Move(Vector3.new(udx / uhd, 0, udz / uhd), false)
+								hum:MoveTo(Vector3.new(cur.X + (udx / uhd) * math.max(uhd, 35), cur.Y, cur.Z + (udz / uhd) * math.max(uhd, 35)))
+							else
+								hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 							end
 							setGliderState(true)
 							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon Glide > ")
@@ -1361,7 +1344,9 @@
 						local udx, udz = upgPos.X - cur.X, upgPos.Z - cur.Z
 						local uhd = math.sqrt(udx * udx + udz * udz)
 						if uhd > 1 then
-							hum:Move(Vector3.new(udx / uhd, 0, udz / uhd), false)
+							hum:MoveTo(Vector3.new(cur.X + (udx / uhd) * math.max(uhd, 35), cur.Y, cur.Z + (udz / uhd) * math.max(uhd, 35)))
+						else
+							hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 						end
 						setGliderState(true)
 						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon Glide > ")
@@ -1502,25 +1487,35 @@
 
 			local rayParams = makeObstacleRayParams()
 
-			-- 1. Headroom check (avoid caves/tunnels/roofs)
+			-- 1. Headroom check at takeoff AND 10 st ahead (avoids Stockings fireplace overhangs, shop awnings, gates, caves)
 			if not hasOpenHeadroom(cur, peakH + 3.5, rayParams) then
 				return nil
 			end
+			if not hasOpenHeadroom(cur + Vector3.new(fDirX * 10, 0, fDirZ * 10), peakH + 3.5, rayParams) then
+				return nil
+			end
 
-			-- 2. Forward low, apex, and +-1.8 st shoulder clearance along actual flight vector
+			-- 2. Forward low, mid, full-apex, and +-2.8 st shoulder clearance along actual flight vector
 			local probeDist = math.min(fhd - 3, 38)
 			local fwdVec = Vector3.new(fDirX * probeDist, 0, fDirZ * probeDist)
-			local sx, sz = -fDirZ * 1.8, fDirX * 1.8
-			if workspace:Raycast(cur + Vector3.new(0, 3.0, 0), fwdVec, rayParams) then
+			local lowVec = Vector3.new(fDirX * math.min(fhd - 2, 18), 0, fDirZ * math.min(fhd - 2, 18))
+			local sx, sz = -fDirZ * 2.8, fDirX * 2.8
+			if workspace:Raycast(cur + Vector3.new(0, 1.8, 0), lowVec, rayParams) then
 				return nil
 			end
-			if workspace:Raycast(cur + Vector3.new(0, peakH * 0.7 + 2.0, 0), fwdVec, rayParams) then
+			if workspace:Raycast(cur + Vector3.new(0, 3.2, 0), fwdVec, rayParams) then
 				return nil
 			end
-			if workspace:Raycast(cur + Vector3.new(sx, peakH * 0.45 + 2.2, sz), fwdVec, rayParams) then
+			if workspace:Raycast(cur + Vector3.new(0, peakH * 0.65 + 2.0, 0), fwdVec, rayParams) then
 				return nil
 			end
-			if workspace:Raycast(cur + Vector3.new(-sx, peakH * 0.45 + 2.2, -sz), fwdVec, rayParams) then
+			if workspace:Raycast(cur + Vector3.new(0, peakH + 1.5, 0), fwdVec, rayParams) then
+				return nil
+			end
+			if workspace:Raycast(cur + Vector3.new(sx, peakH * 0.55 + 2.0, sz), fwdVec, rayParams) then
+				return nil
+			end
+			if workspace:Raycast(cur + Vector3.new(-sx, peakH * 0.55 + 2.0, -sz), fwdVec, rayParams) then
 				return nil
 			end
 
@@ -1569,6 +1564,7 @@
 			local hopStart = os.clock()
 			local lastPos = root.Position
 			local lastCheck = hopStart
+			local hopBlocked = false
 			while os.clock() - hopStart < 1.85 do
 				if state.break1 or hum.Health == 0 then
 					break
@@ -1601,7 +1597,8 @@
 					local moved = Vector3.new(cur.X - lastPos.X, 0, cur.Z - lastPos.Z).Magnitude
 					lastPos = cur
 					lastCheck = os.clock()
-					if moved < 0.8 then
+					if moved < 2.2 then
+						hopBlocked = true
 						setGliderState(false)
 						break
 					end
@@ -1609,7 +1606,7 @@
 			end
 
 			setGliderState(false)
-			lastHopAt = os.clock()
+			lastHopAt = os.clock() + (hopBlocked and 2.2 or 0)
 
 			-- Advance past any plain-walk waypoints we already flew over so we never backtrack
 			local curAfter = root.Position
