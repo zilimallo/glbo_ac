@@ -24518,64 +24518,75 @@ if BlenderCommand then
 				end
 			end
 
-			if not (not cfg.toys.hiddenstickers or cfg.vars.movement ~= "Tween") then
+			if cfg.toys.hiddenstickers then
+				local b26s = state.beesmas26
+				local nowS = os.clock()
 				local closestSticker = nil
 
 				for k in pairs(tracked.stickers) do
-					if not ((k.Position - Vector3.new(96, 30, 595)).magnitude < 300) then
-						if k.ClickDetector.MaxActivationDistance > 0 then
+					if not k or not k.Parent then
+						tracked.stickers[k] = nil
+					elseif (k.Position - Vector3.new(96, 30, 595)).magnitude < 300 or k.Position.Z < -1000 or k.Position.Y > 450 then
+						tracked.stickers[k] = nil
+					elseif not (b26s and b26s.stickerCooldown[k] and b26s.stickerCooldown[k] > nowS) then
+						local cd = k:FindFirstChildOfClass("ClickDetector")
+						if cd and cd.MaxActivationDistance > 0 then
 							local distance = distanceTo(k.Position)
-
 							if not closestSticker or distance < closestSticker.d then
-								closestSticker = { d = distance, v = k }
+								closestSticker = { d = distance, v = k, cd = cd }
 							end
 						end
-					else
-						tracked.stickers[k] = nil
 					end
 				end
 
 				if closestSticker then
 					local stickerPart = closestSticker.v
+					local cd = closestSticker.cd
+					local maxClickDist = math.max(12, (cd.MaxActivationDistance or 32) - 1)
 					logger.log("Collecting hidden sticker")
-					local reachedSticker = false
 
-					for i = 1, 4 do
-						if not reachedSticker then
-							pcall(tweenTo, stickerPart.Position)
-							reachedSticker = distanceTo(stickerPart.Position) < 5
+					-- Walk/Glide close enough to click (never bypass movement)
+					if distanceTo(stickerPart.Position) > maxClickDist then
+						pcall(goTo, stickerPart.Position, "Hidden Sticker")
+					end
+
+					if stickerPart.Parent and distanceTo(stickerPart.Position) <= maxClickDist + 4 then
+						local now = os.clock()
+						pcall(fireclickdetector, cd, 5)
+						while stickerPart.Parent and (os.clock() - now < 2) do
+							RunService.Heartbeat:Wait()
 						end
+						task.wait(0.5)
 					end
 
-					if not reachedSticker then
+					if not stickerPart.Parent then
 						tracked.stickers[stickerPart] = nil
-						error("return", 0)
+						if b26s then b26s.stickerCooldown[stickerPart] = nil end
+						logger.log("Collected hidden sticker")
+					else
+						if b26s then
+							b26s.stickerCooldown[stickerPart] = os.clock() + 900
+						end
+						logger.log("Skipped unreachable hidden sticker for 15m")
 					end
-
-					local now = os.clock()
-					fireclickdetector(stickerPart.ClickDetector, 5)
-
-					while not (not stickerPart.Parent or not (os.clock() - now < 2)) do
-						RunService.Heartbeat:Wait()
-					end
-
-					task.wait(1)
-					tracked.stickers[stickerPart] = nil
 					error("return", 0)
 				end
 			end
 
 			if cfg.toys.hiddentreasures and state.beesmas26 then
 				local b26 = state.beesmas26
+				if b26.scanAllTreasures then
+					b26.scanAllTreasures(false)
+				end
 				local nowT = os.clock()
 				local closestTreasure = nil
 
 				for inst in pairs(tracked.treasures) do
-					if not inst or not inst.Parent then
+					if not inst or not inst.Parent or not b26.isTreasureVisible(inst) then
 						tracked.treasures[inst] = nil
-					elseif b26.isTreasureVisible(inst) and (not b26.treasureCooldown[inst] or b26.treasureCooldown[inst] <= nowT) then
+					elseif not b26.treasureCooldown[inst] or b26.treasureCooldown[inst] <= nowT then
 						local pos = b26.getPos(inst)
-						if pos then
+						if pos and b26.isMainMapTreasurePos(pos) and b26.isTreasureGateOpen(pos) then
 							local dist = distanceTo(pos)
 							if not closestTreasure or dist < closestTreasure.d then
 								closestTreasure = { d = dist, inst = inst, pos = pos }
@@ -24590,16 +24601,30 @@ if BlenderCommand then
 					local info = b26.describeTreasure(inst)
 					logger.log("Collecting hidden treasure: " .. tostring(info.name))
 
-					local okMove = pcall(goTo, pos, "Hidden Treasure: " .. tostring(info.name))
-					if okMove and inst.Parent and b26.isTreasureVisible(inst) then
-						if cfg.vars.movement == "Tween" and distanceTo(pos) > 4 then
-							pcall(tweenTo, pos)
-						end
+					-- Walk/Glide via pathfinder; even if goTo ends 10-34 st off-mesh (pillar/ledge/niche), run local walk+jump final approach
+					pcall(goTo, pos, "Treasure: " .. tostring(info.name))
+					if inst.Parent and b26.isTreasureVisible(inst) and distanceTo(pos) <= 34 then
 						local touchStart = os.clock()
-						while inst.Parent and b26.isTreasureVisible(inst) and os.clock() - touchStart < 2.5 do
+						local lastTryPos = getRootPart() and getRootPart().Position or nil
+						local lastProgAt = touchStart
+						local lastJumpAt = 0
+						while inst.Parent and b26.isTreasureVisible(inst) and not state.break1 and os.clock() - touchStart < 3.5 do
 							local hum = getHumanoid()
-							if hum then
-								hum:MoveTo(pos)
+							local root = getRootPart()
+							if not hum or not root or hum.Health == 0 then
+								break
+							end
+							hum:MoveTo(pos)
+							local cur = root.Position
+							local nowA = os.clock()
+							if lastTryPos and (cur - lastTryPos).Magnitude >= 0.8 then
+								lastTryPos = cur
+								lastProgAt = nowA
+							end
+							local needHop = (pos.Y > cur.Y + 1.5 and distanceTo(pos, true) <= 18) or (nowA - lastProgAt >= 0.35)
+							if needHop and (nowA - lastJumpAt >= 0.55) then
+								lastJumpAt = nowA
+								disableJumpRequests()
 							end
 							RunService.Heartbeat:Wait()
 						end
@@ -24614,11 +24639,11 @@ if BlenderCommand then
 						local tries = (b26.treasureTries[inst] or 0) + 1
 						b26.treasureTries[inst] = tries
 						if tries >= 2 then
-							b26.treasureCooldown[inst] = os.clock() + 600
+							b26.treasureCooldown[inst] = os.clock() + 900
 							b26.treasureTries[inst] = 0
-							logger.log("Skipped unreachable treasure for 10m: " .. tostring(info.name))
+							logger.log("Skipped unreachable treasure for 15m: " .. tostring(info.name))
 						else
-							b26.treasureCooldown[inst] = os.clock() + 15
+							b26.treasureCooldown[inst] = os.clock() + 20
 						end
 					end
 					error("return", 0)
@@ -36877,7 +36902,7 @@ which bees and get all 3 targets if
 						connections:Cancel("stickers")
 						connections:Cancel("stickers2")
 					end
-				end, "toys", "hiddenstickers", { Tween = true })
+				end, "toys", "hiddenstickers")
 			end
 
 			local Progression = toys.AddFolder("Progression")

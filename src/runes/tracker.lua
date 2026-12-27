@@ -21,14 +21,28 @@
 			}
 		end
 
+		local runeShapeConns = {}
+
 		local function addRune(child, announce)
 			if not child then
 				return
 			end
 			local info = beesmas26.describeRune(child)
 			tracked.runes[child] = info
+			if not runeShapeConns[child] and child.GetAttributeChangedSignal then
+				local okSig, sig = pcall(child.GetAttributeChangedSignal, child, "Shape")
+				if okSig and sig then
+					runeShapeConns[child] = sig:Connect(function()
+						if child and child.Parent then
+							tracked.runes[child] = beesmas26.describeRune(child)
+							if beesmas26.refreshUi then
+								pcall(beesmas26.refreshUi)
+							end
+						end
+					end)
+				end
+			end
 			if announce then
-				logger.log(string.format("Rune appeared: %s (%s)", tostring(info.name), tostring(info.field)))
 				if logger.anomalyEvent then
 					logger.anomalyEvent(string.format("RUNE_SPAWN %s field=%s", tostring(info.name), tostring(info.field)))
 				end
@@ -51,6 +65,10 @@
 			end))
 			connections:Add("runes2", folder.ChildRemoved:Connect(function(child)
 				tracked.runes[child] = nil
+				if runeShapeConns[child] then
+					pcall(function() runeShapeConns[child]:Disconnect() end)
+					runeShapeConns[child] = nil
+				end
 				if beesmas26.refreshUi then
 					pcall(beesmas26.refreshUi)
 				end

@@ -14,7 +14,8 @@
 							end
 						end
 					end)
-					return claimed
+					local colClaimed = (state.beesmas26 and state.beesmas26.claimedCollectiblesCount) or 0
+					return math.max(claimed, colClaimed)
 				end
 
 				local function refreshStatus()
@@ -65,10 +66,40 @@
 				end
 
 				trFolder.AddSwitch("Auto Collect Hidden Treasures", nil, "toys", "hiddentreasures", {
-					Tooltip = "Requires Toys enabled. Walks or Tweens to\nuncollected hidden map tokens in\nworkspace.TreasureCollectibles.\nAutomatically skips unreachable/gated spots.",
+					Tooltip = "Requires Toys enabled. Walks/Glides to unclaimed\npermanent hidden tokens in workspace.Collectibles\nand workspace.TreasureCollectibles (main map only).\nAutomatically skips gated or unreachable spots.",
 				})
 
 				local seenRuneSnapshots = {}
+				local lastAutoRuneSig = ""
+
+				local function getRuneRemoteTag(runeInst)
+					local lr = ReplicatedStorage:FindFirstChild("LocalRunes")
+					if not lr or not secureCall then
+						return "?", false
+					end
+					local okMod, mod = pcall(secureCall, require, lr)
+					if not okMod or type(mod) ~= "table" or type(mod.GetButtonText) ~= "function" then
+						return "?", false
+					end
+					local okT, txt, col, dis = pcall(secureCall, mod.GetButtonText, localPlayer, runeInst)
+					if not okT or type(txt) ~= "string" or txt == "" then
+						return "?", false
+					end
+					local lp = string.lower(txt)
+					if dis ~= true and col ~= "Red"
+						and string.find(lp, "activate the rune", 1, true)
+						and not string.find(lp, "change", 1, true)
+						and not string.find(lp, "shard", 1, true)
+						and not string.find(lp, "silent", 1, true)
+						and not string.find(lp, "cooldown", 1, true) then
+						return "READY", true
+					elseif string.find(lp, "silent", 1, true) then
+						return "Silent", false
+					elseif string.find(lp, "change", 1, true) or string.find(lp, "shard", 1, true) then
+						return "ShardOnly", false
+					end
+					return txt, false
+				end
 
 				local function scanLiveRunes(silentIfEmpty)
 					local b26 = state.beesmas26
@@ -78,12 +109,18 @@
 						end
 					end
 					local found = {}
+					local sigParts = {}
+					local readyLines = {}
 					local folder = workspace:FindFirstChild("PlayerRunes")
 					if folder then
 						for _, child in ipairs(folder:GetChildren()) do
 							local info = b26 and b26.describeRune(child) or { name = child.Name, field = "?", timer = "" }
+							local tag, isReady = getRuneRemoteTag(child)
+							info.statusTag = tag
+							info.isReady = isReady
 							tracked.runes[child] = info
 							table.insert(found, info)
+							table.insert(sigParts, tostring(info.name) .. "|" .. tostring(info.field) .. "|" .. tostring(info.shape or "") .. "|" .. tostring(tag))
 							if b26 and type(b26.anomalyLog) == "table" and not seenRuneSnapshots[child] then
 								seenRuneSnapshots[child] = true
 								local attrs, kids = {}, {}
@@ -97,8 +134,8 @@
 									end
 								end
 								local coord = info.pos and string.format("%.1f,%.1f,%.1f", info.pos.X, info.pos.Y, info.pos.Z) or "?"
-								table.insert(b26.anomalyLog, string.format("%s RUNE_SCAN %s @ %s | timer=%s | pos=%s | attrs={%s} | kids=%s",
-									os.date("[%H:%M:%S]"), tostring(info.name), tostring(info.field), tostring(info.timer), coord,
+								table.insert(b26.anomalyLog, string.format("%s RUNE_SCAN %s @ %s [%s] | timer=%s | pos=%s | attrs={%s} | kids=%s",
+									os.date("[%H:%M:%S]"), tostring(info.name), tostring(info.field), tostring(tag), tostring(info.timer), coord,
 									table.concat(attrs, ","), table.concat(kids, ",")))
 								if #b26.anomalyLog > 250 then
 									table.remove(b26.anomalyLog, 1)
@@ -106,6 +143,8 @@
 							end
 						end
 					end
+					table.sort(sigParts)
+					local curSig = table.concat(sigParts, ";")
 					local comboDiscovered, comboActive = 0, 0
 					pcall(function()
 						local hc = gameApi:Cache({ "HiveCombos" })
@@ -124,6 +163,7 @@
 					end)
 					refreshStatus()
 					if #found == 0 then
+						lastAutoRuneSig = ""
 						if not silentIfEmpty then
 							local msg = string.format("No active Runes right now.\nHive Combos: %d active / %d discovered", comboActive, comboDiscovered)
 							logger.log(msg)
@@ -131,19 +171,33 @@
 						end
 						return
 					end
+					-- On automatic background scan, skip duplicate Console/toast spam when nothing changed
+					if silentIfEmpty and curSig == lastAutoRuneSig then
+						return
+					end
+					lastAutoRuneSig = curSig
 					local lines = {}
 					for i, r in ipairs(found) do
 						local coord = r.pos and string.format("%.0f, %.0f, %.0f", r.pos.X, r.pos.Y, r.pos.Z) or "?"
 						local tStr = (r.timer and r.timer ~= "") and (" | " .. r.timer) or ""
 						local sStr = r.shape and (" | Shape=" .. tostring(r.shape)) or ""
-						local line = string.format("%s @ %s%s%s (%s)", tostring(r.name), tostring(r.field), tStr, sStr, coord)
-						logger.log((silentIfEmpty and "[Auto Rune Scan] " or "Rune #" .. i .. ": ") .. line)
+						local line = string.format("[%s] %s @ %s%s%s (%s)", tostring(r.statusTag or "?"), tostring(r.name), tostring(r.field), tStr, sStr, coord)
+						if not silentIfEmpty or r.isReady then
+							logger.log((silentIfEmpty and "[Rune Ready] " or "Rune #" .. i .. ": ") .. line)
+						end
+						if r.isReady then
+							table.insert(readyLines, line)
+						end
 						if i <= 6 then
 							table.insert(lines, line)
 						end
 					end
-					table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
-					ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+					if not silentIfEmpty then
+						table.insert(lines, string.format("Hive Combos: %d active / %d discovered", comboActive, comboDiscovered))
+						ui.Notify("Live Runes (" .. #found .. ")", table.concat(lines, "\n"))
+					elseif #readyLines > 0 then
+						ui.Notify("Rune Ready (" .. #readyLines .. ")", table.concat(readyLines, "\n"))
+					end
 				end
 
 				trFolder.AddSwitch("Auto Scan Runes (2m)", function(enabled)
@@ -183,20 +237,20 @@
 
 				trFolder.AddButton("Scan Hidden Treasures", function()
 					local b26 = state.beesmas26
+					if b26 and b26.scanAllTreasures then
+						b26.scanAllTreasures(true)
+					end
 					local found = {}
-					local folder = workspace:FindFirstChild("TreasureCollectibles")
-					if folder then
-						for _, child in ipairs(folder:GetChildren()) do
-							if (child:IsA("BasePart") or child:IsA("Model")) and (not b26 or b26.isTreasureVisible(child)) then
-								tracked.treasures[child] = true
-								local info = b26 and b26.describeTreasure(child) or { name = child.Name, pos = nil }
-								local dist = info.pos and math.floor(distanceTo(info.pos)) or -1
-								table.insert(found, {
-									name = info.name,
-									pos = info.pos,
-									dist = dist,
-								})
-							end
+					for inst in pairs(tracked.treasures) do
+						if inst and inst.Parent and (not b26 or b26.isTreasureVisible(inst)) then
+							local info = b26 and b26.describeTreasure(inst) or { name = inst.Name, pos = nil }
+							local dist = info.pos and math.floor(distanceTo(info.pos)) or -1
+							table.insert(found, {
+								name = info.name,
+								pos = info.pos,
+								dist = dist,
+								open = (not b26 or not b26.isTreasureGateOpen or b26.isTreasureGateOpen(info.pos)),
+							})
 						end
 					end
 					table.sort(found, function(a, b)
@@ -204,14 +258,15 @@
 					end)
 					local _, claimed = refreshStatus()
 					if #found == 0 then
-						logger.log(string.format("Hidden Treasures: 0 left on map (%d claimed).", claimed))
+						logger.log(string.format("Hidden Treasures: 0 left on main map (%d claimed).", claimed))
 						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed total: %d", claimed))
 						return
 					end
 					local preview = {}
 					for i, item in ipairs(found) do
 						local coord = item.pos and string.format("%.0f, %.0f, %.0f", item.pos.X, item.pos.Y, item.pos.Z) or "?"
-						local line = string.format("%s (%d st @ %s)", tostring(item.name), item.dist, coord)
+						local gateTag = item.open and "" or " [Locked]"
+						local line = string.format("%s%s (%d st @ %s)", tostring(item.name), gateTag, item.dist, coord)
 						logger.log("Treasure #" .. i .. ": " .. line)
 						if i <= 6 then
 							table.insert(preview, line)
