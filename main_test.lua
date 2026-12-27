@@ -49604,7 +49604,10 @@ do
 		end
 
 		if beeStats.Visible then
-			secureCall(require(ReplicatedStorage.Gui.BeeInspector).Close)
+			local inspectorMod = secureCall(require, ReplicatedStorage.Gui.BeeInspector)
+			if type(inspectorMod) == "table" and inspectorMod.Close then
+				secureCall(inspectorMod.Close)
+			end
 
 			while not (not beeStats.Visible or not (beeStats.AbsoluteSize.X > 10)) do
 				RunService.Heartbeat:Wait()
@@ -49612,7 +49615,10 @@ do
 		end
 
 		if beePopUp.Visible then
-			secureCall(require(ReplicatedStorage.Gui.BeePopUp).Close)
+			local popUpMod = secureCall(require, ReplicatedStorage.Gui.BeePopUp)
+			if type(popUpMod) == "table" and popUpMod.Close then
+				secureCall(popUpMod.Close)
+			end
 
 			while not (not beePopUp.Visible or not (beePopUp.AbsoluteSize.X > 10)) do
 				RunService.Heartbeat:Wait()
@@ -51530,8 +51536,10 @@ discord.status("GumTune graph","Sending")
 			end
 			if not ok then
 				task.wait()
-discord.status("GumTune graph","Data error")
-				logger.warn("Dashboard graph: Could not prepare data")
+				discord.status("GumTune graph","Data error")
+				local errMsg = tostring(result or "unknown"):gsub("%s+", " ")
+				if #errMsg > 120 then errMsg = errMsg:sub(1, 120) .. "..." end
+				logger.warn("Dashboard graph: Could not prepare data (" .. errMsg .. ")")
 			end
 		end
 
@@ -51785,31 +51793,184 @@ if discord.syncTicket~=ticket or cfg.webhook.key~=key or not cfg.webhook.dashboa
 		elseif code==429 then reason=reason.." (rate limited)" end
 		return recordFailure(reason)
 	end
-discord.status("GumTune account","Syncing")
+	discord.status("GumTune account","Syncing")
 	stage="POST /macro-stats"
-		local ok2, result2 = pcall(function()
-			local start = state.start
-			local elapsed = math.max(1,os.clock() - start)
-			local sessionHoney = localPlayer.CoreStats.Honey.Value - state.honeyatstart
-
-			local payload = {
-				dapper_bear_shop = { items = {} },
-				roblox_account_id = tostring(localPlayer.UserId),
-				honey = localPlayer.CoreStats.Honey.Value,
-				honey_per_hour = math.floor(sessionHoney / elapsed * 3600),
-				macro_uptime_seconds = math.floor(elapsed),
-				planter_states = {},
-				badges = {},
-			}
-
-			for _, nectarName in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
-				local nectarBuff = buffs.Nectar[nectarName]
-				payload["nectar_" .. string.lower(nectarName) .. "_seconds"] = nectarBuff and math.floor(nectarBuff.Size.Y.Scale * 24 * 60 * 60) or 0
+	local uidStr = tostring(localPlayer.UserId)
+	local function sanitizePrepError(err)
+		local msg = tostring(err or "unknown"):gsub("%s+", " ")
+		if type(key) == "string" and #key > 0 then
+			msg = string.gsub(msg, key:gsub("(%W)", "%%%1"), "[key]")
+		end
+		if #uidStr > 0 then
+			msg = string.gsub(msg, uidStr, "[id]")
+		end
+		if #msg > 140 then
+			msg = msg:sub(1, 140) .. "..."
+		end
+		return msg
+	end
+	local function safeSection(label, fn)
+		local okSec, errSec = pcall(fn)
+		if not okSec then
+			local msg = sanitizePrepError(errSec)
+			discord.prepWarnings = discord.prepWarnings or {}
+			local warnKey = stage .. "/" .. label .. ":" .. msg
+			if not discord.prepWarnings[warnKey] then
+				discord.prepWarnings[warnKey] = true
+				logger.warn("Dashboard sync (" .. stage .. "/" .. label .. "):", msg)
 			end
+		end
+	end
+	local function serializeBeequip(beequip)
+		if type(beequip) ~= "table" or type(beequip.GetTypeDef) ~= "function" then
+			return nil
+		end
+		local typeDef = secureCall(beequip.GetTypeDef, beequip)
+		if type(typeDef) ~= "table" then
+			return nil
+		end
+		local mods, hiveMods, abilities
+		if type(beequip.GenerateModifiers) == "function" then
+			mods, hiveMods, abilities = secureCall(beequip.GenerateModifiers, beequip)
+		end
+		local waxes = {}
+		local stats = {}
+		local qVal = type(beequip.Q) == "number" and beequip.Q or 0
+		local potential = math.round(qVal * 5 * 1000) / 1000
 
-			for _, planter in ipairs(tracked.planters) do
+		if type(beequip.W) == "table" then
+			for _, waxEntry in ipairs(beequip.W) do
+				if type(waxEntry) == "table" and waxEntry[1] ~= nil then
+					local waxDef = secureCall(gameApi.WaxTypes, waxEntry[1])
+					if type(waxDef) == "table" and waxDef.Name then
+						table.insert(waxes, { wax_type = tostring(waxDef.Name) .. " Wax", success = waxEntry[2] })
+					end
+				end
+			end
+		end
+
+		if type(mods) == "table" then
+			for _, mod in pairs(mods) do
+				if type(mod) == "table" and mod.Stat ~= nil and type(mod.Value) == "number" then
+					local statDef = secureCall(gameApi.BeeStatMods, mod.Stat)
+					local modText = (type(statDef) == "table" and type(statDef.Desc) == "function") and secureCall(statDef.Desc, mod) or nil
+					if type(modText) == "string" then
+						local isPercent = string.find(modText, "%", 1, true) ~= nil
+						local value = mod.Value
+						local modifier = "+"
+
+						if isPercent and string.find(modText, "%-%d") then
+							if value < 1 then
+								value = 1 - value
+							end
+							modifier = "-%"
+							value *= 100
+						elseif not isPercent then
+							if statDef.Op == "Mul" then
+								modifier = "x"
+							end
+						else
+							if value > 1 then
+								value -= 1
+							end
+							modifier = "+%"
+							value *= 100
+						end
+
+						table.insert(stats, {
+							stat_name = string.match(modText, "%s(.+)") or modText,
+							value = math.round(value * 1000) / 1000,
+							modifier = modifier,
+						})
+					end
+				end
+			end
+		end
+
+		if type(abilities) == "table" then
+			for _, ability in ipairs(abilities) do
+				local abilityName = type(ability) == "table" and ability[1] or ability
+				if abilityName ~= nil then
+					table.insert(stats, { stat_name = "+Ability: " .. tostring(abilityName), value = 0, modifier = "+" })
+				end
+			end
+		end
+
+		if type(hiveMods) == "table" then
+			for _, hiveMod in ipairs(hiveMods) do
+				if type(hiveMod) == "table" and type(hiveMod.Value) == "number" then
+					local modText = secureCall(gameApi.StatModifiers, hiveMod)
+					if type(modText) == "string" then
+						local isPercent = string.find(modText, "%", 1, true) ~= nil
+						local value = hiveMod.Value
+						local modifier = "+"
+
+						if isPercent and string.find(modText, "%-%d") then
+							if value < 1 then
+								value = 1 - value
+							end
+							modifier = "-%"
+							value *= 100
+						elseif not isPercent then
+							if hiveMod.Op == "Mul" then
+								modifier = "x"
+							end
+						else
+							if value > 1 then
+								value -= 1
+							end
+							modifier = "+%"
+							value *= 100
+						end
+
+						table.insert(stats, {
+							hive_bonus = true,
+							stat_name = string.match(modText, "%s(.+)") or modText,
+							value = math.round(value * 1000) / 1000,
+							modifier = modifier,
+						})
+					end
+				end
+			end
+		end
+
+		return {
+			name = typeDef.DisplayName,
+			level = (type(typeDef.Requirements) == "table" and typeDef.Requirements.Lvl) or 1,
+			limit = typeDef.EquipLimit or 1,
+			potential = potential > 5 and 5 or potential,
+			stats = stats,
+			waxes = waxes,
+		}
+	end
+
+	local ok2, result2 = pcall(function()
+		local start = state.start or os.clock()
+		local elapsed = math.max(1, os.clock() - start)
+		local currentHoney = localPlayer.CoreStats.Honey.Value
+		local sessionHoney = currentHoney - (state.honeyatstart or currentHoney)
+
+		local payload = {
+			dapper_bear_shop = { items = {} },
+			roblox_account_id = uidStr,
+			honey = currentHoney,
+			honey_per_hour = math.floor(sessionHoney / elapsed * 3600),
+			macro_uptime_seconds = math.floor(elapsed),
+			planter_states = {},
+			badges = {},
+		}
+
+		for _, nectarName in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
+			local nectarBuff = buffs.Nectar[nectarName]
+			local scaleY = (nectarBuff and nectarBuff.Parent and nectarBuff.Size and nectarBuff.Size.Y.Scale) or 0
+			payload["nectar_" .. string.lower(nectarName) .. "_seconds"] = math.floor(scaleY * 24 * 60 * 60)
+		end
+
+		safeSection("planters", function()
+			for _, planter in ipairs(tracked.planters or {}) do
 				local timeLeft = nil
 				local rewardPending = nil
+				local pctVal = (planter.percent and planter.percent.Value) or 0
 
 				if cfg.planters.rewards.enabled then
 					local swirledInfo = planterInfo.swirled[planter.name]
@@ -51846,7 +52007,7 @@ discord.status("GumTune account","Syncing")
 				end
 
 				if not rewardPending and not (cfg.planters.method ~= "Nectar" or not cfg.planters.nectar.harvestaftertime or not planterInfo[planter.name]) then
-					local hoursLeft = cfg.planters.nectar.timetoharvest - planter.percent.Value * planterInfo[planter.name]
+					local hoursLeft = cfg.planters.nectar.timetoharvest - pctVal * planterInfo[planter.name]
 
 					if not (hoursLeft < 0) then
 						timeLeft = hoursLeft * 3600
@@ -51854,9 +52015,9 @@ discord.status("GumTune account","Syncing")
 						timeLeft = 0
 					end
 				elseif not rewardPending and not (cfg.planters.method ~= "Cycles" or not cfg.planters.cycles.lastcycle) then
-					local cycleCfg = cfg.planters.cycles["cycle" .. cfg.planters.cycles.lastcycle]
+					local cycleCfg = cfg.planters.cycles["cycle" .. tostring(cfg.planters.cycles.lastcycle)]
 
-					if not (not cycleCfg.harvestaftertime or not cfg.planters.cycles.started) then
+					if cycleCfg and cycleCfg.harvestaftertime and cfg.planters.cycles.started then
 						local started = cfg.planters.cycles.started
 						timeLeft = cycleCfg.timetoharvest * 3600 - (os.time() - started)
 
@@ -51867,267 +52028,237 @@ discord.status("GumTune account","Syncing")
 				end
 
 				if not timeLeft then
-					table.insert(payload.planter_states, { field = planter.field, name = planter.name, percent_complete = math.floor(planter.percent.Value * 100) })
+					table.insert(payload.planter_states, { field = planter.field, name = planter.name, percent_complete = math.floor(pctVal * 100) })
 				else
 					table.insert(payload.planter_states, { field = planter.field, name = planter.name, time_left_seconds = math.floor(timeLeft) })
 				end
 			end
+		end)
 
-			local playerCache = gameApi:Cache()
+		local playerCache = gameApi:Cache()
+		if type(playerCache) ~= "table" then
+			error("Player cache unavailable")
+		end
+
+		safeSection("amulets", function()
 			local amulets = {}
 			local hasAmulets = nil
 
-			for k, amulet in pairs(playerCache.Amulets) do
-				local passives = {}
-				local stats = {}
-				hasAmulets = true
-				local modIndex = 1
+			for k, amulet in pairs(playerCache.Amulets or {}) do
+				if type(amulet) == "table" then
+					local desc = secureCall(gameApi.Amulets, amulet)
+					if type(desc) == "string" then
+						local passives = {}
+						local stats = {}
+						hasAmulets = true
+						local modIndex = 1
+						local modsList = type(amulet.Mods) == "table" and amulet.Mods or {}
 
-				for match in string.gmatch(secureCall(gameApi.Amulets, amulet), "[^\r\n]+") do
-					if not string.find(match, "Passive:") then
-						local amuletMod = amulet.Mods[modIndex]
-						modIndex += 1
-						local isPercent = string.find(match, "%", 1, true) ~= nil
-						local modifier = "+"
-						local value = amuletMod.Value
+						for match in string.gmatch(desc, "[^\r\n]+") do
+							if not string.find(match, "Passive:") then
+								local amuletMod = modsList[modIndex]
+								modIndex += 1
+								if type(amuletMod) == "table" and type(amuletMod.Value) == "number" then
+									local isPercent = string.find(match, "%", 1, true) ~= nil
+									local modifier = "+"
+									local value = amuletMod.Value
 
-						if not (not isPercent or not string.find(match, "%-%d")) then
-							if value < 1 then
-								value = 1 - value
+									if isPercent and string.find(match, "%-%d") then
+										if value < 1 then
+											value = 1 - value
+										end
+
+										modifier = "-%"
+										value *= 100
+									elseif not isPercent then
+										if amuletMod.Op == "Mul" then
+											modifier = "x"
+										end
+									else
+										if value > 1 then
+											value -= 1
+										end
+
+										modifier = "+%"
+										value *= 100
+									end
+
+									table.insert(stats, { name = string.match(match, "%s(.+)") or match, value = math.round(value * 1000) / 1000, modifier = modifier })
+								end
+							else
+								local passiveName = string.match(match, "Passive:%s(.+)")
+								if passiveName then
+									table.insert(passives, passiveName)
+								end
 							end
-
-							modifier = "-%"
-							value *= 100
-						elseif not isPercent then
-							if amuletMod.Op == "Mul" then
-								modifier = "x"
-							end
-						else
-							if value > 1 then
-								value -= 1
-							end
-
-							modifier = "+%"
-							value *= 100
 						end
 
-						table.insert(stats, { name = string.match(match, "%s(.+)"), value = math.round(value * 1000) / 1000, modifier = modifier })
-					else
-						table.insert(passives, string.match(match, "Passive:%s(.+)"))
+						local aType = tostring(amulet.Type or "")
+						amulets[string.gsub(string.lower(tostring(k)), " ", "_")] = {
+							tier = string.find(aType, "Silver") and "Silver" or string.find(aType, "Gold") and "Gold" or string.find(aType, "Diamond") and "Diamond" or string.find(aType, "Supreme") and "Supreme" or "Bronze",
+							passives = passives,
+							stats = stats,
+						}
 					end
 				end
-
-				amulets[string.gsub(string.lower(k), " ", "_")] = {
-					tier = string.find(amulet.Type, "Silver") and "Silver" or string.find(amulet.Type, "Gold") and "Gold" or string.find(amulet.Type, "Diamond") and "Diamond" or string.find(amulet.Type, "Supreme") and "Supreme" or "Bronze",
-					passives = passives,
-					stats = stats,
-				}
 			end
 
 			if hasAmulets then
 				payload.amulets = amulets
 			end
+		end)
 
+		safeSection("badges", function()
 			local badgeSets = secureCall(gameApi.Badges.GetSets)
 
-			if badgeSets then
+			if type(badgeSets) == "table" then
 				local tierNames = { "Cadet", "Hotshot", "Ace", "Master", "Grandmaster" }
 
 				for k in pairs(badgeSets) do
 					local setData = secureCall(gameApi.Badges.GetSetData, k, playerCache)
-
-					table.insert(payload.badges, {
-						name = k,
-						tier = setData.LastTier and tierNames[setData.LastTier] or "Junior",
-						value = math.floor(setData.CurrentAmount),
-						goal = setData.GoalAmount,
-					})
-				end
-			end
-
-			local beequips = { case = {}, storage = {}, inbox = {} }
-			local hasBeequips = nil
-
-			for _, category in ipairs({ "Case", "Storage", "Inbox" }) do
-				for _, beequipSlot in ipairs(playerCache.Beequips[category]) do
-					local beequip = category == "Case" and secureCall(beequipSlot.FetchBeequip, beequipSlot, playerCache) or beequipSlot
-					local typeDef = secureCall(beequip.GetTypeDef, beequip)
-					hasBeequips = true
-					local mods, hiveMods, abilities = secureCall(beequip.GenerateModifiers, beequip)
-					local waxes = {}
-					local stats = {}
-					local potential = math.round(beequip.Q * 5 * 1000) / 1000
-
-					if beequip.W then
-						for _, waxEntry in ipairs(beequip.W) do
-							table.insert(waxes, { wax_type = secureCall(gameApi.WaxTypes, waxEntry[1]).Name .. " Wax", success = waxEntry[2] })
-						end
-					end
-
-					for _, mod in pairs(mods) do
-						local statDef = secureCall(gameApi.BeeStatMods, mod.Stat)
-						local modText = secureCall(statDef.Desc, mod)
-						local isPercent = string.find(modText, "%", 1, true) ~= nil
-						local value = mod.Value
-						local modifier = "+"
-
-						if not (not isPercent or not string.find(modText, "%-%d")) then
-							if value < 1 then
-								value = 1 - value
-							end
-
-							modifier = "-%"
-							value *= 100
-						elseif not isPercent then
-							if statDef.Op == "Mul" then
-								modifier = "x"
-							end
-						else
-							if value > 1 then
-								value -= 1
-							end
-
-							modifier = "+%"
-							value *= 100
-						end
-
-						table.insert(stats, {
-							stat_name = string.match(modText, "%s(.+)"),
-							value = math.round(value * 1000) / 1000,
-							modifier = modifier,
+					if type(setData) == "table" and type(setData.CurrentAmount) == "number" then
+						table.insert(payload.badges, {
+							name = k,
+							tier = setData.LastTier and tierNames[setData.LastTier] or "Junior",
+							value = math.floor(setData.CurrentAmount),
+							goal = setData.GoalAmount,
 						})
 					end
+				end
+			end
+		end)
 
-					for _, ability in ipairs(abilities) do
-						table.insert(stats, { stat_name = "+Ability: " .. ability[1], value = 0, modifier = "+" })
-					end
+		safeSection("beequips", function()
+			local beequips = { case = {}, storage = {}, inbox = {} }
+			local hasBeequips = nil
+			local bqCache = type(playerCache.Beequips) == "table" and playerCache.Beequips or nil
 
-					if hiveMods then
-						for _, hiveMod in ipairs(hiveMods) do
-							local modText = secureCall(gameApi.StatModifiers, hiveMod)
-							local isPercent = string.find(modText, "%", 1, true) ~= nil
-							local value = hiveMod.Value
-							local modifier = "+"
-
-							if not (not isPercent or not string.find(modText, "%-%d")) then
-								if value < 1 then
-									value = 1 - value
-								end
-
-								modifier = "-%"
-								value *= 100
-							elseif not isPercent then
-								if hiveMod.Op == "Mul" then
-									modifier = "x"
-								end
-							else
-								if value > 1 then
-									value -= 1
-								end
-
-								modifier = "+%"
-								value *= 100
-							end
-
-							table.insert(stats, {
-								hive_bonus = true,
-								stat_name = string.match(modText, "%s(.+)"),
-								value = math.round(value * 1000) / 1000,
-								modifier = modifier,
-							})
+			if bqCache then
+				for _, category in ipairs({ "Case", "Storage", "Inbox" }) do
+					for _, beequipSlot in ipairs(type(bqCache[category]) == "table" and bqCache[category] or {}) do
+						local beequip = beequipSlot
+						if category == "Case" and type(beequipSlot) == "table" and type(beequipSlot.FetchBeequip) == "function" then
+							beequip = secureCall(beequipSlot.FetchBeequip, beequipSlot, playerCache)
+						end
+						local serialized = serializeBeequip(beequip)
+						if serialized then
+							hasBeequips = true
+							table.insert(beequips[category:lower()], serialized)
 						end
 					end
-
-					table.insert(beequips[category:lower()], {
-						name = typeDef.DisplayName,
-						level = typeDef.Requirements.Lvl or 1,
-						limit = typeDef.EquipLimit or 1,
-						potential = potential > 5 and 5 or potential,
-						stats = stats,
-						waxes = waxes,
-					})
 				end
 			end
 
 			if hasBeequips then
 				payload.beequips = beequips
 			end
+		end)
 
+		safeSection("blender", function()
 			local blenderState = playerCache.BlenderState
 
-			if blenderState then
+			if type(blenderState) == "table" and blenderState.Recipe and type(blenderState.Count) == "number" and blenderState.Count > 0 then
 				local recipeInfo = secureCall(gameApi.Blender, blenderState.Recipe)
-				local blenderData = { amount = blenderState.Count, item = blenderState.Recipe }
-				local floor = math.floor
-				local clamp = math.clamp
-				local playtime = playerCache.PlaytimeAtLoad + (playerCache.OfflineProgressTime or 0)
-				local loadTime = playerCache.LoadTime
-				local startTime = blenderState.StartTime
-				blenderData.ready = floor(clamp((playtime + (workspace:GetServerTimeNow() - loadTime) - startTime) / (blenderState.Count * recipeInfo.Time), 0, 1) * blenderState.Count)
-				payload.blender_data = blenderData
+				if type(recipeInfo) == "table" and type(recipeInfo.Time) == "number" and recipeInfo.Time > 0 then
+					local blenderData = { amount = blenderState.Count, item = blenderState.Recipe }
+					local floor = math.floor
+					local clamp = math.clamp
+					local playtime = (playerCache.PlaytimeAtLoad or 0) + (playerCache.OfflineProgressTime or 0)
+					local loadTime = playerCache.LoadTime or workspace:GetServerTimeNow()
+					local startTime = blenderState.StartTime or playtime
+					blenderData.ready = floor(clamp((playtime + (workspace:GetServerTimeNow() - loadTime) - startTime) / (blenderState.Count * recipeInfo.Time), 0, 1) * blenderState.Count)
+					payload.blender_data = blenderData
+				end
 			end
+		end)
 
-			for k, shopTool in pairs(secureCall(gameApi.CyclingShopTools.GetCache)) do
-				table.insert(payload.dapper_bear_shop.items, {
-					index = tonumber(string.match(k, "%d")),
-					name = shopTool.DisplayName,
-					potential = math.round(shopTool.Packs[1].Quality * 5 * 100) / 100,
-					quest_requirement = shopTool.Requirements and shopTool.Requirements[1].Amount or 0,
-					resets_at = shopTool.NextUpdate,
-				})
+		safeSection("dapper_shop", function()
+			local shopCache = secureCall(gameApi.CyclingShopTools.GetCache)
+			if type(shopCache) == "table" then
+				for k, shopTool in pairs(shopCache) do
+					if type(shopTool) == "table" then
+						local pack1 = type(shopTool.Packs) == "table" and shopTool.Packs[1] or nil
+						local qual = (type(pack1) == "table" and type(pack1.Quality) == "number") and pack1.Quality or 0
+						local req1 = type(shopTool.Requirements) == "table" and shopTool.Requirements[1] or nil
+						table.insert(payload.dapper_bear_shop.items, {
+							index = tonumber(string.match(tostring(k), "%d+")),
+							name = shopTool.DisplayName,
+							potential = math.round(qual * 5 * 100) / 100,
+							quest_requirement = (type(req1) == "table" and req1.Amount) or 0,
+							resets_at = shopTool.NextUpdate,
+						})
+					end
+				end
 			end
+		end)
 
+		safeSection("stickers", function()
 			local stickers = { book = {}, inbox = {} }
 			local hasStickers = nil
+			local stCache = type(playerCache.Stickers) == "table" and playerCache.Stickers or nil
 
-			for _, stickerCategory in ipairs({ "Book", "Inbox" }) do
-				for _, sticker in ipairs(playerCache.Stickers[stickerCategory]) do
-					local stickerDef = secureCall(sticker.GetTypeDef, sticker)
-					local isStacked = false
-					hasStickers = true
+			if stCache then
+				local stackedIds = (type(stCache.Stack) == "table" and type(stCache.Stack.IDs) == "table") and stCache.Stack.IDs or {}
+				for _, stickerCategory in ipairs({ "Book", "Inbox" }) do
+					for _, sticker in ipairs(type(stCache[stickerCategory]) == "table" and stCache[stickerCategory] or {}) do
+						if type(sticker) == "table" and type(sticker.GetTypeDef) == "function" then
+							local stickerDef = secureCall(sticker.GetTypeDef, sticker)
+							if type(stickerDef) == "table" then
+								local isStacked = false
+								hasStickers = true
 
-					for _, stackedId in ipairs(playerCache.Stickers.Stack.IDs) do
-						if stickerDef.ID == stackedId then
-							isStacked = true
-							break
+								for _, stackedId in ipairs(stackedIds) do
+									if stickerDef.ID == stackedId then
+										isStacked = true
+										break
+									end
+								end
+
+								table.insert(stickers[stickerCategory:lower()], { name = stickerDef.Name, stacked = isStacked })
+							end
 						end
 					end
-
-					local stickerEntry = { name = stickerDef.Name, stacked = isStacked }
-					table.insert(stickers[stickerCategory:lower()], stickerEntry)
 				end
 			end
 
 			if hasStickers then
 				payload.stickers = stickers
 			end
+		end)
 
+		safeSection("quests_completed", function()
 			local questsCompleted = {}
 			local hasQuestCounts = nil
+			local totals = type(playerCache.Totals) == "table" and playerCache.Totals or {}
 
-			for k, questPoolCount in pairs(playerCache.Totals.QuestPoolCounts) do
-				if k ~= "Sticker-Seeker" then
+			for k, questPoolCount in pairs(type(totals.QuestPoolCounts) == "table" and totals.QuestPoolCounts or {}) do
+				if k ~= "Sticker-Seeker" and type(questPoolCount) == "number" then
 					hasQuestCounts = true
-					questsCompleted[string.gsub(k, " 2", " ")] = questPoolCount + (k == "Polar Bear" and 1 or 0)
+					questsCompleted[string.gsub(tostring(k), " 2", " ")] = questPoolCount + (k == "Polar Bear" and 1 or 0)
 				end
 			end
 
-			if playerCache.Totals.DBQuests then
+			if totals.DBQuests then
 				hasQuestCounts = true
-				questsCompleted["Dapper Bear"] = playerCache.Totals.DBQuests
+				questsCompleted["Dapper Bear"] = totals.DBQuests
 			end
 
 			if hasQuestCounts then
 				payload.quests_completed = questsCompleted
 			end
+		end)
 
+		safeSection("quests", function()
 			local serverTimeNow = workspace:GetServerTimeNow()
 			local questList = {}
+			local totals = type(playerCache.Totals) == "table" and playerCache.Totals or {}
+			local poolCounts = type(totals.QuestPoolCounts) == "table" and totals.QuestPoolCounts or {}
+			local questsCache = type(playerCache.Quests) == "table" and playerCache.Quests or {}
 
-			for _, activeQuest in ipairs(playerCache.Quests.Active) do
-				local questDef = secureCall(gameApi.Quests.Get, nil, activeQuest.Name)
+			for _, activeQuest in ipairs(type(questsCache.Active) == "table" and questsCache.Active or {}) do
+				local questDef = type(activeQuest) == "table" and activeQuest.Name and secureCall(gameApi.Quests.Get, nil, activeQuest.Name) or nil
 
-				if not (not questDef or not (not questDef.Hidden and (not questDef.Expiration or serverTimeNow < questDef.Expiration))) then
+				if type(questDef) == "table" and not questDef.Hidden and (not questDef.Expiration or serverTimeNow < questDef.Expiration) then
 					local nodes = {}
 					local dbQuests = nil
 					local questProgress = secureCall(gameApi.Quests.Progress, nil, questDef.Name, playerCache)
@@ -52136,30 +52267,31 @@ discord.status("GumTune account","Syncing")
 						local displayName = questDef.DisplayName or questDef.Name
 
 						if type(displayName) == "function" then
-							displayName = secureCall(displayName, playerCache)
+							local okName, resolvedName = pcall(secureCall, displayName, playerCache)
+							displayName = (okName and type(resolvedName) == "string") and resolvedName or questDef.Name
 						end
 
 						local tasks = questDef.Tasks
 
 						if type(tasks) == "function" then
-							tasks = secureCall(tasks, playerCache)
+							local okTasks, resolvedTasks = pcall(secureCall, tasks, playerCache)
+							tasks = okTasks and resolvedTasks or nil
 						end
 
-						if questDef.Theme ~= "Xmas" then
-							if questDef.NPC == "Dapper Bear" then
-								dbQuests = playerCache.Totals.DBQuests
-							elseif not (questDef.NPC ~= "Black Bear" or not questDef.Repeatable) then
-								dbQuests = playerCache.Totals.QuestPoolCounts["Black Bear 2"]
-							elseif questDef.NPC ~= "Brown Bear" or not questDef.Repeatable then
-								if questDef.Theme ~= "Xmas" then
-									dbQuests = playerCache.Totals.QuestPoolCounts[questDef.NPC]
+						local npcName = type(questDef.NPC) == "string" and questDef.NPC or nil
 
-									if not (questDef.NPC ~= "Polar Bear" or not dbQuests) then
-										dbQuests += 1
-									end
-								end
+						if questDef.Theme ~= "Xmas" and npcName then
+							if npcName == "Dapper Bear" then
+								dbQuests = totals.DBQuests
+							elseif npcName == "Black Bear" and questDef.Repeatable then
+								dbQuests = poolCounts["Black Bear 2"]
+							elseif npcName == "Brown Bear" and questDef.Repeatable then
+								dbQuests = poolCounts["Brown Bear 2"]
 							else
-								dbQuests = playerCache.Totals.QuestPoolCounts["Brown Bear 2"]
+								dbQuests = poolCounts[npcName]
+								if npcName == "Polar Bear" and type(dbQuests) == "number" then
+									dbQuests += 1
+								end
 							end
 
 							if not dbQuests then
@@ -52172,16 +52304,15 @@ discord.status("GumTune account","Syncing")
 									["Spirit Bear"] = "spiritbear",
 								}
 
-								if npcKeys[questDef.NPC] then
-									local questChain = questData[npcKeys[questDef.NPC]]
-
+								local questChain = npcKeys[npcName] and questData[npcKeys[npcName]] or nil
+								if type(questChain) == "table" and type(questsCache.Completed) == "table" then
 									for i = #questChain, 1, -1 do
 										if dbQuests then
 											break
 										end
 										local chainQuest = questChain[i]
 
-										for _, completedQuest in ipairs(playerCache.Quests.Completed) do
+										for _, completedQuest in ipairs(questsCache.Completed) do
 											if completedQuest == chainQuest then
 												dbQuests = i
 												break
@@ -52192,26 +52323,35 @@ discord.status("GumTune account","Syncing")
 							end
 						end
 
-						for i, task_ in ipairs(tasks) do
-							local taskProgress = questProgress[i]
-							local description = task_.Description
+						if type(tasks) == "table" then
+							for i, task_ in ipairs(tasks) do
+								local taskProgress = questProgress[i]
+								if type(task_) == "table" and type(taskProgress) == "table" then
+									local description = task_.Description
 
-							if type(description) == "function" then
-								description = secureCall(description, playerCache)
+									if type(description) == "function" then
+										local okDesc, resolvedDesc = pcall(secureCall, description, playerCache)
+										description = (okDesc and type(resolvedDesc) == "string") and resolvedDesc or nil
+									end
+
+									local ratio = type(taskProgress[1]) == "number" and taskProgress[1] or 0
+									local progVal = type(taskProgress[2]) == "number" and taskProgress[2] or (ratio >= 1 and 1 or 0)
+									local goalVal = type(taskProgress[3]) == "number" and taskProgress[3] or 1
+
+									table.insert(nodes, {
+										index = i,
+										description = description or task_.Type or ("Task " .. tostring(i)),
+										completed = ratio >= 1,
+										progress = math.floor(progVal),
+										goal = math.floor(goalVal),
+									})
+								end
 							end
-
-							table.insert(nodes, {
-								index = i,
-								description = description or task_.Type,
-								completed = taskProgress[1] >= 1,
-								progress = math.floor(taskProgress[2]),
-								goal = math.floor(taskProgress[3]),
-							})
 						end
 
 						table.insert(questList, {
-							name = displayName,
-							giver = string.gsub(questDef.NPC, "%s*%d+$", ""),
+							name = tostring(displayName or activeQuest.Name),
+							giver = npcName and string.gsub(npcName, "%s*%d+$", "") or "",
 							previous_completed_quests = dbQuests,
 							is_main_questline = not questDef.Repeatable,
 							is_beesmas = questDef.Theme == "Xmas",
@@ -52222,24 +52362,28 @@ discord.status("GumTune account","Syncing")
 			end
 
 			payload.quests = { quests_list = questList, current_quest = nil, current_node_index = nil }
+		end)
+
+		safeSection("ticket_and_items", function()
 			local ticketCost = secureCall(gameApi.ItemPackages.GetCost, { Category = "Eggs", Type = "Ticket", Amount = 1 }, playerCache)
 
-			if ticketCost then
+			if type(ticketCost) == "table" and ticketCost.Amount then
 				payload.next_ticket_price = ticketCost.Amount
 			end
 
 			local boughtItems = {}
 
 			for _, itemCategory in ipairs({ "Accessories", "Backpacks", "Parachutes", "Collectors", "Sprinklers" }) do
-				for _, boughtItem in ipairs(playerCache[itemCategory]) do
+				for _, boughtItem in ipairs(type(playerCache[itemCategory]) == "table" and playerCache[itemCategory] or {}) do
 					if boughtItem ~= "" then
 						table.insert(boughtItems, boughtItem)
 					end
 				end
 			end
 
-			for k in pairs(playerCache.Totals.Purchases.Eggs) do
-				if string.find(k, "Planter") then
+			local purchasesEggs = (type(playerCache.Totals) == "table" and type(playerCache.Totals.Purchases) == "table" and type(playerCache.Totals.Purchases.Eggs) == "table") and playerCache.Totals.Purchases.Eggs or {}
+			for k in pairs(purchasesEggs) do
+				if type(k) == "string" and string.find(k, "Planter") then
 					for _, planter in ipairs(remoteData.items.planters) do
 						if planter == k then
 							table.insert(boughtItems, k)
@@ -52250,34 +52394,27 @@ discord.status("GumTune account","Syncing")
 			end
 
 			payload.bought_items = boughtItems
+		end)
+
+		safeSection("auto_progression", function()
 			local routeList = {}
 			local v133 = nil
 			local stopSearching = nil
-			local hiveSlots = 26 + math.floor(playerCache.Totals.Purchases.HiveSlots or 0)
+			local purchases = (type(playerCache.Totals) == "table" and type(playerCache.Totals.Purchases) == "table") and playerCache.Totals.Purchases or {}
+			local purchasesEggs = type(purchases.Eggs) == "table" and purchases.Eggs or {}
+			local eggsReceived = (type(playerCache.Totals) == "table" and type(playerCache.Totals.EggsReceived) == "table") and playerCache.Totals.EggsReceived or {}
+			local hiveSlots = 26 + math.floor(purchases.HiveSlots or 0)
 
 			if hiveSlots == 51 then
 				hiveSlots = nil
 			end
 
-			if state.bees >= 15 and playerCache.Badges and playerCache.Badges.Goo then
-			end
-
-			if state.bees >= 15 then
-			end
-
-			if state.bees >= 15 then
-			end
-
-			if state.bees >= 10 then
-			end
-
-			local ipairs_ = ipairs
 			local route = cfg.toys.route or remoteData.default
 
-			for _, routeStep in ipairs_(route) do
+			for _, routeStep in ipairs(type(route) == "table" and route or {}) do
 				table.insert(routeList, routeStep)
 
-				if not stopSearching and not (routeStep.Type ~= "Purchase" or not (not routeStep.Bees or not not (routeStep.Bees <= state.bees))) then
+				if not stopSearching and type(routeStep) == "table" and routeStep.Type == "Purchase" and (not routeStep.Bees or routeStep.Bees <= state.bees) then
 					local data = type(routeStep.Data) == "table" and routeStep.Data or { routeStep.Data }
 
 					for i = #data, 1, -1 do
@@ -52318,13 +52455,12 @@ discord.status("GumTune account","Syncing")
 							local v142 = nil
 
 							if itemKind ~= "Eggs" then
-								local ipairs_2 = ipairs
 								local inventoryKey = itemKind == "Accessory" and "Accessories" or itemKind .. "s"
 
-								for _, ownedItem in ipairs_2(playerCache[inventoryKey]) do
+								for _, ownedItem in ipairs(type(playerCache[inventoryKey]) == "table" and playerCache[inventoryKey] or {}) do
 									local ownedItemIndex = table.find(itemList, ownedItem)
 
-									if not (not ownedItemIndex or not (not ownedIndex or ownedIndex < ownedItemIndex)) then
+									if ownedItemIndex and (not ownedIndex or ownedIndex < ownedItemIndex) then
 										ownedIndex = ownedItemIndex
 									end
 
@@ -52334,7 +52470,7 @@ discord.status("GumTune account","Syncing")
 								end
 							else
 								for i2, eggName in ipairs(itemList) do
-									if not (not playerCache.Totals.Purchases.Eggs[eggName] and not playerCache.Totals.EggsReceived[eggName]) then
+									if purchasesEggs[eggName] or eggsReceived[eggName] then
 										ownedIndex = i2
 									end
 								end
@@ -52342,11 +52478,17 @@ discord.status("GumTune account","Syncing")
 
 							if purchaseItem ~= "HydroponicPlanter" then
 								if purchaseItem ~= "PetalPlanter" then
-									for _, child in ipairs(workspace.Shops:GetChildren()) do
-										for _, child2 in ipairs(child.Items:GetChildren()) do
-											if child2.Name == purchaseItem then
-												name = child.Name
-												break
+									local shopsFolder = workspace:FindFirstChild("Shops")
+									if shopsFolder then
+										for _, child in ipairs(shopsFolder:GetChildren()) do
+											local shopItems = child:FindFirstChild("Items")
+											if shopItems then
+												for _, child2 in ipairs(shopItems:GetChildren()) do
+													if child2.Name == purchaseItem then
+														name = child.Name
+														break
+													end
+												end
 											end
 										end
 									end
@@ -52357,7 +52499,7 @@ discord.status("GumTune account","Syncing")
 								name = "BlueHQ"
 							end
 
-							if not (not name or not ((not ownedIndex or ownedIndex < itemIndex) and (purchaseItem ~= "Petal Wand" or v142))) then
+							if name and (not ownedIndex or ownedIndex < itemIndex) and (purchaseItem ~= "Petal Wand" or v142) then
 								v133 = purchaseItem
 							end
 						end
@@ -52371,265 +52513,184 @@ discord.status("GumTune account","Syncing")
 				next_hive_slot = hiveSlots,
 				auto_progression_route = routeList,
 			}
-
-			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
-				Method = "POST",
-				Url = "https://api.gumtune.net/macro-stats",
-				Body = HttpService:JSONEncode(payload),
-			})
-
-			stage="POST /inventory"
-			local currentInventory = inventory:Fetch()
-			if not currentInventory then
-				return recordFailure("Inventory unavailable")
-			end
-
-			if not inventory.start then
-				inventory.start = inventory:Fetch()
-			end
-
-			local changes = {}
-			local inventorySnapshot = {}
-			local unchanged = true
-
-			for k, amount in pairs(currentInventory) do
-				if not string.find(k, "Planter") and not string.find(k, "Token") and not string.find(k, "Beequip") and not string.find(k, "Quest Tracker") and not string.find(k, "The Games") and not string.find(k, "Xmas") and not string.find(k, "Cheater Flag") and not string.find(string.lower(k), "roblox") and not string.find(string.lower(k), "plastic egg") then
-					if inventory.start[k] ~= amount then
-						changes[k] = amount - (inventory.start[k] or 0)
-						unchanged = nil
-					end
-
-					inventorySnapshot[k] = amount
-				end
-			end
-
-			for k, amount in pairs(inventory.start) do
-				if not currentInventory[k] and not string.find(k, "Planter") and not string.find(k, "Token") and not string.find(k, "Beequip") and not string.find(k, "Quest Tracker") and not string.find(k, "The Games") and not string.find(k, "Xmas") and not string.find(k, "Cheater Flag") and not string.find(string.lower(k), "roblox") and not string.find(string.lower(k), "plastic egg") then
-					changes[k] = -amount
-					unchanged = nil
-				end
-			end
-
-			local inventoryPayload = { roblox_account_id = tostring(localPlayer.UserId), inventory = inventorySnapshot }
-
-			if not unchanged then
-				inventoryPayload.changes = changes
-			end
-
-			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
-				Method = "POST",
-				Url = "https://api.gumtune.net/inventory",
-				Body = HttpService:JSONEncode(inventoryPayload),
-			})
-
-			stage="POST /hive-state"
-			local hivePayload = { roblox_account_id = tostring(localPlayer.UserId), slots = {} }
-			local Honeycomb = gameApi:Cache("Honeycomb")
-			local driveCounts = gameApi:Cache({ "MiscInfo", "DBDrives", "Counts" })
-
-			for k in pairs(Honeycomb) do
-				for k2 in pairs(Honeycomb[k]) do
-					local hiveBee = Honeycomb[k][k2]
-					local beequipInfo = nil
-					local mutationInfo = nil
-					local driveInfo = nil
-
-					if hiveBee.Equips then
-						for _, equip in ipairs(hiveBee.Equips) do
-							local typeDef = secureCall(equip.GetTypeDef, equip)
-							local modifiers, hiveModifiers, abilities = secureCall(equip.GenerateModifiers, equip)
-							local waxes = {}
-							local stats = {}
-							local potential = math.round(equip.Q * 5 * 1000) / 1000
-
-							if equip.W then
-								for _, wax in ipairs(equip.W) do
-									table.insert(waxes, {
-										wax_type = secureCall(gameApi.WaxTypes, wax[1]).Name .. " Wax",
-										success = wax[2],
-									})
-								end
-							end
-
-							for _, modifier in pairs(modifiers) do
-								local statMod = secureCall(gameApi.BeeStatMods, modifier.Stat)
-								local modDescription = secureCall(statMod.Desc, modifier)
-								local isPercent = string.find(modDescription, "%", 1, true) ~= nil
-								local value = modifier.Value
-								local sign = "+"
-
-								if not (not isPercent or not string.find(modDescription, "%-%d")) then
-									if value < 1 then
-										value = 1 - value
-									end
-
-									sign = "-%"
-									value *= 100
-								elseif not isPercent then
-									if statMod.Op == "Mul" then
-										sign = "x"
-									end
-								else
-									if value > 1 then
-										value -= 1
-									end
-
-									sign = "+%"
-									value *= 100
-								end
-
-								table.insert(stats, {
-									stat_name = string.match(modDescription, "%s(.+)"),
-									value = math.round(value * 1000) / 1000,
-									modifier = sign,
-								})
-							end
-
-							for _, ability in ipairs(abilities) do
-								table.insert(stats, { stat_name = "+Ability: " .. ability[1], value = 0, modifier = "+" })
-							end
-
-							if hiveModifiers then
-								for _, hiveModifier in ipairs(hiveModifiers) do
-									local hiveModText = secureCall(gameApi.StatModifiers, hiveModifier)
-									local hiveIsPercent = string.find(hiveModText, "%", 1, true) ~= nil
-									local value = hiveModifier.Value
-									local hiveSign = "+"
-
-									if not (not hiveIsPercent or not string.find(hiveModText, "%-%d")) then
-										if value < 1 then
-											value = 1 - value
-										end
-
-										hiveSign = "-%"
-										value *= 100
-									elseif not hiveIsPercent then
-										if hiveModifier.Op == "Mul" then
-											hiveSign = "x"
-										end
-									else
-										if value > 1 then
-											value -= 1
-										end
-
-										hiveSign = "+%"
-										value *= 100
-									end
-
-									table.insert(stats, {
-										hive_bonus = true,
-										stat_name = string.match(hiveModText, "%s(.+)"),
-										value = math.round(value * 1000) / 1000,
-										modifier = hiveSign,
-									})
-								end
-							end
-
-							beequipInfo = {
-								name = typeDef.DisplayName,
-								level = typeDef.Requirements.Lvl or 1,
-								limit = typeDef.EquipLimit or 1,
-								potential = potential > 5 and 5 or potential,
-								stats = stats,
-								waxes = waxes,
-							}
-						end
-					end
-
-					if hiveBee.Mutas then
-						for k3, muta in pairs(hiveBee.Mutas) do
-							local mutationType = secureCall(gameApi.BeeMutations.GetType, k3)
-							local mutationDesc = secureCall(gameApi.BeeMutations.Description, k3, muta)
-							local mutationIsPercent = string.find(mutationDesc, "%", 1, true) ~= nil
-							local mutationSign = "+"
-							local mutationValue = muta
-
-							if not (not mutationIsPercent or not string.find(mutationDesc, "%-%d")) then
-								if mutationValue < 1 then
-									mutationValue = 1 - mutationValue
-								end
-
-								mutationSign = "-%"
-								mutationValue *= 100
-							elseif not mutationIsPercent then
-								if mutationType.Op == "Mul" then
-									mutationSign = "x"
-								end
-							else
-								if mutationValue > 1 then
-									mutationValue -= 1
-								end
-
-								mutationSign = "+%"
-								mutationValue *= 100
-							end
-
-							mutationInfo = {
-								stat_name = string.match(mutationDesc, "%s(.+)"),
-								value = math.round(mutationValue * 1000) / 1000,
-								modifier = mutationSign,
-							}
-						end
-					end
-
-					if not (not driveCounts or hiveBee.Type ~= "Digital") then
-						driveInfo = {}
-
-						for i, driveCount in ipairs(driveCounts) do
-							driveInfo[i] = {
-								name = i == 1 and "Red Drive" or i == 2 and "White Drive" or i == 3 and "Blue Drive" or i == 4 and "Glitched Drive",
-								count = driveCount > 500 and 500 or driveCount,
-							}
-						end
-					end
-
-					table.insert(hivePayload.slots, {
-						bee_type = hiveBee.Type .. " Bee",
-						is_gifted = hiveBee.Traits[1] == "Gifted",
-						mutation = mutationInfo,
-						beequip = beequipInfo,
-						drives = driveInfo,
-						level = hiveBee.Lvl,
-						x = tonumber(string.sub(k, 2)),
-						y = tonumber(string.sub(k2, 2)),
-					})
-				end
-			end
-
-			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
-				Method = "POST",
-				Url = "https://api.gumtune.net/hive-state",
-				Body = HttpService:JSONEncode(hivePayload),
-			})
-
-			stage="POST /sticker-index"
-			local stickerPayload = { roblox_account_id = tostring(localPlayer.UserId), stickers = {} }
-			local stickerCache = gameApi:Cache()
-			local stickerMap = secureCall(gameApi.StickerStack.GetStickerStackMap, stickerCache)
-			local stickerTypes = secureCall(require(ReplicatedStorage.Stickers.StickerTypes).GetTypes)
-
-			for k, stickerType in pairs(stickerTypes) do
-				table.insert(stickerPayload.stickers, {
-					name = k,
-					stacked = stickerMap[k] ~= nil,
-					category = stickerType.CosmeticType == "Sticker" and "Hive Stickers" or stickerType.CosmeticType .. "s",
-				})
-			end
-
-			sendPart({
-				Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
-				Method = "POST",
-				Url = "https://api.gumtune.net/sticker-index",
-				Body = HttpService:JSONEncode(stickerPayload),
-			})
-		return true
 		end)
 
-		if not ok2 then return recordFailure("Could not prepare data") end
-		if not result2 or #failures>0 then return false,table.concat(failures," | ") end
+		sendPart({
+			Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
+			Method = "POST",
+			Url = "https://api.gumtune.net/macro-stats",
+			Body = HttpService:JSONEncode(payload),
+		})
+
+		stage="POST /inventory"
+		local currentInventory = inventory:Fetch()
+		if not currentInventory then
+			return recordFailure("Inventory unavailable")
+		end
+
+		if not inventory.start then
+			inventory.start = inventory:Fetch()
+		end
+
+		local changes = {}
+		local inventorySnapshot = {}
+		local unchanged = true
+
+		for k, amount in pairs(currentInventory) do
+			if not string.find(k, "Planter") and not string.find(k, "Token") and not string.find(k, "Beequip") and not string.find(k, "Quest Tracker") and not string.find(k, "The Games") and not string.find(k, "Xmas") and not string.find(k, "Cheater Flag") and not string.find(string.lower(k), "roblox") and not string.find(string.lower(k), "plastic egg") then
+				if inventory.start[k] ~= amount then
+					changes[k] = amount - (inventory.start[k] or 0)
+					unchanged = nil
+				end
+
+				inventorySnapshot[k] = amount
+			end
+		end
+
+		for k, amount in pairs(inventory.start) do
+			if not currentInventory[k] and not string.find(k, "Planter") and not string.find(k, "Token") and not string.find(k, "Beequip") and not string.find(k, "Quest Tracker") and not string.find(k, "The Games") and not string.find(k, "Xmas") and not string.find(k, "Cheater Flag") and not string.find(string.lower(k), "roblox") and not string.find(string.lower(k), "plastic egg") then
+				changes[k] = -amount
+				unchanged = nil
+			end
+		end
+
+		local inventoryPayload = { roblox_account_id = uidStr, inventory = inventorySnapshot }
+
+		if not unchanged then
+			inventoryPayload.changes = changes
+		end
+
+		sendPart({
+			Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
+			Method = "POST",
+			Url = "https://api.gumtune.net/inventory",
+			Body = HttpService:JSONEncode(inventoryPayload),
+		})
+
+		stage="POST /hive-state"
+		local hivePayload = { roblox_account_id = uidStr, slots = {} }
+		local Honeycomb = gameApi:Cache("Honeycomb")
+		local driveCounts = gameApi:Cache({ "MiscInfo", "DBDrives", "Counts" })
+
+		for k, col in pairs(type(Honeycomb) == "table" and Honeycomb or {}) do
+			if type(col) == "table" then
+				for k2, hiveBee in pairs(col) do
+					if type(hiveBee) == "table" then
+						local beequipInfo = nil
+						local mutationInfo = nil
+						local driveInfo = nil
+
+						if type(hiveBee.Equips) == "table" then
+							for _, equip in ipairs(hiveBee.Equips) do
+								local serialized = serializeBeequip(equip)
+								if serialized then
+									beequipInfo = serialized
+								end
+							end
+						end
+
+						if type(hiveBee.Mutas) == "table" then
+							for k3, muta in pairs(hiveBee.Mutas) do
+								if type(muta) == "number" then
+									local mutationType = secureCall(gameApi.BeeMutations.GetType, k3)
+									local mutationDesc = secureCall(gameApi.BeeMutations.Description, k3, muta)
+									if type(mutationDesc) == "string" then
+										local mutationIsPercent = string.find(mutationDesc, "%", 1, true) ~= nil
+										local mutationSign = "+"
+										local mutationValue = muta
+
+										if mutationIsPercent and string.find(mutationDesc, "%-%d") then
+											if mutationValue < 1 then
+												mutationValue = 1 - mutationValue
+											end
+
+											mutationSign = "-%"
+											mutationValue *= 100
+										elseif not mutationIsPercent then
+											if type(mutationType) == "table" and mutationType.Op == "Mul" then
+												mutationSign = "x"
+											end
+										else
+											if mutationValue > 1 then
+												mutationValue -= 1
+											end
+
+											mutationSign = "+%"
+											mutationValue *= 100
+										end
+
+										mutationInfo = {
+											stat_name = string.match(mutationDesc, "%s(.+)") or mutationDesc,
+											value = math.round(mutationValue * 1000) / 1000,
+											modifier = mutationSign,
+										}
+									end
+								end
+							end
+						end
+
+						if type(driveCounts) == "table" and hiveBee.Type == "Digital" then
+							driveInfo = {}
+
+							for i, driveCount in ipairs(driveCounts) do
+								driveInfo[i] = {
+									name = i == 1 and "Red Drive" or i == 2 and "White Drive" or i == 3 and "Blue Drive" or i == 4 and "Glitched Drive",
+									count = driveCount > 500 and 500 or driveCount,
+								}
+							end
+						end
+
+						table.insert(hivePayload.slots, {
+							bee_type = tostring(hiveBee.Type or "Basic") .. " Bee",
+							is_gifted = type(hiveBee.Traits) == "table" and hiveBee.Traits[1] == "Gifted" or false,
+							mutation = mutationInfo,
+							beequip = beequipInfo,
+							drives = driveInfo,
+							level = hiveBee.Lvl,
+							x = tonumber(string.sub(tostring(k), 2)),
+							y = tonumber(string.sub(tostring(k2), 2)),
+						})
+					end
+				end
+			end
+		end
+
+		sendPart({
+			Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
+			Method = "POST",
+			Url = "https://api.gumtune.net/hive-state",
+			Body = HttpService:JSONEncode(hivePayload),
+		})
+
+		stage="POST /sticker-index"
+		local stickerPayload = { roblox_account_id = uidStr, stickers = {} }
+		local stickerCache = gameApi:Cache()
+		local stickerMap = secureCall(gameApi.StickerStack.GetStickerStackMap, stickerCache)
+		local stickerTypesMod = secureCall(require, ReplicatedStorage.Stickers.StickerTypes)
+		local stickerTypes = (type(stickerTypesMod) == "table" and type(stickerTypesMod.GetTypes) == "function") and secureCall(stickerTypesMod.GetTypes) or {}
+
+		for k, stickerType in pairs(type(stickerTypes) == "table" and stickerTypes or {}) do
+			if type(stickerType) == "table" then
+				local cType = tostring(stickerType.CosmeticType or "Sticker")
+				table.insert(stickerPayload.stickers, {
+					name = k,
+					stacked = type(stickerMap) == "table" and stickerMap[k] ~= nil or false,
+					category = cType == "Sticker" and "Hive Stickers" or cType .. "s",
+				})
+			end
+		end
+
+		sendPart({
+			Headers = { ["Content-Type"] = "application/json", ["X-API-Key"] = key },
+			Method = "POST",
+			Url = "https://api.gumtune.net/sticker-index",
+			Body = HttpService:JSONEncode(stickerPayload),
+		})
+		return true
+	end)
+
+	if not ok2 then return recordFailure("Could not prepare data (" .. sanitizePrepError(result2) .. ")") end
+	if not result2 or #failures>0 then return false,table.concat(failures," | ") end
 	return true
 	end
 function discord.SendDashboard()
