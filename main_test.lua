@@ -7775,8 +7775,23 @@ do
 			}
 		end
 
+		function beesmas26.isProtectedHiddenCollectible(inst)
+			if not inst or not inst.Parent or not inst:IsA("BasePart") then
+				return false
+			end
+			if beesmas26.collectibleSeenAt[inst] == 0 then
+				-- Existed at startup: keep unless it is a ground-level temporary field token
+				local field = getFieldAt and getFieldAt(inst.Position) or nil
+				if not field or inst.Position.Y > field.Position.Y + 12 then
+					return true
+				end
+			end
+			local isHidden, isClaimed = beesmas26.isStaticHiddenCollectible(inst, true)
+			return isHidden or isClaimed
+		end
+
 		function beesmas26.scanAllTreasures(assumeInitial)
-			local claimedCol = 0
+			local stats = { totalCol = 0, unclaimed = 0, claimed = 0, inField = 0, oob = 0, temp = 0 }
 			-- Clean stale or newly claimed entries
 			for inst in pairs(tracked.treasures) do
 				if not inst or not inst.Parent or not beesmas26.isTreasureVisible(inst) then
@@ -7797,15 +7812,41 @@ do
 			local cf = workspace:FindFirstChild("Collectibles")
 			if cf then
 				for _, child in ipairs(cf:GetChildren()) do
-					local isHidden, isClaimed = beesmas26.isStaticHiddenCollectible(child, assumeInitial)
-					if isHidden then
-						tracked.treasures[child] = true
-					elseif isClaimed then
-						claimedCol += 1
+					stats.totalCol += 1
+					if child:IsA("BasePart") then
+						local pos = child.Position
+						if not beesmas26.isMainMapTreasurePos(pos) then
+							stats.oob += 1
+						else
+							local field = getFieldAt and getFieldAt(pos) or nil
+							if field and pos.Y <= field.Position.Y + 12 then
+								stats.inField += 1
+							elseif isTrackedTempToken(pos) then
+								stats.temp += 1
+							elseif child.Transparency >= 0.60 and child.Transparency <= 0.85 then
+								stats.claimed += 1
+							elseif child.Transparency < 0.35 and child:FindFirstChildOfClass("Decal") then
+								local seenAt = beesmas26.collectibleSeenAt[child]
+								if assumeInitial or seenAt == 0 or (seenAt and (os.clock() - seenAt) >= 18) then
+									if seenAt == nil then
+										beesmas26.collectibleSeenAt[child] = 0
+									end
+									tracked.treasures[child] = true
+									stats.unclaimed += 1
+								else
+									if seenAt == nil then
+										beesmas26.collectibleSeenAt[child] = os.clock()
+									end
+									stats.temp += 1
+								end
+							end
+						end
 					end
 				end
 			end
-			beesmas26.claimedCollectiblesCount = claimedCol
+			beesmas26.claimedCollectiblesCount = stats.claimed
+			beesmas26.lastTreasureScanStats = stats
+			return stats
 		end
 
 		local function addTreasure(child)
@@ -79634,8 +79675,11 @@ which bees and get all 3 targets if
 					end)
 					local _, claimed = refreshStatus()
 					if #found == 0 then
-						logger.log(string.format("Hidden Treasures: 0 left on main map (%d claimed).", claimed))
-						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed total: %d", claimed))
+						local st = b26 and b26.lastTreasureScanStats or nil
+						local diag = st and string.format(" (Col=%d, claimed=%d, field=%d, oob=%d)", st.totalCol, st.claimed, st.inField, st.oob) or ""
+						local hint = (st and st.totalCol == 0) and "\n(Collectibles=0: rejoin server if cleared by old Hide Tokens)" or ""
+						logger.log(string.format("Hidden Treasures: 0 left on main map (%d claimed)%s.", claimed, diag))
+						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed: %d%s%s", claimed, diag, hint))
 						return
 					end
 					local preview = {}
@@ -80962,7 +81006,13 @@ Are you sure you want to enable it?]])
 						local collectibles = workspace:FindFirstChild("Collectibles")
 
 						if collectibles then
-							collectibles:ClearAllChildren()
+							-- Preserve permanent hidden map tokens in workspace.Collectibles; only clear temporary field tokens
+							local b26 = state and state.beesmas26
+							for _, child in ipairs(collectibles:GetChildren()) do
+								if not (b26 and b26.isProtectedHiddenCollectible and b26.isProtectedHiddenCollectible(child)) then
+									child:Destroy()
+								end
+							end
 						end
 					end
 				end, "antilag", "tokens", { Hook = true })

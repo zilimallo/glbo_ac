@@ -39698,7 +39698,13 @@ Are you sure you want to enable it?]])
 						local collectibles = workspace:FindFirstChild("Collectibles")
 
 						if collectibles then
-							collectibles:ClearAllChildren()
+							-- Preserve permanent hidden map tokens in workspace.Collectibles; only clear temporary field tokens
+							local b26 = state and state.beesmas26
+							for _, child in ipairs(collectibles:GetChildren()) do
+								if not (b26 and b26.isProtectedHiddenCollectible and b26.isProtectedHiddenCollectible(child)) then
+									child:Destroy()
+								end
+							end
 						end
 					end
 				end, "antilag", "tokens", { Hook = true })

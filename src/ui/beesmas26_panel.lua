@@ -258,8 +258,11 @@
 					end)
 					local _, claimed = refreshStatus()
 					if #found == 0 then
-						logger.log(string.format("Hidden Treasures: 0 left on main map (%d claimed).", claimed))
-						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed total: %d", claimed))
+						local st = b26 and b26.lastTreasureScanStats or nil
+						local diag = st and string.format(" (Col=%d, claimed=%d, field=%d, oob=%d)", st.totalCol, st.claimed, st.inField, st.oob) or ""
+						local hint = (st and st.totalCol == 0) and "\n(Collectibles=0: rejoin server if cleared by old Hide Tokens)" or ""
+						logger.log(string.format("Hidden Treasures: 0 left on main map (%d claimed)%s.", claimed, diag))
+						ui.Notify("Hidden Treasures", string.format("0 uncollected tokens left.\nClaimed: %d%s%s", claimed, diag, hint))
 						return
 					end
 					local preview = {}
