@@ -47,15 +47,15 @@
 		end
 
 		local function setBambooGlider(want)
-			local gNav = state.gliderNav
-			if not gNav or not gNav.hasGlider or not gNav.hasGlider() then
+			-- Glider is disabled inside Bamboo Minigame (only close if already open)
+			if want then
 				return false
 			end
-			local isOpen = gNav.hasActiveGlider and gNav.hasActiveGlider() or false
-			if want and not isOpen then
-				pcall(gNav.setGliderState, true)
-				return true
-			elseif not want and isOpen then
+			local gNav = state.gliderNav
+			if not gNav or not gNav.hasActiveGlider then
+				return false
+			end
+			if gNav.hasActiveGlider() then
 				pcall(gNav.setGliderState, false)
 				return true
 			end
@@ -84,10 +84,14 @@
 							local shootId = tonumber(child:GetAttribute("ShootID")) or tonumber(string.match(child.Name, "%d+")) or 0
 							local needVal = tonumber(child:GetAttribute("Need")) or 0
 							local meterVal = tonumber(child:GetAttribute("Meter")) or 0
-							-- Verified from BambooMinigameListener.luau: Platform is an upright Cylinder (Size.X = vertical thickness, Size.Y = diameter)
-							local isCyl = (plat.Name == "Platform") or (plat:IsA("Part") and plat.Shape == Enum.PartType.Cylinder)
-							local topY = plat.Position.Y + (isCyl and plat.Size.X or plat.Size.Y) * 0.5
-							local rad = math.max(2.0, (isCyl and plat.Size.Y or math.max(plat.Size.X, plat.Size.Z)) * 0.5)
+							-- Exact orientation-independent world-space topY and horizontal radius for dynamically spawned shoots
+							local cf, sz = plat.CFrame, plat.Size
+							local rx, ry, rz = cf.RightVector, cf.UpVector, cf.LookVector
+							local extY = math.abs(rx.Y) * sz.X + math.abs(ry.Y) * sz.Y + math.abs(rz.Y) * sz.Z
+							local extX = math.abs(rx.X) * sz.X + math.abs(ry.X) * sz.Y + math.abs(rz.X) * sz.Z
+							local extZ = math.abs(rx.Z) * sz.X + math.abs(ry.Z) * sz.Y + math.abs(rz.Z) * sz.Z
+							local topY = plat.Position.Y + extY * 0.5
+							local rad = math.max(2.2, math.min(extX, extZ) * 0.5)
 							local item = {
 								model = child,
 								plat = plat,
@@ -141,7 +145,17 @@
 			}
 		end
 
-		local function planBambooRoute(solidShoots, tokenPos, springRise, hasGlider, groundY, normalJumpH)
+		local function springAirTime(springRise, dy, grav)
+			local g = math.max(1, grav or 192.5)
+			local v0 = math.sqrt(2 * g * math.max(10, springRise or 40))
+			local disc = v0 * v0 - 2 * g * math.max(0, dy or 0)
+			if disc <= 0 then
+				return v0 / g
+			end
+			return (v0 + math.sqrt(disc)) / g
+		end
+
+		local function planBambooRoute(solidShoots, tokenPos, springRise, walkSpeed, groundY, normalJumpH, grav)
 			local n = #solidShoots
 			local distToTok, costToTok, nextStep = {}, {}, {}
 			for i = 1, n do
@@ -153,18 +167,18 @@
 				return { distToTok = distToTok, costToTok = costToTok, nextStep = nextStep, reachable = false }
 			end
 
-			-- Verified from BambooMinigameListener.luau: Spring.Height = 40, columns spaced ~22 st apart horizontally
+			-- Pure spring-bounce step-by-step routing (NO Glider): respects live shoot coordinates, topY, and actual WalkSpeed
+			local ws = math.max(22, tonumber(walkSpeed) or 29)
 			local maxTokUp = math.clamp(springRise - 1, 24, 42)
-			local maxTokXZ = hasGlider and 48 or 30
 			local maxStepUp = math.clamp(springRise - 3, 22, 38)
-			local maxStepXZ = 34
 
 			for i = 1, n do
 				local s = solidShoots[i]
 				local dy = tokenPos.Y - s.topY
 				local dxz = horizDistXZ(s.pos, tokenPos)
+				local maxTokXZ = math.clamp(ws * springAirTime(springRise, math.max(0, dy), grav) * 0.82, 22, 29)
 				if dy <= maxTokUp and dxz <= maxTokXZ then
-					local c = dxz + math.max(0, dy) * 0.5
+					local c = dxz + math.max(0, dy) * 0.6
 					if 1 < distToTok[i] or (1 == distToTok[i] and c < costToTok[i]) then
 						distToTok[i] = 1
 						costToTok[i] = c
@@ -181,11 +195,14 @@
 						if j ~= i and distToTok[j] < math.huge then
 							local sj = solidShoots[j]
 							local dy = sj.topY - si.topY
-							if dy > 0.5 and dy <= maxStepUp then
+							-- Prefer strictly ascending steps; allow level/slight-lateral step only if same top tier needs to bridge closer to Token
+							if dy >= -1.5 and dy <= maxStepUp then
 								local dxz = horizDistXZ(si.pos, sj.pos)
+								local maxStepXZ = math.clamp(ws * springAirTime(springRise, math.max(0, dy), grav) * 0.85, 24, 31)
 								if dxz <= maxStepXZ then
 									local nd = distToTok[j] + 1
-									local nc = costToTok[j] + dxz + dy * 0.4
+									local lateralPen = dy <= 0.5 and 22 or 0
+									local nc = costToTok[j] + dxz + math.max(0, dy) * 0.4 + lateralPen
 									if nd < distToTok[i] or (nd == distToTok[i] and nc < costToTok[i]) then
 										distToTok[i] = nd
 										costToTok[i] = nc
@@ -220,16 +237,29 @@
 				return false, nil
 			end
 			local hum = getHumanoid()
-			local gNav = state.gliderNav
-			local hasGlider = gNav and gNav.hasGlider and gNav.hasGlider() or false
+			local ws = hum and hum.WalkSpeed or 29
 			local groundY = bfBounds and (bfBounds.y - 3) or 19.7
-			local grav = math.max(1, workspace.Gravity or 196.2)
+			local grav = math.max(1, workspace.Gravity or 192.5)
 			local jp = hum and ((hum.UseJumpPower ~= false) and (hum.JumpPower or 65) or math.sqrt(2 * grav * (hum.JumpHeight or 7.2))) or 65
 			local normalJumpH = (jp * jp) / (2 * grav)
 			local springCfg = anom and anom.spring or nil
 			local springRise = tonumber(springCfg and springCfg.Height) or 40
-			local route = planBambooRoute(bmState.solidShoots, bmState.tokenPos, springRise, hasGlider, groundY, normalJumpH)
+			local route = planBambooRoute(bmState.solidShoots, bmState.tokenPos, springRise, ws, groundY, normalJumpH, grav)
 			return route.reachable == true, route
+		end
+
+		local function steerBambooMoveTo(hum, myPos, destPos, stopDist)
+			local dx, dz = destPos.X - myPos.X, destPos.Z - myPos.Z
+			local hd = math.sqrt(dx * dx + dz * dz)
+			if hd <= (stopDist or 1.4) then
+				hum:MoveTo(myPos)
+			elseif hd > 8 then
+				local inv = 1 / hd
+				hum:MoveTo(Vector3.new(myPos.X + dx * inv * 24, myPos.Y, myPos.Z + dz * inv * 24))
+			else
+				hum:MoveTo(Vector3.new(destPos.X, myPos.Y, destPos.Z))
+			end
+			return hd
 		end
 
 		local function stepBambooClimb(anom, bmState, climbMem, bfBounds, preRoute)
@@ -238,6 +268,9 @@
 			if not hum or not root or hum.Health <= 0 then
 				return
 			end
+			-- Strictly keep Glider closed during Bamboo Minigame
+			setBambooGlider(false)
+
 			local tokenPos = bmState.tokenPos
 			local solidShoots = bmState.solidShoots
 			if not tokenPos or #solidShoots == 0 then
@@ -250,30 +283,23 @@
 			local feetY = myPos.Y - 3.0
 			local groundY = bfBounds and (bfBounds.y - 3) or 19.7
 			local gNav = state.gliderNav
-			local hasGlider = gNav and gNav.hasGlider and gNav.hasGlider() or false
 			local isAir = gNav and gNav.isAirborne and gNav.isAirborne(hum) or (hum.FloorMaterial == Enum.Material.Air)
 
-			local grav = math.max(1, workspace.Gravity or 196.2)
+			local grav = math.max(1, workspace.Gravity or 192.5)
 			local jp = (hum.UseJumpPower ~= false) and (hum.JumpPower or 65) or math.sqrt(2 * grav * (hum.JumpHeight or 7.2))
 			local normalJumpH = (jp * jp) / (2 * grav)
 			local springCfg = anom and anom.spring or nil
 			local springRise = tonumber(springCfg and springCfg.Height) or 40
 
-			-- A. Direct Token Grab when already at/near Token elevation
+			-- A. Direct Token Grab ONLY when truly close to Token (<= 15 st XZ) and at/near Token elevation
 			local dTokXZ = horizDistXZ(myPos, tokenPos)
-			if dTokXZ <= (hasGlider and 48 or 22) and (myPos.Y >= tokenPos.Y - 5.5 or (vel.Y > 14 and myPos.Y >= tokenPos.Y - 12)) then
-				hum:Move(Vector3.zero, false)
-				hum:MoveTo(tokenPos)
+			if dTokXZ <= 15 and (myPos.Y >= tokenPos.Y - 5.5 or (vel.Y > 10 and myPos.Y >= tokenPos.Y - 12)) then
+				steerBambooMoveTo(hum, myPos, tokenPos, 1.2)
 				logger.observe("Bamboo -> Token", 0.5, tokenPos)
-				if dTokXZ <= 4.0 and myPos.Y > tokenPos.Y + 2.5 then
-					setBambooGlider(false)
-				elseif hasGlider and dTokXZ > 5.5 and vel.Y < 4 and myPos.Y >= tokenPos.Y - 4.5 and isAir then
-					setBambooGlider(true)
-				end
 				return
 			end
 
-			local route = preRoute or planBambooRoute(solidShoots, tokenPos, springRise, hasGlider, groundY, normalJumpH)
+			local route = preRoute or planBambooRoute(solidShoots, tokenPos, springRise, hum.WalkSpeed, groundY, normalJumpH, grav)
 
 			-- B. Detect if standing on or descending onto any solid shoot
 			local onShoot, descShoot = nil, nil
@@ -289,9 +315,8 @@
 				end
 			end
 
-			-- C. Descending onto a shoot -> close Glider and prime JumpWindow (<0.06s) for max spring bounce
+			-- C. Descending onto a shoot -> brake cleanly onto platform center and prime JumpWindow (<0.06s) for max spring bounce
 			if descShoot and not onShoot then
-				setBambooGlider(false)
 				if nowC - (climbMem.lastSpringFire or 0) >= 0.04 then
 					climbMem.lastSpringFire = nowC
 					triggerBambooSpringJump(hum, false)
@@ -303,18 +328,13 @@
 						or solidShoots[nextIdx]
 					climbMem.launchUntil = nowC + 3.2
 				end
-				if horizDistXZ(myPos, descShoot.pos) <= math.max(1.5, descShoot.radius * 0.45) then
-					hum:MoveTo(myPos)
-				else
-					hum:MoveTo(descShoot.pos)
-				end
+				steerBambooMoveTo(hum, myPos, descShoot.pos, math.max(1.4, descShoot.radius * 0.45))
 				logger.observe("Bamboo Land #" .. tostring(descShoot.shootId), 0.5, descShoot.pos)
 				return
 			end
 
 			-- D. Standing on a shoot -> trigger spring bounce purely via BambooMinigameListener JumpRequest (<0.06s sets v151=true)
 			if onShoot then
-				setBambooGlider(false)
 				if climbMem.lastShootId ~= onShoot.shootId then
 					climbMem.lastShootId = onShoot.shootId
 					climbMem.onShootSince = nowC
@@ -326,73 +346,66 @@
 				elseif nextIdx and solidShoots[nextIdx] then
 					nextObj = solidShoots[nextIdx]
 				else
-					nextObj = { pos = tokenPos, radius = 3.5, isToken = true, topY = tokenPos.Y }
+					-- Fallback: pick highest reachable higher shoot nearby instead of leaping blindly to a far token
+					local bestNext, bestScore = nil, math.huge
+					for _, cand in ipairs(solidShoots) do
+						if cand.shootId ~= onShoot.shootId and cand.topY > onShoot.topY + 0.5 and (cand.topY - onShoot.topY) <= springRise - 2 then
+							local d = horizDistXZ(onShoot.pos, cand.pos)
+							if d <= 30 then
+								local sc = d + horizDistXZ(cand.pos, tokenPos) * 0.5
+								if sc < bestScore then
+									bestScore = sc
+									bestNext = cand
+								end
+							end
+						end
+					end
+					nextObj = bestNext or { pos = tokenPos, radius = 3.5, isToken = true, topY = tokenPos.Y }
 				end
 				climbMem.launchTarget = nextObj
 				climbMem.launchUntil = nowC + 3.2
 
-				-- Verified from BambooMinigameListener.luau line 1429: os.clock() - u85 <= 0.06 sets v151=true without touching Space/Glider
+				-- Verified from BambooMinigameListener.luau: os.clock() - u85 <= 0.06 sets v151=true without opening Glider
 				if nowC - (climbMem.lastSpringFire or 0) >= 0.04 then
 					climbMem.lastSpringFire = nowC
 					triggerBambooSpringJump(hum, false)
 				end
 
 				local dwell = nowC - (climbMem.onShootSince or nowC)
-				-- Stay centered on shoot until spring launches; if stalled > 2.2s step off to re-enter
 				if dwell > 2.2 then
 					hum:MoveTo(nextObj.pos)
 				else
 					local toNext = Vector3.new(nextObj.pos.X - onShoot.pos.X, 0, nextObj.pos.Z - onShoot.pos.Z)
-					local bias = toNext.Magnitude > 0.1 and (toNext.Unit * math.min(onShoot.radius * 0.35, 1.6)) or Vector3.zero
+					local bias = toNext.Magnitude > 0.1 and (toNext.Unit * math.min(onShoot.radius * 0.35, 1.5)) or Vector3.zero
 					local holdPos = Vector3.new(onShoot.pos.X + bias.X, onShoot.topY, onShoot.pos.Z + bias.Z)
-					if horizDistXZ(myPos, holdPos) > 1.2 then
-						hum:MoveTo(holdPos)
-					else
-						hum:MoveTo(myPos)
-					end
+					steerBambooMoveTo(hum, myPos, holdPos, 1.2)
 				end
 				logger.observe("Bamboo Bounce #" .. tostring(onShoot.shootId), 0.5, onShoot.pos)
 				return
 			end
 
-			-- E. Airborne after bouncing -> steer cleanly to launchTarget with mid-air bullseye brake
+			-- E. Airborne after bouncing -> steer cleanly on Walk air-control to next shoot or Token (ZERO Glider!)
 			if feetY > groundY + 3.5 and climbMem.launchTarget and nowC < (climbMem.launchUntil or 0) then
 				local tgt = climbMem.launchTarget
-				local dTgtXZ = horizDistXZ(myPos, tgt.pos)
 				if tgt.isToken then
-					hum:Move(Vector3.zero, false)
-					hum:MoveTo(tokenPos)
-					if hasGlider and vel.Y < 4 and myPos.Y >= tokenPos.Y - 4.5 and dTgtXZ > 5.0 and isAir then
-						setBambooGlider(true)
-					elseif dTgtXZ <= 4.0 and myPos.Y > tokenPos.Y + 2.5 then
-						setBambooGlider(false)
-					end
+					steerBambooMoveTo(hum, myPos, tokenPos, 1.2)
 					logger.observe("Bamboo Air -> Token", 0.5, tokenPos)
 					return
 				else
+					-- Re-evaluate if target shoot disappeared; steer straight to its live platform center & brake overhead
 					local tgtRad = tgt.radius or 3
-					if dTgtXZ <= math.max(1.6, tgtRad * 0.55) then
-						setBambooGlider(false)
-						hum:MoveTo(myPos)
-						if vel.Y < -1 and feetY <= tgt.topY + 14 and (nowC - (climbMem.lastSpringFire or 0)) >= 0.04 then
-							climbMem.lastSpringFire = nowC
-							triggerBambooSpringJump(hum, false)
-						end
-					else
-						if hasGlider and isAir and vel.Y < -4 and feetY >= tgt.topY + 2.5 and dTgtXZ > tgtRad + 2.8 then
-							setBambooGlider(true)
-						elseif dTgtXZ <= tgtRad + 1.2 or feetY < tgt.topY + 1.5 then
-							setBambooGlider(false)
-						end
-						hum:MoveTo(tgt.pos)
+					local stopR = math.max(1.5, tgtRad * 0.50)
+					local dTgtXZ = steerBambooMoveTo(hum, myPos, tgt.pos, stopR)
+					if dTgtXZ <= tgtRad + 1.2 and vel.Y < -1 and feetY <= tgt.topY + 14 and (nowC - (climbMem.lastSpringFire or 0)) >= 0.04 then
+						climbMem.lastSpringFire = nowC
+						triggerBambooSpringJump(hum, false)
 					end
 					logger.observe("Bamboo Air -> #" .. tostring(tgt.shootId), 0.5, tgt.pos)
 					return
 				end
 			end
 
-			-- F. On the ground -> pick best jumpable entry shoot and launch cleanly onto its Platform
-			setBambooGlider(false)
+			-- F. On the ground -> pick best jumpable entry shoot (lowest hops to Token, reachable by normal jump)
 			climbMem.lastShootId = nil
 			local entryShoot, bestScore = nil, math.huge
 			for i = 1, #solidShoots do
@@ -400,7 +413,7 @@
 				local heightDelta = s.topY - groundY
 				local hops = route.distToTok[i] or math.huge
 				if heightDelta <= normalJumpH + 2.8 and hops < math.huge then
-					local sc = hops * 100 - heightDelta * 3 + horizDistXZ(myPos, s.pos) * 0.35
+					local sc = hops * 100 + (route.costToTok[i] or 0) * 0.35 + horizDistXZ(myPos, s.pos) * 0.30
 					if sc < bestScore then
 						bestScore = sc
 						entryShoot = s
@@ -418,13 +431,13 @@
 			entryShoot = entryShoot or solidShoots[1]
 
 			local dEntryXZ = horizDistXZ(myPos, entryShoot.pos)
-			if nowC - (climbMem.lastGroundTryAt or 0) > 2.4 then
+			if nowC - (climbMem.lastGroundTryAt or 0) > 2.2 then
 				climbMem.lastGroundTryAt = nowC
 				climbMem.approachAngleIdx = ((climbMem.approachAngleIdx or 0) + 1) % 6
 			end
 
-			if dEntryXZ < entryShoot.radius + 2.2 and not isAir then
-				-- Too close under the bamboo cap -> back out slightly to get a clean jump arc
+			if dEntryXZ < entryShoot.radius + 2.4 and not isAir then
+				-- Too close under the bamboo cap -> back out slightly to get a clean jump arc onto the top
 				local ang = (climbMem.approachAngleIdx or 0) * (math.pi / 3)
 				local away = Vector3.new(myPos.X - entryShoot.pos.X, 0, myPos.Z - entryShoot.pos.Z)
 				local dir = away.Magnitude > 0.2 and away.Unit or Vector3.new(math.cos(ang), 0, math.sin(ang))
@@ -433,14 +446,14 @@
 					dir = Vector3.new(dir.X * c - dir.Z * sn, 0, dir.X * sn + dir.Z * c)
 				end
 				local backPos = clampPosToBounds(Vector3.new(
-					entryShoot.pos.X + dir.X * (entryShoot.radius + 6.5),
+					entryShoot.pos.X + dir.X * (entryShoot.radius + 6.0),
 					bfBounds and bfBounds.y or myPos.Y,
-					entryShoot.pos.Z + dir.Z * (entryShoot.radius + 6.5)
+					entryShoot.pos.Z + dir.Z * (entryShoot.radius + 6.0)
 				), bfBounds)
 				hum:MoveTo(backPos)
 				logger.observe("Bamboo Approach #" .. tostring(entryShoot.shootId), 0.5, backPos)
-			elseif dEntryXZ <= entryShoot.radius + 8.8 then
-				hum:MoveTo(entryShoot.pos)
+			elseif dEntryXZ <= entryShoot.radius + 7.8 then
+				steerBambooMoveTo(hum, myPos, entryShoot.pos, 1.0)
 				if not isAir and (nowC - (climbMem.lastSpringFire or 0)) >= 0.22 then
 					climbMem.lastSpringFire = nowC
 					triggerBambooSpringJump(hum, true)
