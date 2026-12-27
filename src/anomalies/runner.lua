@@ -117,10 +117,26 @@
 					end
 
 					setField(anom.field)
-					if getFieldAt(getRootPart().Position) ~= currentField then
+					local rootLoop = getRootPart()
+					local needGoField = not rootLoop or getFieldAt(rootLoop.Position) ~= currentField
+					local inBambooSky = false
+					if anom.kind == "Bamboo" and rootLoop then
+						local bfPart0 = workspace.FlowerZones:FindFirstChild("Bamboo Field")
+						local bfB0 = getFieldBoundsXZ(bfPart0)
+						if bfB0 then
+							local rp = rootLoop.Position
+							if rp.X >= bfB0.minX - 18 and rp.X <= bfB0.maxX + 18 and rp.Z >= bfB0.minZ - 18 and rp.Z <= bfB0.maxZ + 18 and rp.Y >= bfB0.y - 10 and rp.Y <= bfB0.y + 175 then
+								needGoField = false
+								if rp.Y > bfB0.y + 8 then
+									inBambooSky = true
+								end
+							end
+						end
+					end
+					if needGoField then
 						goToField()
 					end
-					if cfg.autofarm.autosprinkler and farmState.field ~= anom.field then
+					if not inBambooSky and cfg.autofarm.autosprinkler and farmState.field ~= anom.field then
 						pcall(farmState.Handle, farmState)
 					end
 

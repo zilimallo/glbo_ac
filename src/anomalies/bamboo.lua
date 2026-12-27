@@ -370,14 +370,20 @@
 					logger.observe("Bamboo Air -> Token", 0.5, tokenPos)
 					return
 				else
-					setBambooGlider(false)
-					if dTgtXZ <= math.max(1.6, (tgt.radius or 3) * 0.45) then
+					local tgtRad = tgt.radius or 3
+					if dTgtXZ <= math.max(1.6, tgtRad * 0.55) then
+						setBambooGlider(false)
 						hum:MoveTo(myPos)
-						if vel.Y < -1 and feetY <= tgt.topY + 12 and (nowC - (climbMem.lastSpringFire or 0)) >= 0.09 then
+						if vel.Y < -1 and feetY <= tgt.topY + 14 and (nowC - (climbMem.lastSpringFire or 0)) >= 0.04 then
 							climbMem.lastSpringFire = nowC
 							triggerBambooSpringJump(hum, false)
 						end
 					else
+						if hasGlider and isAir and vel.Y < -4 and feetY >= tgt.topY + 2.5 and dTgtXZ > tgtRad + 2.8 then
+							setBambooGlider(true)
+						elseif dTgtXZ <= tgtRad + 1.2 or feetY < tgt.topY + 1.5 then
+							setBambooGlider(false)
+						end
 						hum:MoveTo(tgt.pos)
 					end
 					logger.observe("Bamboo Air -> #" .. tostring(tgt.shootId), 0.5, tgt.pos)
@@ -417,7 +423,7 @@
 				climbMem.approachAngleIdx = ((climbMem.approachAngleIdx or 0) + 1) % 6
 			end
 
-			if dEntryXZ < entryShoot.radius + 2.3 and not isAir then
+			if dEntryXZ < entryShoot.radius + 2.2 and not isAir then
 				-- Too close under the bamboo cap -> back out slightly to get a clean jump arc
 				local ang = (climbMem.approachAngleIdx or 0) * (math.pi / 3)
 				local away = Vector3.new(myPos.X - entryShoot.pos.X, 0, myPos.Z - entryShoot.pos.Z)
@@ -427,19 +433,19 @@
 					dir = Vector3.new(dir.X * c - dir.Z * sn, 0, dir.X * sn + dir.Z * c)
 				end
 				local backPos = clampPosToBounds(Vector3.new(
-					entryShoot.pos.X + dir.X * (entryShoot.radius + 7.5),
+					entryShoot.pos.X + dir.X * (entryShoot.radius + 6.5),
 					bfBounds and bfBounds.y or myPos.Y,
-					entryShoot.pos.Z + dir.Z * (entryShoot.radius + 7.5)
+					entryShoot.pos.Z + dir.Z * (entryShoot.radius + 6.5)
 				), bfBounds)
 				hum:MoveTo(backPos)
 				logger.observe("Bamboo Approach #" .. tostring(entryShoot.shootId), 0.5, backPos)
-			elseif dEntryXZ <= entryShoot.radius + 11.5 then
+			elseif dEntryXZ <= entryShoot.radius + 8.8 then
 				hum:MoveTo(entryShoot.pos)
 				if not isAir and (nowC - (climbMem.lastSpringFire or 0)) >= 0.22 then
 					climbMem.lastSpringFire = nowC
 					triggerBambooSpringJump(hum, true)
 					climbMem.launchTarget = entryShoot
-					climbMem.launchUntil = nowC + 2.0
+					climbMem.launchUntil = nowC + 2.4
 				end
 				logger.observe("Bamboo Jump -> #" .. tostring(entryShoot.shootId), 0.5, entryShoot.pos)
 			else
