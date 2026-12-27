@@ -2388,7 +2388,7 @@ do
 			ScreenGui.ActivityHud:Destroy()
 		end
 
-		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 310, 412)
+		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 320, 444)
 		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 120, 220, 310)
 		local HUD_COLLAPSED_H = 26
 		local hudCollapsed = false
@@ -2459,27 +2459,25 @@ do
 		hudTitle.TextColor3 = Color3.fromRGB(224, 230, 238)
 		hudTitle.TextSize = 12
 		hudTitle.TextXAlignment = Enum.TextXAlignment.Left
-		hudTitle.Position = UDim2.new(0, 23, 0, 0)
-		hudTitle.Size = UDim2.new(1, -166, 1, 0)
+		hudTitle.Position = UDim2.new(0, 22, 0, 0)
+		hudTitle.Size = UDim2.new(1, -148, 1, 0)
 		hudTitle.ZIndex = 22
 		hudTitle.TextTruncate = Enum.TextTruncate.AtEnd
 		hudTitle.Parent = hudBar
 
-		local copyBtn = Instance.new("TextButton")
-		copyBtn.AutoButtonColor = false
-		copyBtn.BackgroundColor3 = color_3
-		copyBtn.BorderSizePixel = 0
-		copyBtn.Font = Enum.Font.GothamMedium
-		copyBtn.Text = "Copy"
-		copyBtn.TextColor3 = Color3.fromRGB(208, 216, 226)
-		copyBtn.TextSize = 11
-		copyBtn.Position = UDim2.new(1, -68, 0.5, -9)
-		copyBtn.Size = UDim2.new(0, 38, 0, 18)
-		copyBtn.ZIndex = 22
-		copyBtn.Parent = hudBar
-		local copyCorner = Instance.new("UICorner")
-		copyCorner.CornerRadius = UDim.new(0, 4)
-		copyCorner.Parent = copyBtn
+		local xyzBadge = Instance.new("TextLabel")
+		xyzBadge.Name = "Coords"
+		xyzBadge.BackgroundTransparency = 1
+		xyzBadge.Font = Enum.Font.GothamMedium
+		xyzBadge.Text = "0,0,0"
+		xyzBadge.TextColor3 = Color3.fromRGB(168, 194, 218)
+		xyzBadge.TextSize = 10
+		xyzBadge.TextXAlignment = Enum.TextXAlignment.Right
+		xyzBadge.Position = UDim2.new(1, -122, 0, 0)
+		xyzBadge.Size = UDim2.new(0, 92, 1, 0)
+		xyzBadge.ZIndex = 22
+		xyzBadge.TextTruncate = Enum.TextTruncate.AtEnd
+		xyzBadge.Parent = hudBar
 
 		local minBtn = Instance.new("TextButton")
 		minBtn.AutoButtonColor = false
@@ -2503,6 +2501,22 @@ do
 		hudBody.Size = UDim2.new(1, -16, 1, -34)
 		hudBody.ZIndex = 21
 		hudBody.Parent = hudFrame
+
+		local copyBtn = Instance.new("TextButton")
+		copyBtn.AutoButtonColor = false
+		copyBtn.BackgroundColor3 = color_3
+		copyBtn.BorderSizePixel = 0
+		copyBtn.Font = Enum.Font.GothamMedium
+		copyBtn.Text = "Copy"
+		copyBtn.TextColor3 = Color3.fromRGB(208, 216, 226)
+		copyBtn.TextSize = 11
+		copyBtn.Position = UDim2.new(0, 78, 1, -21)
+		copyBtn.Size = UDim2.new(0, 56, 0, 20)
+		copyBtn.ZIndex = 24
+		copyBtn.Parent = hudBody
+		local copyCorner = Instance.new("UICorner")
+		copyCorner.CornerRadius = UDim.new(0, 4)
+		copyCorner.Parent = copyBtn
 
 		local function makeHudLine(yPos, height, font, size, color, initialText)
 			local lbl = Instance.new("TextLabel")
@@ -2578,13 +2592,14 @@ do
 			):Play()
 		end)
 
-		-- Diagnostics stay local. Recording is opt-in and independent of HUD visibility.
+		-- Diagnostics stay local. Record & Copy live inside the expanded panel so the collapsed bar stays spacious.
 		local recBtn = copyBtn:Clone()
 		recBtn.Name = "Record"
-		recBtn.Position = UDim2.new(1, -138, 0.5, -9)
-		recBtn.Size = UDim2.new(0, 66, 0, 18)
+		recBtn.Position = UDim2.new(0, 0, 1, -21)
+		recBtn.Size = UDim2.new(0, 74, 0, 20)
 		recBtn.Text = "Rec"
-		recBtn.Parent = hudBar
+		recBtn.ZIndex = 24
+		recBtn.Parent = hudBody
 		local motionLbl = makeHudLine(19, 16, Enum.Font.GothamMedium, 11, Color3.fromRGB(180,216,202), "")
 		local fileLbl = makeHudLine(247, 17, Enum.Font.Gotham, 11, Color3.fromRGB(192,198,208), "Record starts a local log. Stop saves it.")
 		local rec = { active=false, lines={}, part=1, busy=false, sizes={} }
@@ -2655,7 +2670,7 @@ do
 		divider.Visible=false
 		local function scroll()
 			local pane=Instance.new("ScrollingFrame")
-			pane.Size=UDim2.new(1,0,1,-26)
+			pane.Size=UDim2.new(1,0,1,-44)
 			pane.BackgroundTransparency=1
 			pane.BorderSizePixel=0
 			pane.ScrollBarThickness=4
@@ -2687,10 +2702,10 @@ do
 			return btn
 		end
 		local edit=hudButton(hudBody,"Configure")
-		edit.Size=UDim2.new(0,80,0,21)
-		edit.Position=UDim2.new(1,-80,1,-22)
-		fileLbl.Position=UDim2.new(0,0,1,-21)
-		fileLbl.Size=UDim2.new(1,-85,0,19)
+		edit.Size=UDim2.new(0,80,0,20)
+		edit.Position=UDim2.new(1,-80,1,-21)
+		fileLbl.Position=UDim2.new(0,0,1,-41)
+		fileLbl.Size=UDim2.new(1,0,0,16)
 		-- Activity log clipboard controls. Keep preferences separate from saved file boundaries.
 		rec.limitButton = hudButton(settings, "Copy limit")
 		rec.limitButton.LayoutOrder = -2
@@ -2872,7 +2887,7 @@ do
 				if d.waitAt and f.time-d.waitAt<=0.45 then return d.waitReason end
 				local goal=f.goal
 				local near=goal and (f.p.X-goal.X)^2+(f.p.Z-goal.Z)^2<=25
-				if f.action=="Target / Flame" and f.source=="Object" and near then return "flame" end
+				if (f.action=="Target / Flame" or f.action=="Target > Flame") and f.source=="Object" and near then return "flame" end
 				if f.action=="Token stalled" then return "reported-stall" end
 				if f.action=="Waiting / Outside marks or balloons" then return "overlap" end
 				if f.action=="Waiting / No field point" then return "no-point" end
@@ -3735,7 +3750,7 @@ do
 			return "Target"
 		end
 		logger.setNav = function(dest, target, stepText, resetTimer)
-			local label = "Moving to > " .. tostring(dest or "Target")
+			local label = "Move > " .. tostring(dest or "Target")
 			local now = os.clock()
 			if state then
 				state.navDest = tostring(dest or "Target")
@@ -3760,7 +3775,7 @@ do
 				state.navStep = nil
 				state.navStarted = nil
 			end
-			logger.endAction("Moving to > ")
+			logger.endAction("Move > ")
 		end
 		logger.endAction = function(prefix)
 			if string.sub(activity.label,1,#prefix) == prefix then
@@ -3926,27 +3941,27 @@ do
 			elseif state and state.stop and not current then action = "Autofarm paused"
 			elseif not current and motion.speed >= 0.5 then
 				if state and state.navDest then
-					action = "Moving to > " .. tostring(state.navDest)
+					action = "Move > " .. tostring(state.navDest)
 					navFallback = true
 				elseif now < activity.modeUntil and hudMode ~= "" then
 					action = hudMode .. " (Moving)"
 				elseif motion.field and motion.field ~= "-" then
-					action = "Moving @ " .. motion.field
+					action = "Move @ " .. motion.field
 				else
 					action = "Moving"
 				end
 			end
 			local timed = current and action == activity.label
-			local navPrefix = string.sub(action, 1, 12) == "Moving to > "
+			local navPrefix = string.sub(action, 1, 7) == "Move > "
 			if (timed or navFallback) and navPrefix and state and state.navStep and state.navStep ~= "" then
 				action ..= " " .. state.navStep
 			end
 			local distTarget = (timed and activity.target) or (navFallback and state and state.navTarget)
 			if distTarget and p then
 				local dx, dz = distTarget.X-p.X, distTarget.Z-p.Z
-				action ..= string.format("  %.1f st",math.sqrt(dx*dx+dz*dz))
+				action ..= string.format(" %.0fst",math.sqrt(dx*dx+dz*dz))
 			end
-			if timed then action ..= string.format("  %.1fs", now-activity.started) end
+			if timed then action ..= string.format(" %.1fs", now-activity.started) end
 			hudAction = action
 			local xyz = p and string.format("%.0f,%.0f,%.0f", p.X,p.Y,p.Z) or "-"
 			local cs = localPlayer:FindFirstChild("CoreStats")
@@ -3989,9 +4004,13 @@ do
 			end
 			if hudFrame.Visible then
 				hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Atlas") or "Atlas  /  Activity"
+				xyzBadge.Text = xyz
 				actionLbl.Text = hudAction
 				motionLbl.Text, metaLbl.Text = metrics, meta
-				local isNavNow = string.sub(hudAction, 1, 12) == "Moving to > " or string.sub(hudAction, 1, 8) == "Glide > "
+				local isNavNow = string.sub(hudAction, 1, 7) == "Move > "
+					or string.sub(hudAction, 1, 8) == "Glide > "
+					or string.sub(hudAction, 1, 9) == "Cannon > "
+					or string.sub(hudAction, 1, 6) == "Air > "
 				statusDot.BackgroundColor3 = rec.active and Color3.fromRGB(226,114,114)
 					or isNavNow and Color3.fromRGB(126,184,226)
 					or (state and state.stop and not current) and Color3.fromRGB(148,158,172)
@@ -11219,7 +11238,16 @@ do
 		local lastProgress = started
 		local best = math.huge
 
-		local diagnosticLabel = "Token / " .. tostring(entry.Buff or info.cat1 or "regular")
+		local catLabelMap = {
+			tokenlink = "Link",
+			priotoken = "Priority",
+			priotokenloot = "Loot",
+			treattoken = "Treat",
+			bufftoken = "Buff",
+			token = "Normal",
+		}
+		local tokenName = entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
+		local diagnosticLabel = "Token > " .. tostring(tokenName)
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end
 			if tokenSys.map[entry.ID] ~= info then return true end
@@ -12241,7 +12269,6 @@ do
 			local tool = gNav.getTool()
 			local _, tRise = getJumpPeak(hum)
 			local launchStartPos = root.Position
-			logger.log(string.format("Glider (%s%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), valleyMode and " Valley" or "", tostring(stepLabel or "Target"), glideTime, walkTime))
 
 			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
 			local initSt = hum:GetState()
@@ -12292,10 +12319,7 @@ do
 
 			if not state.break1 and hum.Health > 0 then
 				hum:MoveTo(Vector3.new(activeTarget.X, curDeploy.Y, activeTarget.Z))
-				local deployed = setGliderState(true)
-				if not deployed then
-					logger.log("Glider deploy retry pending (state=" .. tostring(hum:GetState().Name) .. ")")
-				end
+				setGliderState(true)
 			end
 
 			local isPrecision = isFinalTarget or valleyMode == true
@@ -12369,8 +12393,7 @@ do
 				return nil
 			end
 
-			logger.log(string.format("Glider (Air Catch -> %s): glide ~%.1fs vs walk ~%.1fs", tostring((state and state.navDest) or "Target"), glideTime, walkTime))
-			local outIdx, outPos = runGlideFlight(upgPos, upgIdx, upgFinal, glideTime + 2.5, finalDest, path, tool, upgFinal, "Air Glide > ", (state and state.navDest) or "Target")
+			local outIdx, outPos = runGlideFlight(upgPos, upgIdx, upgFinal, glideTime + 2.5, finalDest, path, tool, upgFinal, "Air > ", (state and state.navDest) or "Target")
 			lastValleyGlideAt = os.clock()
 			return outIdx, outPos
 		end
@@ -12533,7 +12556,7 @@ do
 					end
 				end
 				setGliderState(true)
-				return runGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision, "Cannon Glide > ")
+				return runGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision, "Cannon > ")
 			end
 
 			steerControlledLanding(activeTarget, nil, isPrecision, isFinalTarget)
@@ -12628,7 +12651,7 @@ do
 								hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 							end
 							setGliderState(true)
-							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon > ")
 						end
 					end
 				end
@@ -12711,7 +12734,7 @@ do
 							hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 						end
 						setGliderState(true)
-						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon > ")
 					end
 				end
 
@@ -58870,7 +58893,18 @@ end
 			local targetKind, targetObject = pickTarget(options)
 			logger.finishPick(targetKind,targetObject)
 			if targetKind and targetKind ~= "Token" and targetKind ~= "Petal" and targetKind ~= "Precise2Convert" then
-				logger.observe("Target / " .. tostring(targetKind), 3)
+				local tPos = nil
+				if typeof(targetObject) == "Vector3" then
+					tPos = targetObject
+				elseif type(targetObject) == "table" or typeof(targetObject) == "Instance" then
+					local okP, posVal = pcall(function()
+						return targetObject.Position
+					end)
+					if okP and typeof(posVal) == "Vector3" then
+						tPos = posVal
+					end
+				end
+				logger.observe("Target > " .. tostring(targetKind), 3, tPos)
 			elseif not targetKind and not options.ignoreflower and (not nextMoveTime or nextMoveTime < os.clock()) then
 				logger.observe("Scanning field", 0.25)
 			end
@@ -75238,6 +75272,8 @@ do
 					if logger.clearNav then logger.clearNav() end
 					logger.endAction("Travel / ")
 					logger.endAction("Glide > ")
+					logger.endAction("Cannon > ")
+					logger.endAction("Air > ")
 				end
 				if not n and O ~= "return" and not string.find(O, "invalid key to 'next'", 1, true) then
 					logger.observe("Autofarm / Error wait", 1)

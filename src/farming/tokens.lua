@@ -812,7 +812,16 @@ do
 		local lastProgress = started
 		local best = math.huge
 
-		local diagnosticLabel = "Token / " .. tostring(entry.Buff or info.cat1 or "regular")
+		local catLabelMap = {
+			tokenlink = "Link",
+			priotoken = "Priority",
+			priotokenloot = "Loot",
+			treattoken = "Treat",
+			bufftoken = "Buff",
+			token = "Normal",
+		}
+		local tokenName = entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
+		local diagnosticLabel = "Token > " .. tostring(tokenName)
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end
 			if tokenSys.map[entry.ID] ~= info then return true end

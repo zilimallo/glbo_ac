@@ -879,7 +879,6 @@
 			local tool = gNav.getTool()
 			local _, tRise = getJumpPeak(hum)
 			local launchStartPos = root.Position
-			logger.log(string.format("Glider (%s%s -> %s): glide ~%.1fs vs walk ~%.1fs", tostring(toolName), valleyMode and " Valley" or "", tostring(stepLabel or "Target"), glideTime, walkTime))
 
 			-- If arriving on a launch ledge via a Jump waypoint (e.g. 2528 -> 3292), let feet touch down first
 			local initSt = hum:GetState()
@@ -930,10 +929,7 @@
 
 			if not state.break1 and hum.Health > 0 then
 				hum:MoveTo(Vector3.new(activeTarget.X, curDeploy.Y, activeTarget.Z))
-				local deployed = setGliderState(true)
-				if not deployed then
-					logger.log("Glider deploy retry pending (state=" .. tostring(hum:GetState().Name) .. ")")
-				end
+				setGliderState(true)
 			end
 
 			local isPrecision = isFinalTarget or valleyMode == true
@@ -1007,8 +1003,7 @@
 				return nil
 			end
 
-			logger.log(string.format("Glider (Air Catch -> %s): glide ~%.1fs vs walk ~%.1fs", tostring((state and state.navDest) or "Target"), glideTime, walkTime))
-			local outIdx, outPos = runGlideFlight(upgPos, upgIdx, upgFinal, glideTime + 2.5, finalDest, path, tool, upgFinal, "Air Glide > ", (state and state.navDest) or "Target")
+			local outIdx, outPos = runGlideFlight(upgPos, upgIdx, upgFinal, glideTime + 2.5, finalDest, path, tool, upgFinal, "Air > ", (state and state.navDest) or "Target")
 			lastValleyGlideAt = os.clock()
 			return outIdx, outPos
 		end
@@ -1171,7 +1166,7 @@
 					end
 				end
 				setGliderState(true)
-				return runGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision, "Cannon Glide > ")
+				return runGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision, "Cannon > ")
 			end
 
 			steerControlledLanding(activeTarget, nil, isPrecision, isFinalTarget)
@@ -1266,7 +1261,7 @@
 								hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 							end
 							setGliderState(true)
-							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon > ")
 						end
 					end
 				end
@@ -1349,7 +1344,7 @@
 							hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
 						end
 						setGliderState(true)
-						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon > ")
 					end
 				end
 
