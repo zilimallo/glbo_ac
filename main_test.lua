@@ -8892,7 +8892,6 @@ do
 				end
 			end)
 			local lobById = {}
-			local loggedLobSchema = false
 			connections:Add("lobFx", fxEv.OnClientEvent:Connect(function(effectName, effectData)
 				if effectName ~= "Lob" or not cfg.autofarm.farmlobs or type(effectData) ~= "table" then
 					return
@@ -8935,17 +8934,6 @@ do
 						end
 					end
 					return
-				end
-				if not loggedLobSchema then
-					loggedLobSchema = true
-					local ks = {}
-					for k, v in pairs(effectData) do
-						if #ks < 16 then
-							table.insert(ks, tostring(k) .. "=" .. fmtLobVal(v))
-						end
-					end
-					table.sort(ks)
-					logger.log("Lob FX schema: {" .. table.concat(ks, ", ") .. "}")
 				end
 				if effectData.Player and effectData.Player ~= localPlayer then
 					return
@@ -12296,11 +12284,13 @@ do
 					setGliderState(true)
 				end
 
-				-- V4 Physics Lead-Fold: BSS Glider cruises at fixed 70 st/s along LookVector and coasts during freefall; fold early by predicted drop drift so we land dead-on target
+				-- V4 Physics Lead-Fold: BSS Glider cruises at fixed 70 st/s along LookVector and coasts during freefall; fold early by live-velocity drop drift so we land dead-on target
 				local arriveR = (isPrecision or isFinalTarget) and 6.0 or 7.5
 				if aboveY > 6 and hasActiveGlider() then
+					local gv = root.AssemblyLinearVelocity
+					local liveVH = math.min(spd, math.sqrt(gv.X * gv.X + gv.Z * gv.Z))
 					local tDrop = math.sqrt(2 * aboveY / 192.5)
-					local coastLead = spd * 0.20 * (1 - math.exp(-tDrop / 0.25))
+					local coastLead = liveVH * 0.20 * (1 - math.exp(-tDrop / 0.25))
 					arriveR = math.clamp(coastLead, arriveR, 14.0)
 				end
 				if hd <= arriveR then
@@ -59780,7 +59770,8 @@ end
 			setField(planterData.field)
 			goToField()
 			walkTo(planterData.position, true, 5)
-			local planterTypes, actorID = secureCall(require(ReplicatedStorage.PlanterTypes).GetTypes)
+			local planterTypesMod = secureCall(require, ReplicatedStorage.PlanterTypes)
+			local planterTypes, actorID = secureCall(planterTypesMod.GetTypes)
 
 			for _, localPlanter in pairs(debug.getupvalue(gameApi.LocalPlanters, 1)) do
 				if localPlanter.IsMine then
@@ -62806,9 +62797,10 @@ if BlenderCommand then
 					local info = b26.describeTreasure(inst)
 					logger.log("Collecting hidden treasure: " .. tostring(info.name))
 
-					-- Walk/Glide via pathfinder; even if goTo ends 10-34 st off-mesh (pillar/ledge/niche), run local walk+jump final approach
+					-- Walk/Glide via pathfinder; only run local walk+jump approach if horizontally close AND within jumpable vertical range (avoids jumping on a roof 30+ st above a cave token)
 					pcall(goTo, pos, "Treasure: " .. tostring(info.name))
-					if inst.Parent and b26.isTreasureVisible(inst) and distanceTo(pos) <= 34 then
+					local rootT0 = getRootPart()
+					if inst.Parent and b26.isTreasureVisible(inst) and rootT0 and distanceTo(pos, true) <= 28 and math.abs(pos.Y - rootT0.Position.Y) <= 14 then
 						local gNavT = state.gliderNav
 						local hum0 = getHumanoid()
 						local prevAutoJumpT = hum0 and hum0.AutoJumpEnabled or false
@@ -68842,7 +68834,8 @@ do
 										end
 									end
 								else
-									for k, entitySet in pairs(getupvalue(require(ReplicatedStorage.LocalFlyingEntity).Destroy, 3)) do
+									local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+									for k, entitySet in pairs(getupvalue(lfeMod.Destroy, 3)) do
 										if not (k == "Bee" or k == "Mechsquito") then
 											for k2 in pairs(entitySet) do
 												if k2.Alive then
@@ -69885,7 +69878,8 @@ do
 										end
 									end
 								else
-									for k, entityGroup in pairs(getupvalue(require(ReplicatedStorage.LocalFlyingEntity).Destroy, 3)) do
+									local lfeMod2 = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+									for k, entityGroup in pairs(getupvalue(lfeMod2.Destroy, 3)) do
 										if not (k == "Bee" or k == "Mechsquito") then
 											for k2 in pairs(entityGroup) do
 												if k2.Alive then
@@ -73014,6 +73008,11 @@ do
 			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
 			local lastDodge = 0
 			local bambooClimbMem = {}
+			local bambooHum0 = anom.kind == "Bamboo" and getHumanoid() or nil
+			local bambooPrevAutoJump = bambooHum0 and bambooHum0.AutoJumpEnabled or nil
+			if bambooHum0 then
+				pcall(function() bambooHum0.AutoJumpEnabled = false end)
+			end
 			local okRun, errRun = pcall(function()
 				while true do
 					if not RunService.Heartbeat:Wait() then
@@ -73244,6 +73243,9 @@ do
 
 			b26.currentRunKind = nil
 			setBambooGlider(false)
+			if bambooHum0 and bambooHum0.Parent and bambooPrevAutoJump ~= nil then
+				pcall(function() bambooHum0.AutoJumpEnabled = bambooPrevAutoJump end)
+			end
 			for _, id in ipairs(ANOMALY_LOOT_IDS) do
 				tokenPriority.sprout[id] = savedPrio[id]
 			end

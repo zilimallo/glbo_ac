@@ -27,7 +27,6 @@
 				end
 			end)
 			local lobById = {}
-			local loggedLobSchema = false
 			connections:Add("lobFx", fxEv.OnClientEvent:Connect(function(effectName, effectData)
 				if effectName ~= "Lob" or not cfg.autofarm.farmlobs or type(effectData) ~= "table" then
 					return
@@ -70,17 +69,6 @@
 						end
 					end
 					return
-				end
-				if not loggedLobSchema then
-					loggedLobSchema = true
-					local ks = {}
-					for k, v in pairs(effectData) do
-						if #ks < 16 then
-							table.insert(ks, tostring(k) .. "=" .. fmtLobVal(v))
-						end
-					end
-					table.sort(ks)
-					logger.log("Lob FX schema: {" .. table.concat(ks, ", ") .. "}")
 				end
 				if effectData.Player and effectData.Player ~= localPlayer then
 					return

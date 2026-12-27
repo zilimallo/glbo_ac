@@ -93,6 +93,11 @@
 			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
 			local lastDodge = 0
 			local bambooClimbMem = {}
+			local bambooHum0 = anom.kind == "Bamboo" and getHumanoid() or nil
+			local bambooPrevAutoJump = bambooHum0 and bambooHum0.AutoJumpEnabled or nil
+			if bambooHum0 then
+				pcall(function() bambooHum0.AutoJumpEnabled = false end)
+			end
 			local okRun, errRun = pcall(function()
 				while true do
 					if not RunService.Heartbeat:Wait() then
@@ -323,6 +328,9 @@
 
 			b26.currentRunKind = nil
 			setBambooGlider(false)
+			if bambooHum0 and bambooHum0.Parent and bambooPrevAutoJump ~= nil then
+				pcall(function() bambooHum0.AutoJumpEnabled = bambooPrevAutoJump end)
+			end
 			for _, id in ipairs(ANOMALY_LOOT_IDS) do
 				tokenPriority.sprout[id] = savedPrio[id]
 			end

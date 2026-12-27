@@ -675,11 +675,13 @@
 					setGliderState(true)
 				end
 
-				-- V4 Physics Lead-Fold: BSS Glider cruises at fixed 70 st/s along LookVector and coasts during freefall; fold early by predicted drop drift so we land dead-on target
+				-- V4 Physics Lead-Fold: BSS Glider cruises at fixed 70 st/s along LookVector and coasts during freefall; fold early by live-velocity drop drift so we land dead-on target
 				local arriveR = (isPrecision or isFinalTarget) and 6.0 or 7.5
 				if aboveY > 6 and hasActiveGlider() then
+					local gv = root.AssemblyLinearVelocity
+					local liveVH = math.min(spd, math.sqrt(gv.X * gv.X + gv.Z * gv.Z))
 					local tDrop = math.sqrt(2 * aboveY / 192.5)
-					local coastLead = spd * 0.20 * (1 - math.exp(-tDrop / 0.25))
+					local coastLead = liveVH * 0.20 * (1 - math.exp(-tDrop / 0.25))
 					arriveR = math.clamp(coastLead, arriveR, 14.0)
 				end
 				if hd <= arriveR then

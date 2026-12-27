@@ -21575,7 +21575,8 @@ end
 			setField(planterData.field)
 			goToField()
 			walkTo(planterData.position, true, 5)
-			local planterTypes, actorID = secureCall(require(ReplicatedStorage.PlanterTypes).GetTypes)
+			local planterTypesMod = secureCall(require, ReplicatedStorage.PlanterTypes)
+			local planterTypes, actorID = secureCall(planterTypesMod.GetTypes)
 
 			for _, localPlanter in pairs(debug.getupvalue(gameApi.LocalPlanters, 1)) do
 				if localPlanter.IsMine then
@@ -24601,9 +24602,10 @@ if BlenderCommand then
 					local info = b26.describeTreasure(inst)
 					logger.log("Collecting hidden treasure: " .. tostring(info.name))
 
-					-- Walk/Glide via pathfinder; even if goTo ends 10-34 st off-mesh (pillar/ledge/niche), run local walk+jump final approach
+					-- Walk/Glide via pathfinder; only run local walk+jump approach if horizontally close AND within jumpable vertical range (avoids jumping on a roof 30+ st above a cave token)
 					pcall(goTo, pos, "Treasure: " .. tostring(info.name))
-					if inst.Parent and b26.isTreasureVisible(inst) and distanceTo(pos) <= 34 then
+					local rootT0 = getRootPart()
+					if inst.Parent and b26.isTreasureVisible(inst) and rootT0 and distanceTo(pos, true) <= 28 and math.abs(pos.Y - rootT0.Position.Y) <= 14 then
 						local gNavT = state.gliderNav
 						local hum0 = getHumanoid()
 						local prevAutoJumpT = hum0 and hum0.AutoJumpEnabled or false
@@ -30637,7 +30639,8 @@ do
 										end
 									end
 								else
-									for k, entitySet in pairs(getupvalue(require(ReplicatedStorage.LocalFlyingEntity).Destroy, 3)) do
+									local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+									for k, entitySet in pairs(getupvalue(lfeMod.Destroy, 3)) do
 										if not (k == "Bee" or k == "Mechsquito") then
 											for k2 in pairs(entitySet) do
 												if k2.Alive then
@@ -31680,7 +31683,8 @@ do
 										end
 									end
 								else
-									for k, entityGroup in pairs(getupvalue(require(ReplicatedStorage.LocalFlyingEntity).Destroy, 3)) do
+									local lfeMod2 = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+									for k, entityGroup in pairs(getupvalue(lfeMod2.Destroy, 3)) do
 										if not (k == "Bee" or k == "Mechsquito") then
 											for k2 in pairs(entityGroup) do
 												if k2.Alive then
