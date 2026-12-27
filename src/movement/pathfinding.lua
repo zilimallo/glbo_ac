@@ -539,73 +539,73 @@
 		end
 	end
 
-	-- Live-server calibrated Red Cannon + Glider split timings (verified against exact 3D OBB + recorded server flight T=2.86s, Apex Y=250 @ 1.91s)
+	-- V4 4-stud multi-layer heightmap & 60-120Hz FPS-invariant spatial progress s splits (Red Cannon pad->land len=621.2st, Apex Y=249.9 @ s=0.791)
 	handlers["Pineapple Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.15, waypoint, 5.2, Vector3.new(0, 0, 20), to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.900, waypoint, 5.0, Vector3.new(0, 0, 20), to, path, stepIdx)
 	end
 
 	handlers["Stump Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.20, waypoint, 7.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.900, waypoint, 7.3, nil, to, path, stepIdx)
 	end
 
 	handlers["Treat Dispenser"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.15, waypoint, 4.0, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.900, waypoint, 4.0, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Badge Guild"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.00, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.463, waypoint, 6.6, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Cactus Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.15, waypoint, 4.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.402, waypoint, 5.3, nil, to, path, stepIdx)
 	end
 
 	handlers["Honey Bee"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.60, waypoint, 7.8, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.683, waypoint, 7.8, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Mythic Meteor Shower"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.45, waypoint, 6.5, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.664, waypoint, 6.8, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pine Tree Forest"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.15, waypoint, 6.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.513, waypoint, 7.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Polar Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.45, waypoint, 3.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.610, waypoint, 3.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pumpkin Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.55, waypoint, 5.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.463, waypoint, 6.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Rose Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.45, waypoint, 3.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.212, waypoint, 4.3, nil, to, path, stepIdx)
 	end
 
 	handlers["20BeeGate"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.75, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.349, waypoint, 6.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Bamboo Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.65, waypoint, 3.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.717, waypoint, 4.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue Flower Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.10, waypoint, 4.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.536, waypoint, 5.0, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue HQ"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.20, waypoint, 6.0, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.536, waypoint, 6.4, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Brown Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.05, waypoint, 7.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.485, waypoint, 7.6, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Clover Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.85, waypoint, 5.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.349, waypoint, 6.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Mountain Top Field"] = function(waypoint, to, path, stepIdx)
@@ -613,40 +613,40 @@
 	end
 
 	handlers["Spider Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.30, waypoint, 3.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.683, waypoint, 2.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Star Hall"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.80, waypoint, 5.5, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.402, waypoint, 5.7, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Strawberry Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.00, waypoint, 3.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.442, waypoint, 3.9, nil, to, path, stepIdx)
 	end
 
-	-- Live-server 3D-verified Yellow Cannon / Blue Cannon / Slingshot + Glider mid-air split routes
+	-- V4 4-stud multi-layer heightmap verified Yellow Cannon / Blue Cannon / Slingshot spatial progress s splits
 	local extraLauncherSplits = {
-		YC_Clover     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 3.8, false },
-		YC_Bamboo     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 3.2, false },
-		YC_BlueFlower = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 2.8, false },
-		YC_Spider     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 5.1, false },
-		YC_Mushroom   = { "Yellow Cannon", "Fire the Yellow Cannon", 1.05, 3.8, false },
-		YC_Strawberry = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 6.2, false },
-		YC_StarHall   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 4.3, true },
-		YC_Sunflower  = { "Yellow Cannon", "Fire the Yellow Cannon", 1.60, 4.2, false },
-		BC_Bamboo     = { "Blue Cannon",   "Fire the Blue Cannon",   0.95, 5.0, false },
-		BC_BlueFlower = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 3.2, false },
-		BC_BlueHQ     = { "Blue Cannon",   "Fire the Blue Cannon",   1.65, 3.8, true },
-		BC_BrownBear  = { "Blue Cannon",   "Fire the Blue Cannon",   1.80, 3.9, true },
-		BC_Spider     = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 4.1, false },
-		BC_Mushroom   = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 2.6, false },
-		BC_Dandelion  = { "Blue Cannon",   "Fire the Blue Cannon",   0.75, 3.6, false },
-		BC_20BeeGate  = { "Blue Cannon",   "Fire the Blue Cannon",   1.15, 6.3, true },
-		BC_StarHall   = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 4.0, true },
-		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.50, 2.6, false },
-		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      1.30, 3.9, false },
-		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.30, 4.7, false },
-		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.35, 4.5, false },
+		YC_Clover     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.403, 3.5, false },
+		YC_Bamboo     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.235, 2.9, false },
+		YC_BlueFlower = { "Yellow Cannon", "Fire the Yellow Cannon", 0.334, 2.1, false },
+		YC_Spider     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.376, 4.8, false },
+		YC_Mushroom   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.716, 3.5, false },
+		YC_Strawberry = { "Yellow Cannon", "Fire the Yellow Cannon", 0.743, 5.6, false },
+		YC_StarHall   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.626, 3.9, true },
+		YC_Sunflower  = { "Yellow Cannon", "Fire the Yellow Cannon", 0.743, 4.6, false },
+		BC_Bamboo     = { "Blue Cannon",   "Fire the Blue Cannon",   0.653, 4.6, false },
+		BC_BlueFlower = { "Blue Cannon",   "Fire the Blue Cannon",   0.800, 2.9, false },
+		BC_BlueHQ     = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 3.7, true },
+		BC_BrownBear  = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 4.2, true },
+		BC_Spider     = { "Blue Cannon",   "Fire the Blue Cannon",   0.315, 3.9, false },
+		BC_Mushroom   = { "Blue Cannon",   "Fire the Blue Cannon",   0.402, 2.1, false },
+		BC_Dandelion  = { "Blue Cannon",   "Fire the Blue Cannon",   0.483, 3.4, false },
+		BC_20BeeGate  = { "Blue Cannon",   "Fire the Blue Cannon",   0.520, 6.6, true },
+		BC_StarHall   = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 3.6, true },
+		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.612, 1.9, false },
+		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      0.888, 3.7, false },
+		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.357, 4.4, false },
+		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.476, 4.6, false },
 	}
 	for splitLbl, spec in pairs(extraLauncherSplits) do
 		handlers[splitLbl] = function(waypoint, to, path, stepIdx)

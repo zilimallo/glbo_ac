@@ -11436,7 +11436,7 @@ do
 		gNav.markFailedGlideEdge = markFailedGlideEdge
 		gNav.isFailedGlideEdge = isFailedGlideEdge
 
-		-- 66 Exact-CG 3D OBB-verified 1-way open-air downhill Glide shortcuts across BSS (also live-checked via 3D raycast inside findPath)
+		-- 64 V4 4-stud multi-layer heightmap & 3D OBB-verified 1-way open-air downhill Glide shortcuts across BSS (also live-checked via 3D raycast inside findPath)
 		gNav.links = {
 			[615]  = { [2524] = "Glide" }, -- Cactus South open edge -> Strawberry
 			[2896] = { [720] = "Glide" }, -- Blue HQ mid-slope -> Clover West
@@ -11446,7 +11446,7 @@ do
 			[2947] = { [783] = "Glide", [753] = "Glide" }, -- Blue HQ South Roof -> Wealth Clock / Clover
 			[2991] = { [64] = "Glide" }, -- Pineapple South -> Bamboo
 			[3072] = { [783] = "Glide", [762] = "Glide", [2860] = "Glide", [720] = "Glide", [683] = "Glide", [393] = "Glide", [640] = "Glide" }, -- Science Bear / Red Portal Cliff -> Wealth Clock, Clover, Brown Bear, Blue HQ
-			[3174] = { [2428] = "Glide", [64] = "Glide", [326] = "Glide", [685] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide", [2868] = "Glide", [388] = "Glide", [741] = "Glide", [738] = "Glide", [680] = "Glide", [704] = "Glide" }, -- Mountain Top South Rim -> Spider, Bamboo, Blue Flower, Clover, Mushroom, Dandelion, Hive, Brown Bear, Blue HQ
+			[3174] = { [2428] = "Glide", [64] = "Glide", [326] = "Glide", [685] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide", [741] = "Glide", [738] = "Glide", [680] = "Glide", [704] = "Glide" }, -- Mountain Top South Rim -> Spider, Bamboo, Blue Flower, Clover, Mushroom, Dandelion, Hive
 			[3175] = { [753] = "Glide" }, -- 25-Bee South Rim -> Clover
 			[3178] = { [720] = "Glide", [640] = "Glide" }, -- 25-Bee Ramp -> Clover / Blue Flower
 			[3257] = { [2673] = "Glide" }, -- Red HQ slope -> Sunflower
@@ -11680,8 +11680,8 @@ do
 				-- Verified from RS.Parachutes.Get("Glider"): fixed Speed=70, Float=-24 (independent of WalkSpeed; conservative speed=68, ratio=2.85)
 				return { name = "Glider", speed = 68, ratio = 2.85, minDrop = 14 }
 			end
-			-- Parachute has fixed air speed (~40 st/s, independent of WalkSpeed; conservative speed=36)
-			return { name = "Parachute", speed = 36, ratio = 1.8, minDrop = 16 }
+			-- Verified from RS.Parachutes.Get("Parachute"): fixed Speed=30, Float=-14 (ratio=2.14; conservative speed=29, ratio=2.05)
+			return { name = "Parachute", speed = 29, ratio = 2.05, minDrop = 16 }
 		end
 
 		function gNav.estimateWalkTime(fromPos, path)
@@ -12024,12 +12024,12 @@ do
 					end
 				end
 
-				-- Lookahead MoveTo keeps full 1.0 MoveDirection magnitude; tight direct MoveTo when close
-				if hd > 18 then
+				-- Crisp unit-vector Move keeps exact 70 st/s SteeringVelocity with zero MoveTo slowdown/wobble
+				if hd > 1.5 then
 					local inv = 1 / hd
-					hum:MoveTo(Vector3.new(cur.X + dx * inv * math.max(hd, 30), cur.Y, cur.Z + dz * inv * math.max(hd, 30)))
+					hum:Move(Vector3.new(dx * inv, 0, dz * inv), false)
 				else
-					hum:MoveTo(Vector3.new(activeTarget.X, cur.Y, activeTarget.Z))
+					hum:Move(Vector3.zero, false)
 				end
 
 				if not redeployTried and not hasActiveGlider() and isAirborne(hum) and (now - gStart) >= 0.14 and hd > 14 and aboveY > 8 then
@@ -12037,7 +12037,7 @@ do
 					setGliderState(true)
 				end
 
-				local arriveR = (isPrecision or isFinalTarget) and 6.5 or 8.0
+				local arriveR = (isPrecision or isFinalTarget) and 5.0 or 7.0
 				if hd <= arriveR then
 					break
 				end
@@ -12054,7 +12054,34 @@ do
 				end
 			end
 
+			-- V4 Pre-Fold Air Brake: zero MoveDirection while SteeringVelocity (MaxForce=99999) is active so vH snaps 70 -> 0 in ~1 frame instead of +21.4 st ballistic overshoot
+			local humBrake = getHumanoid()
+			if humBrake and humBrake.Health > 0 then
+				humBrake:Move(Vector3.zero, false)
+				if hasActiveGlider() then
+					local brakeT0 = os.clock()
+					while os.clock() - brakeT0 < 0.10 do
+						local rB = getRootPart()
+						if not rB or not hasActiveGlider() or state.break1 then
+							break
+						end
+						local bv = rB.AssemblyLinearVelocity
+						if (bv.X * bv.X + bv.Z * bv.Z) < 144 then
+							break
+						end
+						humBrake:Move(Vector3.zero, false)
+						if not RunService.Heartbeat:Wait() then
+							break
+						end
+					end
+				end
+			end
+
 			setGliderState(false)
+			local humClear = getHumanoid()
+			if humClear and humClear.Health > 0 then
+				humClear:Move(Vector3.zero, false)
+			end
 
 			-- Identify safe next walk waypoint for smooth drop blending (wide open intermediate landings only)
 			local nextSteer = nil
@@ -12425,20 +12452,23 @@ do
 			return false, false
 		end
 
-		local launcherRideCaps = {
-			["Red Cannon"] = 2.35,
-			["Blue Cannon"] = 1.80,
-			["Yellow Cannon"] = 1.55,
-			["Slingshot"] = 1.40,
-		}
-		local launcherFlightDur = {
-			["Red Cannon"] = 2.85,
-			["Blue Cannon"] = 2.25,
-			["Yellow Cannon"] = 1.98,
-			["Slingshot"] = 1.80,
+		-- V4 60-120Hz real-time recorded launcher arcs (FPS/ping-invariant spatial progress s = dot(cur - pad, land - pad) / |land - pad|^2)
+		local launcherArcs = {
+			["Red Cannon"] = { padX = -240.38, padZ = 344.91, dx = 316.52, dz = -534.53, len2 = 385907.23, maxDur = 2.95, apexS = 0.791 },
+			["Yellow Cannon"] = { padX = 266.96, padZ = -24.58, dx = -382.61, dz = 297.76, len2 = 235051.43, maxDur = 2.65, apexS = 0.446 },
+			["Blue Cannon"] = { padX = -286.39, padZ = 21.89, dx = 491.16, dz = 168.18, len2 = 269522.66, maxDur = 2.65, apexS = 0.622 },
+			["Slingshot"] = { padX = 78.82, padZ = 148.17, dx = 90.70, dz = -273.04, len2 = 82777.33, maxDur = 2.15, apexS = 0.760 },
 		}
 
-		function gNav.launcherGlide(toyName, promptText, launchWait, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
+		local function getLauncherProgress(toyName, pos)
+			local arc = launcherArcs[toyName]
+			if not arc or not pos then
+				return nil
+			end
+			return ((pos.X - arc.padX) * arc.dx + (pos.Z - arc.padZ) * arc.dz) / arc.len2
+		end
+
+		function gNav.launcherGlide(toyName, promptText, splitTarget, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
 			local rootBefore = getRootPart()
 			local startY = rootBefore and rootBefore.Position.Y or 18
 			useToyAt(toyName, promptText)
@@ -12452,15 +12482,15 @@ do
 			local isPrecision = opts and opts.precision == true
 			local tool = gNav.getTool()
 			local airStart = os.clock()
-			-- useToyAt waits 0.08s after firing; adjust minWait when already airborne on return
-			local minWait = math.max(0.18, (tonumber(launchWait) or 0.8) - (alreadyAirborne and 0.08 or 0))
-			local rideCap = launcherRideCaps[toyName] or 1.85
-			local isRedCannon = (toyName == "Red Cannon")
+			local arc = launcherArcs[toyName]
+			local maxDur = (arc and arc.maxDur) or 2.6
+			local useSpatial = arc ~= nil and type(splitTarget) == "number" and splitTarget > 0 and splitTarget <= 1.0
+			local fallbackWait = math.max(0.18, (tonumber(splitTarget) or 0.8) - (alreadyAirborne and 0.08 or 0))
 			local primed = false
 			local primeTries = 0
 			local lastPrimeAt = 0
 
-			-- Pre-prime Controls jump counter (u3: 0 -> 1) during climb + calculus tangent ride optimization
+			-- Pre-prime Controls jump counter (u3: 0 -> 1) early during launch, then split at exact FPS/ping-invariant spatial progress s
 			while true do
 				local hum = getHumanoid()
 				local root = getRootPart()
@@ -12470,11 +12500,13 @@ do
 
 				local now = os.clock()
 				local elapsed = now - airStart
+				local flightT = elapsed + (alreadyAirborne and 0.08 or 0)
 				local cur = root.Position
 				local vel = root.AssemblyLinearVelocity
+				local s = useSpatial and getLauncherProgress(toyName, cur) or nil
 
-				-- Pre-prime once safely airborne with >= 0.16s remaining so Glider opens in 0ms right at deploy
-				if tool and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.05) and elapsed >= 0.10 and isAirborne(hum) and cur.Y > startY + 5 and (minWait - elapsed) >= 0.16 then
+				-- Pre-prime right after takeoff so the 0.15s Controls debounce finishes before deploy (0ms instant Glider open)
+				if tool and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.04) and elapsed >= 0.04 and isAirborne(hum) and cur.Y > startY + 3 then
 					primeTries += 1
 					lastPrimeAt = now
 					local okPrime = primeCannonJump()
@@ -12483,32 +12515,15 @@ do
 					end
 				end
 
-				-- Anti-Mountain-Top-Slam guard on Red Cannon late splits (server apex Y~250 @ 1.91s, landing Y~175 @ 2.86s)
-				if isRedCannon and elapsed >= 2.05 and vel.Y < -35 and cur.Y < 205 then
-					break
-				end
-
-				if elapsed >= minWait then
-					local aimPos = defaultTarget
-					if cfg.vars.glidershortcuts and finalDest then
-						local dAim = Vector3.new(finalDest.X - defaultTarget.X, 0, finalDest.Z - defaultTarget.Z).Magnitude
-						if dAim <= 140 then
-							aimPos = finalDest
-						end
+				if useSpatial then
+					if (s >= splitTarget and flightT >= 0.22)
+						or s >= 0.92
+						or (vel.Y < -115 and cur.Y < defaultTarget.Y + 25)
+						or elapsed >= maxDur then
+						break
 					end
-					local dx, dz = aimPos.X - cur.X, aimPos.Z - cur.Z
-					local hd = math.sqrt(dx * dx + dz * dz)
-					local closingRate = (hd > 1) and ((vel.X * dx + vel.Z * dz) / hd) or 0
-
-					-- Keep riding the high-speed cannon arc while closing faster than Glider (respecting exact server rideCap)
-					local keepRiding = tool
-						and cfg.vars.glidershortcuts
-						and closingRate > (tool.speed * 1.25)
-						and hd > 42
-						and elapsed < rideCap
-						and vel.Y > -45
-						and cur.Y > (aimPos.Y + 35)
-					if not keepRiding then
+				else
+					if elapsed >= fallbackWait or elapsed >= maxDur then
 						break
 					end
 				end
@@ -12527,12 +12542,15 @@ do
 				isPrecision = isFinalTarget
 			end
 
-			local humDeploy = getHumanoid()
-			if humDeploy and humDeploy.Health > 0 then
-				humDeploy:MoveTo(Vector3.new(activeTarget.X, curDeploy.Y, activeTarget.Z))
-			end
-
 			if tool then
+				local humDeploy = getHumanoid()
+				if humDeploy and humDeploy.Health > 0 then
+					local ddx, ddz = activeTarget.X - curDeploy.X, activeTarget.Z - curDeploy.Z
+					local dhd = math.sqrt(ddx * ddx + ddz * ddz)
+					if dhd > 1 then
+						humDeploy:Move(Vector3.new(ddx / dhd, 0, ddz / dhd), false)
+					end
+				end
 				setGliderState(true)
 				return runGlideFlight(activeTarget, hitIdx, isFinalTarget, maxGlideTime, finalDest, path, tool, isPrecision, "Cannon Glide > ")
 			end
@@ -12541,8 +12559,8 @@ do
 			return hitIdx, activeTarget
 		end
 
-		function gNav.cannonGlide(launchWait, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
-			return gNav.launcherGlide("Red Cannon", "Fire the Red Cannon", launchWait, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
+		function gNav.cannonGlide(splitTarget, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
+			return gNav.launcherGlide("Red Cannon", "Fire the Red Cannon", splitTarget, waypoint, maxGlideTime, offset, finalDest, path, stepIdx, opts)
 		end
 
 		function gNav.mountainTopCannon(waypoint, finalDest, path, stepIdx)
@@ -12565,7 +12583,7 @@ do
 					if state.break1 or not hum or hum.Health == 0 then
 						return stepIdx, waypoint
 					end
-					if os.clock() - airStartN >= 2.20 and not isAirborne(hum) then
+					if os.clock() - airStartN >= 1.80 and not isAirborne(hum) then
 						break
 					end
 					if not RunService.Heartbeat:Wait() then
@@ -12585,11 +12603,12 @@ do
 				and stepIdx < total
 				and Vector3.new(finalDest.X - waypoint.X, 0, finalDest.Z - waypoint.Z).Magnitude > 55
 			local airStart = os.clock()
-			-- Calibrated to live server Red Cannon flight (Apex Y~250 @ 1.91s, landing Y~175 @ 2.86s)
-			local maxArcWait = alreadyAirborne and 2.75 or 2.85
+			-- V4 real-time Red Cannon arc (Apex Y=249.9 @ s=0.791 / ~1.52s, land Y=175.3 @ s=1.000 / ~2.45s); cap 3.15s covers slow-FPS clients too
+			local maxArcWait = 3.15
 			local primed = false
 			local primeTries = 0
 			local lastPrimeAt = 0
+			local lastApexCheck = 0
 
 			while os.clock() - airStart < maxArcWait do
 				local hum = getHumanoid()
@@ -12601,8 +12620,9 @@ do
 				local elapsed = now - airStart
 				local cur = root.Position
 				local vel = root.AssemblyLinearVelocity
+				local s = getLauncherProgress("Red Cannon", cur) or 0
 
-				if wantSkipMountainTop and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.05) and elapsed >= 0.15 and isAirborne(hum) and cur.Y > startY + 10 then
+				if wantSkipMountainTop and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.04) and elapsed >= 0.06 and isAirborne(hum) and cur.Y > startY + 5 then
 					primeTries += 1
 					lastPrimeAt = now
 					local okPrime = primeCannonJump()
@@ -12611,19 +12631,27 @@ do
 					end
 				end
 
-				-- Right at real server apex (~1.90s, Y~250): if we can glide directly past Mountain Top to finalDest or a far waypoint, snap Glider open!
-				if wantSkipMountainTop and (elapsed >= 1.92 or (elapsed >= 1.75 and vel.Y < -10 and cur.Y < 245)) then
-					local upgPos, upgIdx, upgFinal = pickMidAirGlideTarget(cur, waypoint, stepIdx, finalDest, path, tool)
-					if upgPos and upgIdx and upgIdx > stepIdx then
-						hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
-						setGliderState(true)
-						return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+				-- Right at V4 FPS-invariant apex zone (s=0.72..0.85, Y~248-250): snap Glider open if a clear shot past Mountain Top opens up
+				if wantSkipMountainTop and (s >= 0.75 or (s >= 0.65 and vel.Y <= 8)) then
+					if s > 0.85 then
+						wantSkipMountainTop = false
+					elseif now - lastApexCheck >= 0.08 then
+						lastApexCheck = now
+						local upgPos, upgIdx, upgFinal = pickMidAirGlideTarget(cur, waypoint, stepIdx, finalDest, path, tool)
+						if upgPos and upgIdx and upgIdx > stepIdx then
+							local udx, udz = upgPos.X - cur.X, upgPos.Z - cur.Z
+							local uhd = math.sqrt(udx * udx + udz * udz)
+							if uhd > 1 then
+								hum:Move(Vector3.new(udx / uhd, 0, udz / uhd), false)
+							end
+							setGliderState(true)
+							return runGlideFlight(upgPos, upgIdx, upgFinal, 6.0, finalDest, path, tool, upgFinal, "Cannon Glide > ")
+						end
 					end
-					wantSkipMountainTop = false
 				end
 
 				-- Final descent onto Mountain Top: steer straight toward our actual Mountain Top goal if close
-				if elapsed >= 2.05 then
+				if s >= 0.86 then
 					local landGoal = waypoint
 					if finalDest and Vector3.new(finalDest.X - waypoint.X, 0, finalDest.Z - waypoint.Z).Magnitude <= 65 and math.abs(finalDest.Y - waypoint.Y) <= 15 then
 						landGoal = finalDest
@@ -12636,7 +12664,7 @@ do
 					hum:MoveTo(Vector3.new(landGoal.X, cur.Y, landGoal.Z))
 				end
 
-				if elapsed >= 1.50 and not isAirborne(hum) then
+				if (s >= 0.92 or elapsed >= 1.50) and not isAirborne(hum) then
 					break
 				end
 				if not RunService.Heartbeat:Wait() then
@@ -12660,7 +12688,8 @@ do
 
 			local tool = gNav.getTool()
 			local total = type(path) == "table" and #path or 0
-			local maxArc = (launcherFlightDur[toyName] or 2.2) - (alreadyAirborne and 0.08 or 0)
+			local arc = launcherArcs[toyName]
+			local maxArc = (arc and arc.maxDur) or 2.6
 			local airStart = os.clock()
 			local primed = false
 			local primeTries = 0
@@ -12676,8 +12705,9 @@ do
 				local now = os.clock()
 				local elapsed = now - airStart
 				local cur = root.Position
+				local s = getLauncherProgress(toyName, cur) or 0
 
-				if tool and cfg.vars.glidershortcuts and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.05) and elapsed >= 0.12 and isAirborne(hum) then
+				if tool and cfg.vars.glidershortcuts and not primed and primeTries < 2 and (now - lastPrimeAt >= 0.04) and elapsed >= 0.06 and isAirborne(hum) then
 					primeTries += 1
 					lastPrimeAt = now
 					if primeCannonJump() then
@@ -12685,18 +12715,22 @@ do
 					end
 				end
 
-				-- Mid-flight dynamic Glider upgrade if we can skip past the default cannon landing directly toward finalDest!
-				if tool and cfg.vars.glidershortcuts and waypoint and elapsed >= 0.35 and (now - lastUpgCheck >= 0.12) and type(stepIdx) == "number" and stepIdx < total then
+				-- Mid-flight dynamic Glider upgrade if we can skip past the default cannon landing directly toward finalDest
+				if tool and cfg.vars.glidershortcuts and waypoint and (s >= 0.25 or elapsed >= 0.30) and (now - lastUpgCheck >= 0.12) and type(stepIdx) == "number" and stepIdx < total then
 					lastUpgCheck = now
 					local upgPos, upgIdx, upgFinal = pickMidAirGlideTarget(cur, waypoint, stepIdx, finalDest, path, tool)
 					if upgPos and upgIdx and upgIdx > stepIdx and cur.Y > upgPos.Y + 14 then
-						hum:MoveTo(Vector3.new(upgPos.X, cur.Y, upgPos.Z))
+						local udx, udz = upgPos.X - cur.X, upgPos.Z - cur.Z
+						local uhd = math.sqrt(udx * udx + udz * udz)
+						if uhd > 1 then
+							hum:Move(Vector3.new(udx / uhd, 0, udz / uhd), false)
+						end
 						setGliderState(true)
 						return runGlideFlight(upgPos, upgIdx, upgFinal, 5.5, finalDest, path, tool, upgFinal, "Cannon Glide > ")
 					end
 				end
 
-				if elapsed >= 0.45 and not isAirborne(hum) then
+				if (s >= 0.90 or elapsed >= 0.45) and not isAirborne(hum) then
 					break
 				end
 				if not RunService.Heartbeat:Wait() then
@@ -13502,73 +13536,73 @@ do
 		end
 	end
 
-	-- Live-server calibrated Red Cannon + Glider split timings (verified against exact 3D OBB + recorded server flight T=2.86s, Apex Y=250 @ 1.91s)
+	-- V4 4-stud multi-layer heightmap & 60-120Hz FPS-invariant spatial progress s splits (Red Cannon pad->land len=621.2st, Apex Y=249.9 @ s=0.791)
 	handlers["Pineapple Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.15, waypoint, 5.2, Vector3.new(0, 0, 20), to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.900, waypoint, 5.0, Vector3.new(0, 0, 20), to, path, stepIdx)
 	end
 
 	handlers["Stump Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.20, waypoint, 7.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.900, waypoint, 7.3, nil, to, path, stepIdx)
 	end
 
 	handlers["Treat Dispenser"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(2.15, waypoint, 4.0, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.900, waypoint, 4.0, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Badge Guild"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.00, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.463, waypoint, 6.6, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Cactus Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.15, waypoint, 4.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.402, waypoint, 5.3, nil, to, path, stepIdx)
 	end
 
 	handlers["Honey Bee"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.60, waypoint, 7.8, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.683, waypoint, 7.8, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Mythic Meteor Shower"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.45, waypoint, 6.5, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.664, waypoint, 6.8, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pine Tree Forest"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.15, waypoint, 6.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.513, waypoint, 7.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Polar Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.45, waypoint, 3.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.610, waypoint, 3.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Pumpkin Patch"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.55, waypoint, 5.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.463, waypoint, 6.2, nil, to, path, stepIdx)
 	end
 
 	handlers["Rose Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.45, waypoint, 3.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.212, waypoint, 4.3, nil, to, path, stepIdx)
 	end
 
 	handlers["20BeeGate"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.75, waypoint, 6.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.349, waypoint, 6.5, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Bamboo Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.65, waypoint, 3.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.717, waypoint, 4.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue Flower Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.10, waypoint, 4.8, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.536, waypoint, 5.0, nil, to, path, stepIdx)
 	end
 
 	handlers["Blue HQ"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.20, waypoint, 6.0, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.536, waypoint, 6.4, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Brown Bear"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.05, waypoint, 7.2, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.485, waypoint, 7.6, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Clover Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.85, waypoint, 5.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.349, waypoint, 6.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Mountain Top Field"] = function(waypoint, to, path, stepIdx)
@@ -13576,40 +13610,40 @@ do
 	end
 
 	handlers["Spider Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.30, waypoint, 3.2, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.683, waypoint, 2.1, nil, to, path, stepIdx)
 	end
 
 	handlers["Star Hall"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(0.80, waypoint, 5.5, nil, to, path, stepIdx, { precision = true })
+		return state.gliderNav.cannonGlide(0.402, waypoint, 5.7, nil, to, path, stepIdx, { precision = true })
 	end
 
 	handlers["Strawberry Field"] = function(waypoint, to, path, stepIdx)
-		return state.gliderNav.cannonGlide(1.00, waypoint, 3.5, nil, to, path, stepIdx)
+		return state.gliderNav.cannonGlide(0.442, waypoint, 3.9, nil, to, path, stepIdx)
 	end
 
-	-- Live-server 3D-verified Yellow Cannon / Blue Cannon / Slingshot + Glider mid-air split routes
+	-- V4 4-stud multi-layer heightmap verified Yellow Cannon / Blue Cannon / Slingshot spatial progress s splits
 	local extraLauncherSplits = {
-		YC_Clover     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 3.8, false },
-		YC_Bamboo     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 3.2, false },
-		YC_BlueFlower = { "Yellow Cannon", "Fire the Yellow Cannon", 0.30, 2.8, false },
-		YC_Spider     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.50, 5.1, false },
-		YC_Mushroom   = { "Yellow Cannon", "Fire the Yellow Cannon", 1.05, 3.8, false },
-		YC_Strawberry = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 6.2, false },
-		YC_StarHall   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.85, 4.3, true },
-		YC_Sunflower  = { "Yellow Cannon", "Fire the Yellow Cannon", 1.60, 4.2, false },
-		BC_Bamboo     = { "Blue Cannon",   "Fire the Blue Cannon",   0.95, 5.0, false },
-		BC_BlueFlower = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 3.2, false },
-		BC_BlueHQ     = { "Blue Cannon",   "Fire the Blue Cannon",   1.65, 3.8, true },
-		BC_BrownBear  = { "Blue Cannon",   "Fire the Blue Cannon",   1.80, 3.9, true },
-		BC_Spider     = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 4.1, false },
-		BC_Mushroom   = { "Blue Cannon",   "Fire the Blue Cannon",   0.45, 2.6, false },
-		BC_Dandelion  = { "Blue Cannon",   "Fire the Blue Cannon",   0.75, 3.6, false },
-		BC_20BeeGate  = { "Blue Cannon",   "Fire the Blue Cannon",   1.15, 6.3, true },
-		BC_StarHall   = { "Blue Cannon",   "Fire the Blue Cannon",   1.35, 4.0, true },
-		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.50, 2.6, false },
-		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      1.30, 3.9, false },
-		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.30, 4.7, false },
-		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.35, 4.5, false },
+		YC_Clover     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.403, 3.5, false },
+		YC_Bamboo     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.235, 2.9, false },
+		YC_BlueFlower = { "Yellow Cannon", "Fire the Yellow Cannon", 0.334, 2.1, false },
+		YC_Spider     = { "Yellow Cannon", "Fire the Yellow Cannon", 0.376, 4.8, false },
+		YC_Mushroom   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.716, 3.5, false },
+		YC_Strawberry = { "Yellow Cannon", "Fire the Yellow Cannon", 0.743, 5.6, false },
+		YC_StarHall   = { "Yellow Cannon", "Fire the Yellow Cannon", 0.626, 3.9, true },
+		YC_Sunflower  = { "Yellow Cannon", "Fire the Yellow Cannon", 0.743, 4.6, false },
+		BC_Bamboo     = { "Blue Cannon",   "Fire the Blue Cannon",   0.653, 4.6, false },
+		BC_BlueFlower = { "Blue Cannon",   "Fire the Blue Cannon",   0.800, 2.9, false },
+		BC_BlueHQ     = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 3.7, true },
+		BC_BrownBear  = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 4.2, true },
+		BC_Spider     = { "Blue Cannon",   "Fire the Blue Cannon",   0.315, 3.9, false },
+		BC_Mushroom   = { "Blue Cannon",   "Fire the Blue Cannon",   0.402, 2.1, false },
+		BC_Dandelion  = { "Blue Cannon",   "Fire the Blue Cannon",   0.483, 3.4, false },
+		BC_20BeeGate  = { "Blue Cannon",   "Fire the Blue Cannon",   0.520, 6.6, true },
+		BC_StarHall   = { "Blue Cannon",   "Fire the Blue Cannon",   0.855, 3.6, true },
+		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.612, 1.9, false },
+		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      0.888, 3.7, false },
+		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.357, 4.4, false },
+		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.476, 4.6, false },
 	}
 	for splitLbl, spec in pairs(extraLauncherSplits) do
 		handlers[splitLbl] = function(waypoint, to, path, stepIdx)
@@ -46367,7 +46401,7 @@ do
 		[3431] = Vector3.new(152, 231, -450),
 		[3432] = Vector3.new(163, 231, -444),
 		[3433] = Vector3.new(173, 241, -429),
-		[3434] = Vector3.new(182, 241, -422),
+		[3434] = Vector3.new(184, 241, -417),
 		[3435] = Vector3.new(187, 248, -398),
 		[3436] = Vector3.new(187, 248, -387),
 		[3437] = Vector3.new(186, 256, -368),
