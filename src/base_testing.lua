@@ -24604,15 +24604,24 @@ if BlenderCommand then
 					-- Walk/Glide via pathfinder; even if goTo ends 10-34 st off-mesh (pillar/ledge/niche), run local walk+jump final approach
 					pcall(goTo, pos, "Treasure: " .. tostring(info.name))
 					if inst.Parent and b26.isTreasureVisible(inst) and distanceTo(pos) <= 34 then
+						local gNavT = state.gliderNav
+						local hum0 = getHumanoid()
+						local prevAutoJumpT = hum0 and hum0.AutoJumpEnabled or false
+						if hum0 then
+							pcall(function() hum0.AutoJumpEnabled = false end)
+						end
 						local touchStart = os.clock()
 						local lastTryPos = getRootPart() and getRootPart().Position or nil
 						local lastProgAt = touchStart
 						local lastJumpAt = 0
-						while inst.Parent and b26.isTreasureVisible(inst) and not state.break1 and os.clock() - touchStart < 3.5 do
+						while inst.Parent and b26.isTreasureVisible(inst) and not state.break1 and os.clock() - touchStart < 4.5 do
 							local hum = getHumanoid()
 							local root = getRootPart()
 							if not hum or not root or hum.Health == 0 then
 								break
+							end
+							if gNavT and gNavT.hasActiveGlider and gNavT.hasActiveGlider() then
+								pcall(gNavT.setGliderState, false)
 							end
 							hum:MoveTo(pos)
 							local cur = root.Position
@@ -24627,6 +24636,9 @@ if BlenderCommand then
 								disableJumpRequests()
 							end
 							RunService.Heartbeat:Wait()
+						end
+						if hum0 and hum0.Parent then
+							pcall(function() hum0.AutoJumpEnabled = prevAutoJumpT end)
 						end
 					end
 

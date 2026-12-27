@@ -286,9 +286,20 @@
 			end
 
 			local hum = getHumanoid()
-			-- If the very next step fires a Cannon/Slingshot, walk straight onto the open Platform pad center (avoids bumping cannon wheels/barrel!)
+			-- Look up to 2 steps ahead for a Cannon/Slingshot launch: if already standing on its open Platform circle, fire immediately (0s delay, no wheel snagging!)
 			local nextStepLbl = stepIdx < totalSteps and path[stepIdx + 1].Label or nil
-			local upcomingLauncher = (waypoint.Label == "") and getLauncherToyForLabel(nextStepLbl) or nil
+			local upcomingLauncher, launcherStepIdx = nil, nil
+			if waypoint.Label == "" then
+				local l1 = getLauncherToyForLabel(nextStepLbl)
+				if l1 then
+					upcomingLauncher, launcherStepIdx = l1, stepIdx + 1
+				elseif (nextStepLbl or "") == "" and (stepIdx + 2) <= totalSteps then
+					local l2 = getLauncherToyForLabel(path[stepIdx + 2].Label)
+					if l2 then
+						upcomingLauncher, launcherStepIdx = l2, stepIdx + 2
+					end
+				end
+			end
 			local walkGoalPos = waypoint.Position
 			if upcomingLauncher then
 				local lToy = workspace.Toys and workspace.Toys:FindFirstChild(upcomingLauncher)
@@ -298,10 +309,10 @@
 					local curL = getRootPart().Position
 					local dPadXZ = Vector3.new(pPos.X - curL.X, 0, pPos.Z - curL.Z).Magnitude
 					if dPadXZ <= 10.5 and math.abs(pPos.Y - curL.Y) <= 6.5 then
-						stepIdx += 1
+						stepIdx = launcherStepIdx
 						continue
 					end
-					if Vector3.new(pPos.X - waypoint.Position.X, 0, pPos.Z - waypoint.Position.Z).Magnitude <= 16 then
+					if Vector3.new(pPos.X - waypoint.Position.X, 0, pPos.Z - waypoint.Position.Z).Magnitude <= 22 then
 						walkGoalPos = Vector3.new(pPos.X, pPos.Y + 2, pPos.Z)
 					end
 				end
@@ -1029,6 +1040,8 @@
 		local isSteepWallClimb = dy0 > 14
 
 		-- Simultaneous persistent lookahead MoveTo + native jump (ControlModule:OnRenderStepped never wipes MoveTo; ZERO Glider on Night Moon Platforms)
+		local prevAutoJump = hum.AutoJumpEnabled
+		pcall(function() hum.AutoJumpEnabled = false end)
 		if initHd > 0.1 then
 			hum:MoveTo(Vector3.new(root.Position.X + (dx0 / initHd) * 30, root.Position.Y, root.Position.Z + (dz0 / initHd) * 30))
 		else
@@ -1089,6 +1102,7 @@
 		if gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() then
 			gNav.setGliderState(false)
 		end
+		pcall(function() hum.AutoJumpEnabled = prevAutoJump end)
 		root = getRootPart()
 		if root and hum.Health > 0 then
 			hum:MoveTo(root.Position)
