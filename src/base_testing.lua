@@ -39217,7 +39217,7 @@ discord.updateKey(n)
 						state.gliderNav.setPaths(n)
 					end
 				end, "vars", "glidershortcuts", {
-					Tooltip = "Adds 44 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, Polar Bear, 35-Zone/Coconut -> Red Cannon, MTop -> Stump)\nplus valley/slope glides, fall-to-glide catch, mid-air upgrades & controlled landings.",
+					Tooltip = "Adds 36 verified open-air downhill Glider edges (live 3D raycast checked)\n(e.g. Rose <-> Strawberry, Polar Bear, 35-Zone/Coconut -> Red Cannon, MTop -> Stump)\nplus valley/slope glides, fall-to-glide catch, mid-air upgrades & controlled landings.",
 				})
 
 				gliderHopSwitch = Movement.AddSwitch("Glider Hop (Flat Walk)", nil, "vars", "gliderhop", {

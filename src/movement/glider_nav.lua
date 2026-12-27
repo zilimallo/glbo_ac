@@ -8,6 +8,7 @@
 		local lastValleyGlideAt = 0
 		local lastFallCatchAt = 0
 		local failedGlideSpots = {}
+		local failedGlideEdges = {}
 		local cachedCtrlChar, cachedCtrlFn = nil, nil
 
 		local function markFailedGlideSpot(pos)
@@ -20,7 +21,7 @@
 					table.remove(failedGlideSpots, i)
 				end
 			end
-			table.insert(failedGlideSpots, { pos = pos, untilT = nowC + 18 })
+			table.insert(failedGlideSpots, { pos = pos, untilT = nowC + 25 })
 		end
 
 		local function isNearFailedGlideSpot(pos)
@@ -39,29 +40,59 @@
 			return false
 		end
 
-		-- 44 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
+		local function markFailedGlideEdge(fromPos, toPos)
+			if not fromPos or not toPos then
+				return
+			end
+			local nowC = os.clock()
+			for i = #failedGlideEdges, 1, -1 do
+				if nowC >= failedGlideEdges[i].untilT then
+					table.remove(failedGlideEdges, i)
+				end
+			end
+			table.insert(failedGlideEdges, { a = fromPos, b = toPos, untilT = nowC + 45 })
+		end
+
+		local function isFailedGlideEdge(fromPos, toPos)
+			if not fromPos or not toPos then
+				return false
+			end
+			local nowC = os.clock()
+			for i = #failedGlideEdges, 1, -1 do
+				local entry = failedGlideEdges[i]
+				if nowC >= entry.untilT then
+					table.remove(failedGlideEdges, i)
+				elseif (fromPos - entry.a).Magnitude <= 16 and (toPos - entry.b).Magnitude <= 20 then
+					return true
+				end
+			end
+			return false
+		end
+
+		gNav.markFailedGlideSpot = markFailedGlideSpot
+		gNav.isNearFailedGlideSpot = isNearFailedGlideSpot
+		gNav.markFailedGlideEdge = markFailedGlideEdge
+		gNav.isFailedGlideEdge = isFailedGlideEdge
+
+		-- 36 verified 1-way open-air downhill Glide shortcuts across BSS (also live-checked via 3D raycast inside findPath)
 		gNav.links = {
 			[3257] = { [2510] = "Glide", [2519] = "Glide", [2673] = "Glide" }, -- Red HQ slope -> Strawberry S (clears 3293), Sunflower
 			[3261] = { [2510] = "Glide", [3293] = "Glide" }, -- Red HQ ridge -> Strawberry S, Strawberry/Spider ledge
 			[3292] = { [2699] = "Glide", [1205] = "Glide" }, -- Strawberry Blue Ramp mid -> Sunflower E / Mushroom (clears Gingerbread House east)
-			[3293] = { [2640] = "Glide", [2641] = "Glide", [2625] = "Glide" }, -- Strawberry Blue Ramp top -> Sunflower W/Mid near Rose jump (clears Gingerbread & Red HQ)
+			[3293] = { [2640] = "Glide", [2641] = "Glide", [2625] = "Glide" }, -- Strawberry Blue Ramp top -> Sunflower W/Mid near Rose jump
 			[3265] = { [1867] = "Glide", [1888] = "Glide" }, -- 15-Bee above Rose -> Rose NW/N
 			[3279] = { [1891] = "Glide" }, -- Red HQ roof -> Rose center
 			[3243] = { [2679] = "Glide" }, -- Rose SE ledge -> Sunflower S / Hive
-			[3284] = { [1867] = "Glide" }, -- 15-Bee Ridge -> Rose
-			[624]  = { [2428] = "Glide" }, -- Cactus East -> Spider
-			[543]  = { [2508] = "Glide" }, -- Cactus South -> Strawberry
-			[576]  = { [2524] = "Glide" }, -- Cactus -> Strawberry
-			[2991] = { [64] = "Glide", [326] = "Glide" }, -- Pineapple South -> Bamboo, Blue Flower
+			[543]  = { [2508] = "Glide" }, -- Cactus South edge -> Strawberry
+			[2991] = { [64] = "Glide" }, -- Pineapple South -> Bamboo
 			[2910] = { [326] = "Glide" }, -- Pineapple South2 -> Blue Flower
 			[3077] = { [3000] = "Glide" }, -- Stump West -> Pineapple East
 			[661]  = { [326] = "Glide" }, -- Clover North -> Blue Flower
-			[3171] = { [2428] = "Glide", [2524] = "Glide", [576] = "Glide", [64] = "Glide" }, -- Polar Bear cliff -> Spider, Strawberry, Cactus, Bamboo
-			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus
-			[3414] = { [3077] = "Glide", [2556] = "Glide" }, -- Mountain Top East high rim -> Stump West / Stump NW (clears Pineapple & Stump wall)
-			[3417] = { [1727] = "Glide" }, -- Mountain Top East -> Pineapple
+			[3171] = { [2428] = "Glide", [2524] = "Glide", [576] = "Glide" }, -- Polar Bear cliff -> Spider, Strawberry, Cactus
+			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus (live raycast verified)
+			[3414] = { [3077] = "Glide", [2556] = "Glide", [3000] = "Glide" }, -- Mountain Top East high rim -> Stump West / Stump NW / Pineapple East
 			[3174] = { [2428] = "Glide", [2524] = "Glide", [64] = "Glide", [326] = "Glide", [685] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide" }, -- Mountain Top South -> Spider, Strawberry, Bamboo, Blue Flower, Clover, Mushroom, Dandelion, Hive
-			[3629] = { [1871] = "Glide", [2673] = "Glide", [2798] = "Glide" }, -- 35-Zone Cliff -> Rose, Sunflower, Red Cannon
+			[3629] = { [2798] = "Glide" }, -- 35-Zone Cliff -> Red Cannon
 			[841]  = { [2250] = "Glide", [2798] = "Glide" }, -- Coconut North -> Hive, Red Cannon
 			[1482] = { [837] = "Glide" }, -- Pepper East -> Coconut
 		}
@@ -883,6 +914,7 @@
 			local goalXZ = (endPos and outPos) and Vector3.new(outPos.X - endPos.X, 0, outPos.Z - endPos.Z).Magnitude or 999
 			if not state.break1 and hum.Health > 0 and (progXZ < 16 or goalXZ > 26) then
 				markFailedGlideSpot(launchStartPos)
+				markFailedGlideEdge(launchStartPos, outPos or toPos)
 				lastValleyGlideAt = os.clock() + 3.5
 			else
 				lastValleyGlideAt = os.clock()

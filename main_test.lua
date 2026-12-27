@@ -10038,7 +10038,7 @@ local function isBlockedStartNode(pos)
 	return false
 end
 
-local function findPath(from, to, useCannon, nodes, links)
+local function findPath(from, to, useCannon, nodes, links, noGlide)
 	local nodePositions = nodes or pathNodes
 	local nodeLinks = links or pathLinks
 	local startNode = nil
@@ -10109,7 +10109,7 @@ local function findPath(from, to, useCannon, nodes, links)
 	if not startNode or not goalNode then
 		return
 	end
-	local glideTool = (cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
+	local glideTool = (not noGlide and cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
 	local walkSpd = glideTool and math.max(18, getHumanoid().WalkSpeed) or 28
 	local hScale = glideTool and math.min(1, walkSpd / glideTool.speed) or 1
 	local magnitude = (to - from).magnitude * hScale
@@ -10164,9 +10164,16 @@ local function findPath(from, to, useCannon, nodes, links)
 					if not glideTool then
 						continue
 					end
+					if state.gliderNav and ((state.gliderNav.isNearFailedGlideSpot and state.gliderNav.isNearFailedGlideSpot(currentPosition))
+						or (state.gliderNav.isFailedGlideEdge and state.gliderNav.isFailedGlideEdge(currentPosition, neighborPosition))) then
+						continue
+					end
 					local gDxz = Vector3.new(neighborPosition.X - currentPosition.X, 0, neighborPosition.Z - currentPosition.Z).Magnitude
 					local gDy = currentPosition.Y - neighborPosition.Y
 					if gDy < 12 or gDxz > (gDy + 7) * glideTool.ratio then
+						continue
+					end
+					if state.gliderNav and state.gliderNav.isAirCorridorClear and not state.gliderNav.isAirCorridorClear(currentPosition, neighborPosition, glideTool.ratio * 0.90, 6.0) then
 						continue
 					end
 					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18
@@ -11301,6 +11308,7 @@ do
 		local lastValleyGlideAt = 0
 		local lastFallCatchAt = 0
 		local failedGlideSpots = {}
+		local failedGlideEdges = {}
 		local cachedCtrlChar, cachedCtrlFn = nil, nil
 
 		local function markFailedGlideSpot(pos)
@@ -11313,7 +11321,7 @@ do
 					table.remove(failedGlideSpots, i)
 				end
 			end
-			table.insert(failedGlideSpots, { pos = pos, untilT = nowC + 18 })
+			table.insert(failedGlideSpots, { pos = pos, untilT = nowC + 25 })
 		end
 
 		local function isNearFailedGlideSpot(pos)
@@ -11332,29 +11340,59 @@ do
 			return false
 		end
 
-		-- 44 verified 1-way downhill Glide shortcuts across BSS (works even with Destroy Decorations ON)
+		local function markFailedGlideEdge(fromPos, toPos)
+			if not fromPos or not toPos then
+				return
+			end
+			local nowC = os.clock()
+			for i = #failedGlideEdges, 1, -1 do
+				if nowC >= failedGlideEdges[i].untilT then
+					table.remove(failedGlideEdges, i)
+				end
+			end
+			table.insert(failedGlideEdges, { a = fromPos, b = toPos, untilT = nowC + 45 })
+		end
+
+		local function isFailedGlideEdge(fromPos, toPos)
+			if not fromPos or not toPos then
+				return false
+			end
+			local nowC = os.clock()
+			for i = #failedGlideEdges, 1, -1 do
+				local entry = failedGlideEdges[i]
+				if nowC >= entry.untilT then
+					table.remove(failedGlideEdges, i)
+				elseif (fromPos - entry.a).Magnitude <= 16 and (toPos - entry.b).Magnitude <= 20 then
+					return true
+				end
+			end
+			return false
+		end
+
+		gNav.markFailedGlideSpot = markFailedGlideSpot
+		gNav.isNearFailedGlideSpot = isNearFailedGlideSpot
+		gNav.markFailedGlideEdge = markFailedGlideEdge
+		gNav.isFailedGlideEdge = isFailedGlideEdge
+
+		-- 36 verified 1-way open-air downhill Glide shortcuts across BSS (also live-checked via 3D raycast inside findPath)
 		gNav.links = {
 			[3257] = { [2510] = "Glide", [2519] = "Glide", [2673] = "Glide" }, -- Red HQ slope -> Strawberry S (clears 3293), Sunflower
 			[3261] = { [2510] = "Glide", [3293] = "Glide" }, -- Red HQ ridge -> Strawberry S, Strawberry/Spider ledge
 			[3292] = { [2699] = "Glide", [1205] = "Glide" }, -- Strawberry Blue Ramp mid -> Sunflower E / Mushroom (clears Gingerbread House east)
-			[3293] = { [2640] = "Glide", [2641] = "Glide", [2625] = "Glide" }, -- Strawberry Blue Ramp top -> Sunflower W/Mid near Rose jump (clears Gingerbread & Red HQ)
+			[3293] = { [2640] = "Glide", [2641] = "Glide", [2625] = "Glide" }, -- Strawberry Blue Ramp top -> Sunflower W/Mid near Rose jump
 			[3265] = { [1867] = "Glide", [1888] = "Glide" }, -- 15-Bee above Rose -> Rose NW/N
 			[3279] = { [1891] = "Glide" }, -- Red HQ roof -> Rose center
 			[3243] = { [2679] = "Glide" }, -- Rose SE ledge -> Sunflower S / Hive
-			[3284] = { [1867] = "Glide" }, -- 15-Bee Ridge -> Rose
-			[624]  = { [2428] = "Glide" }, -- Cactus East -> Spider
-			[543]  = { [2508] = "Glide" }, -- Cactus South -> Strawberry
-			[576]  = { [2524] = "Glide" }, -- Cactus -> Strawberry
-			[2991] = { [64] = "Glide", [326] = "Glide" }, -- Pineapple South -> Bamboo, Blue Flower
+			[543]  = { [2508] = "Glide" }, -- Cactus South edge -> Strawberry
+			[2991] = { [64] = "Glide" }, -- Pineapple South -> Bamboo
 			[2910] = { [326] = "Glide" }, -- Pineapple South2 -> Blue Flower
 			[3077] = { [3000] = "Glide" }, -- Stump West -> Pineapple East
 			[661]  = { [326] = "Glide" }, -- Clover North -> Blue Flower
-			[3171] = { [2428] = "Glide", [2524] = "Glide", [576] = "Glide", [64] = "Glide" }, -- Polar Bear cliff -> Spider, Strawberry, Cactus, Bamboo
-			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus
-			[3414] = { [3077] = "Glide", [2556] = "Glide" }, -- Mountain Top East high rim -> Stump West / Stump NW (clears Pineapple & Stump wall)
-			[3417] = { [1727] = "Glide" }, -- Mountain Top East -> Pineapple
+			[3171] = { [2428] = "Glide", [2524] = "Glide", [576] = "Glide" }, -- Polar Bear cliff -> Spider, Strawberry, Cactus
+			[3412] = { [570] = "Glide", [576] = "Glide" }, -- Mountain Top West -> Pumpkin, Cactus (live raycast verified)
+			[3414] = { [3077] = "Glide", [2556] = "Glide", [3000] = "Glide" }, -- Mountain Top East high rim -> Stump West / Stump NW / Pineapple East
 			[3174] = { [2428] = "Glide", [2524] = "Glide", [64] = "Glide", [326] = "Glide", [685] = "Glide", [1260] = "Glide", [893] = "Glide", [2250] = "Glide" }, -- Mountain Top South -> Spider, Strawberry, Bamboo, Blue Flower, Clover, Mushroom, Dandelion, Hive
-			[3629] = { [1871] = "Glide", [2673] = "Glide", [2798] = "Glide" }, -- 35-Zone Cliff -> Rose, Sunflower, Red Cannon
+			[3629] = { [2798] = "Glide" }, -- 35-Zone Cliff -> Red Cannon
 			[841]  = { [2250] = "Glide", [2798] = "Glide" }, -- Coconut North -> Hive, Red Cannon
 			[1482] = { [837] = "Glide" }, -- Pepper East -> Coconut
 		}
@@ -12176,6 +12214,7 @@ do
 			local goalXZ = (endPos and outPos) and Vector3.new(outPos.X - endPos.X, 0, outPos.Z - endPos.Z).Magnitude or 999
 			if not state.break1 and hum.Health > 0 and (progXZ < 16 or goalXZ > 26) then
 				markFailedGlideSpot(launchStartPos)
+				markFailedGlideEdge(launchStartPos, outPos or toPos)
 				lastValleyGlideAt = os.clock() + 3.5
 			else
 				lastValleyGlideAt = os.clock()
@@ -12823,9 +12862,33 @@ do
 		local totalSteps = #path
 		local stepIdx = 1
 		local lastMidGlideAt = 0
+		local travelStart = os.clock()
+		local replanCount = 0
+
+		local function tryReplanFrom(pos)
+			replanCount += 1
+			if replanCount > 6 then
+				return false
+			end
+			-- After 3 replans in one trip, disable A* Glide links on the replan so we walk cleanly on foot
+			local newPath = findPath(pos, to, cannon, nil, nil, replanCount >= 3)
+			if newPath and #newPath > 0 then
+				path = newPath
+				totalSteps = #path
+				stepIdx = 1
+				return true
+			end
+			return false
+		end
+
 		while stepIdx <= totalSteps do
 			local waypoint = path[stepIdx]
 			if not (not state.break1 and getHumanoid().Health ~= 0) then
+				break
+			end
+			if os.clock() - travelStart > 90 then
+				logger.warn("travelTo timeout (>90s) — aborting stuck route")
+				stopMovement()
 				break
 			end
 
@@ -12852,21 +12915,15 @@ do
 								stepIdx = effIdx >= totalSteps and totalSteps or (effIdx + 1)
 								continue
 							end
-							local newPath = findPath(curAfter, to, cannon)
-							if newPath and #newPath > 0 then
-								path = newPath
-								totalSteps = #path
-								stepIdx = 1
+							if tryReplanFrom(curAfter) then
 								continue
 							end
 						elseif dXZ > 28 or dY > 12 then
-							local newPath = findPath(curAfter, to, cannon)
-							if newPath and #newPath > 0 then
-								path = newPath
-								totalSteps = #path
-								stepIdx = 1
+							if tryReplanFrom(curAfter) then
 								continue
 							end
+							stopMovement()
+							break
 						end
 					end
 				end
@@ -12893,11 +12950,7 @@ do
 						if distanceTo(to) <= 10 then
 							break
 						end
-						local newPath = findPath(getRootPart().Position, to, cannon)
-						if newPath and #newPath > 0 then
-							path = newPath
-							totalSteps = #path
-							stepIdx = 1
+						if tryReplanFrom(getRootPart().Position) then
 							continue
 						end
 					end
@@ -12927,11 +12980,7 @@ do
 							stepIdx = effVIdx >= totalSteps and totalSteps or (effVIdx + 1)
 							continue
 						end
-						local newPath = findPath(curAfterV, to, cannon)
-						if newPath and #newPath > 0 then
-							path = newPath
-							totalSteps = #path
-							stepIdx = 1
+						if tryReplanFrom(curAfterV) then
 							continue
 						end
 					end
@@ -13136,11 +13185,7 @@ do
 						continue
 					end
 				end
-				local newPath = findPath(getRootPart().Position, to, cannon)
-				if newPath and #newPath > 0 then
-					path = newPath
-					totalSteps = #path
-					stepIdx = 1
+				if tryReplanFrom(getRootPart().Position) then
 					continue
 				end
 			end
@@ -13312,7 +13357,20 @@ do
 		if not tool or not root then
 			return stepIdx, waypoint
 		end
-		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
+		local cur = root.Position
+		-- Verify live 3D clearance & edge blacklist right before takeoff so blocked cliffs never trigger a jump loop
+		if (state.gliderNav.isNearFailedGlideSpot and state.gliderNav.isNearFailedGlideSpot(cur))
+			or (state.gliderNav.isFailedGlideEdge and state.gliderNav.isFailedGlideEdge(cur, waypoint))
+			or (state.gliderNav.isAirCorridorClear and not state.gliderNav.isAirCorridorClear(cur, waypoint, tool.ratio * 0.90, 6.0)) then
+			if state.gliderNav.markFailedGlideSpot then
+				state.gliderNav.markFailedGlideSpot(cur)
+			end
+			if state.gliderNav.markFailedGlideEdge then
+				state.gliderNav.markFailedGlideEdge(cur, waypoint)
+			end
+			return stepIdx, waypoint
+		end
+		local hd = Vector3.new(waypoint.X - cur.X, 0, waypoint.Z - cur.Z).Magnitude
 		local gTime = 0.72 + hd / tool.speed
 		return state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name, true, to, path, stepIdx)
 	end
@@ -79540,7 +79598,7 @@ discord.updateKey(n)
 						state.gliderNav.setPaths(n)
 					end
 				end, "vars", "glidershortcuts", {
-					Tooltip = "Adds 44 optimal downhill Glider edges to A* graph\n(e.g. Rose <-> Strawberry, Polar Bear, 35-Zone/Coconut -> Red Cannon, MTop -> Stump)\nplus valley/slope glides, fall-to-glide catch, mid-air upgrades & controlled landings.",
+					Tooltip = "Adds 36 verified open-air downhill Glider edges (live 3D raycast checked)\n(e.g. Rose <-> Strawberry, Polar Bear, 35-Zone/Coconut -> Red Cannon, MTop -> Stump)\nplus valley/slope glides, fall-to-glide catch, mid-air upgrades & controlled landings.",
 				})
 
 				gliderHopSwitch = Movement.AddSwitch("Glider Hop (Flat Walk)", nil, "vars", "gliderhop", {

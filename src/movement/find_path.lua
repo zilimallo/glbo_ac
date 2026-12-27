@@ -25,7 +25,7 @@ local function isBlockedStartNode(pos)
 	return false
 end
 
-local function findPath(from, to, useCannon, nodes, links)
+local function findPath(from, to, useCannon, nodes, links, noGlide)
 	local nodePositions = nodes or pathNodes
 	local nodeLinks = links or pathLinks
 	local startNode = nil
@@ -96,7 +96,7 @@ local function findPath(from, to, useCannon, nodes, links)
 	if not startNode or not goalNode then
 		return
 	end
-	local glideTool = (cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
+	local glideTool = (not noGlide and cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
 	local walkSpd = glideTool and math.max(18, getHumanoid().WalkSpeed) or 28
 	local hScale = glideTool and math.min(1, walkSpd / glideTool.speed) or 1
 	local magnitude = (to - from).magnitude * hScale
@@ -151,9 +151,16 @@ local function findPath(from, to, useCannon, nodes, links)
 					if not glideTool then
 						continue
 					end
+					if state.gliderNav and ((state.gliderNav.isNearFailedGlideSpot and state.gliderNav.isNearFailedGlideSpot(currentPosition))
+						or (state.gliderNav.isFailedGlideEdge and state.gliderNav.isFailedGlideEdge(currentPosition, neighborPosition))) then
+						continue
+					end
 					local gDxz = Vector3.new(neighborPosition.X - currentPosition.X, 0, neighborPosition.Z - currentPosition.Z).Magnitude
 					local gDy = currentPosition.Y - neighborPosition.Y
 					if gDy < 12 or gDxz > (gDy + 7) * glideTool.ratio then
+						continue
+					end
+					if state.gliderNav and state.gliderNav.isAirCorridorClear and not state.gliderNav.isAirCorridorClear(currentPosition, neighborPosition, glideTool.ratio * 0.90, 6.0) then
 						continue
 					end
 					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18

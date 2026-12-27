@@ -62,9 +62,33 @@
 		local totalSteps = #path
 		local stepIdx = 1
 		local lastMidGlideAt = 0
+		local travelStart = os.clock()
+		local replanCount = 0
+
+		local function tryReplanFrom(pos)
+			replanCount += 1
+			if replanCount > 6 then
+				return false
+			end
+			-- After 3 replans in one trip, disable A* Glide links on the replan so we walk cleanly on foot
+			local newPath = findPath(pos, to, cannon, nil, nil, replanCount >= 3)
+			if newPath and #newPath > 0 then
+				path = newPath
+				totalSteps = #path
+				stepIdx = 1
+				return true
+			end
+			return false
+		end
+
 		while stepIdx <= totalSteps do
 			local waypoint = path[stepIdx]
 			if not (not state.break1 and getHumanoid().Health ~= 0) then
+				break
+			end
+			if os.clock() - travelStart > 90 then
+				logger.warn("travelTo timeout (>90s) — aborting stuck route")
+				stopMovement()
 				break
 			end
 
@@ -91,21 +115,15 @@
 								stepIdx = effIdx >= totalSteps and totalSteps or (effIdx + 1)
 								continue
 							end
-							local newPath = findPath(curAfter, to, cannon)
-							if newPath and #newPath > 0 then
-								path = newPath
-								totalSteps = #path
-								stepIdx = 1
+							if tryReplanFrom(curAfter) then
 								continue
 							end
 						elseif dXZ > 28 or dY > 12 then
-							local newPath = findPath(curAfter, to, cannon)
-							if newPath and #newPath > 0 then
-								path = newPath
-								totalSteps = #path
-								stepIdx = 1
+							if tryReplanFrom(curAfter) then
 								continue
 							end
+							stopMovement()
+							break
 						end
 					end
 				end
@@ -132,11 +150,7 @@
 						if distanceTo(to) <= 10 then
 							break
 						end
-						local newPath = findPath(getRootPart().Position, to, cannon)
-						if newPath and #newPath > 0 then
-							path = newPath
-							totalSteps = #path
-							stepIdx = 1
+						if tryReplanFrom(getRootPart().Position) then
 							continue
 						end
 					end
@@ -166,11 +180,7 @@
 							stepIdx = effVIdx >= totalSteps and totalSteps or (effVIdx + 1)
 							continue
 						end
-						local newPath = findPath(curAfterV, to, cannon)
-						if newPath and #newPath > 0 then
-							path = newPath
-							totalSteps = #path
-							stepIdx = 1
+						if tryReplanFrom(curAfterV) then
 							continue
 						end
 					end
@@ -375,11 +385,7 @@
 						continue
 					end
 				end
-				local newPath = findPath(getRootPart().Position, to, cannon)
-				if newPath and #newPath > 0 then
-					path = newPath
-					totalSteps = #path
-					stepIdx = 1
+				if tryReplanFrom(getRootPart().Position) then
 					continue
 				end
 			end
@@ -551,7 +557,20 @@
 		if not tool or not root then
 			return stepIdx, waypoint
 		end
-		local hd = Vector3.new(waypoint.X - root.Position.X, 0, waypoint.Z - root.Position.Z).Magnitude
+		local cur = root.Position
+		-- Verify live 3D clearance & edge blacklist right before takeoff so blocked cliffs never trigger a jump loop
+		if (state.gliderNav.isNearFailedGlideSpot and state.gliderNav.isNearFailedGlideSpot(cur))
+			or (state.gliderNav.isFailedGlideEdge and state.gliderNav.isFailedGlideEdge(cur, waypoint))
+			or (state.gliderNav.isAirCorridorClear and not state.gliderNav.isAirCorridorClear(cur, waypoint, tool.ratio * 0.90, 6.0)) then
+			if state.gliderNav.markFailedGlideSpot then
+				state.gliderNav.markFailedGlideSpot(cur)
+			end
+			if state.gliderNav.markFailedGlideEdge then
+				state.gliderNav.markFailedGlideEdge(cur, waypoint)
+			end
+			return stepIdx, waypoint
+		end
+		local hd = Vector3.new(waypoint.X - cur.X, 0, waypoint.Z - cur.Z).Magnitude
 		local gTime = 0.72 + hd / tool.speed
 		return state.gliderNav.executeDirectGlide(waypoint, (state and state.navDest) or "Glider Link", gTime, hd / math.max(18, getHumanoid().WalkSpeed), tool.name, true, to, path, stepIdx)
 	end
