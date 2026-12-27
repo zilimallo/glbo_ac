@@ -27224,10 +27224,10 @@
 		},
 		[3433] = {
 			[3432] = { bidirectional = true, label = "Night" },
-			[3434] = { bidirectional = true, label = "" },
+			[3659] = { bidirectional = true, label = "" },
 		},
 		[3434] = {
-			[3433] = { bidirectional = true, label = "" },
+			[3659] = { bidirectional = true, label = "" },
 			[3435] = { bidirectional = true, label = "Night" },
 		},
 		[3435] = {
@@ -27239,19 +27239,19 @@
 			[3437] = { bidirectional = true, label = "Night" },
 		},
 		[3437] = {
-			[3438] = { bidirectional = true, label = "" },
+			[3660] = { bidirectional = true, label = "" },
 			[3436] = { bidirectional = true, label = "Night" },
 		},
 		[3438] = {
-			[3437] = { bidirectional = true, label = "" },
+			[3660] = { bidirectional = true, label = "" },
 			[3439] = { bidirectional = true, label = "Night" },
 		},
 		[3439] = {
 			[3438] = { bidirectional = true, label = "Night" },
-			[3440] = { bidirectional = true, label = "" },
+			[3661] = { bidirectional = true, label = "" },
 		},
 		[3440] = {
-			[3439] = { bidirectional = true, label = "" },
+			[3661] = { bidirectional = true, label = "" },
 			[3441] = { bidirectional = true, label = "Night" },
 		},
 		[3441] = {
@@ -29002,6 +29002,18 @@
 			[3632] = { bidirectional = true, label = "" },
 			[2488] = { bidirectional = true, label = "" },
 			[3637] = { bidirectional = true, label = "" },
+		},
+		[3659] = {
+			[3433] = { bidirectional = true, label = "" },
+			[3434] = { bidirectional = true, label = "" },
+		},
+		[3660] = {
+			[3437] = { bidirectional = true, label = "" },
+			[3438] = { bidirectional = true, label = "" },
+		},
+		[3661] = {
+			[3439] = { bidirectional = true, label = "" },
+			[3440] = { bidirectional = true, label = "" },
 		},
 	}
 

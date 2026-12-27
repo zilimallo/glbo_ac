@@ -313,7 +313,7 @@
 			local progressT = os.clock()
 			local escapeAttempts = 0
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and nextStepLbl == "Night") and 1.6 or 4)
+			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6 or 4)
 			local nightCheckPos = getRootPart().Position
 			local nightCheckT = os.clock()
 

@@ -3220,7 +3220,7 @@
 		[3435] = Vector3.new(187, 248, -398),
 		[3436] = Vector3.new(187, 248, -387),
 		[3437] = Vector3.new(186, 256, -368),
-		[3438] = Vector3.new(185, 256, -356),
+		[3438] = Vector3.new(187, 256, -356),
 		[3439] = Vector3.new(184, 263, -340),
 		[3440] = Vector3.new(179, 263, -329),
 		[3441] = Vector3.new(172, 273, -318),
@@ -3438,4 +3438,8 @@
 		[3656] = Vector3.new(234, 89, 420),
 		[3657] = Vector3.new(252, 91, 435),
 		[3658] = Vector3.new(158, 65, 327),
+		-- V4 4-stud heightmap solid crescent spine elbows (prevent walking straight across concave Moon #2, #4, #5 notches)
+		[3659] = Vector3.new(184, 241, -424),
+		[3660] = Vector3.new(189, 256, -363),
+		[3661] = Vector3.new(184, 263, -333),
 	}

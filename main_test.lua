@@ -13307,7 +13307,7 @@ do
 			local progressT = os.clock()
 			local escapeAttempts = 0
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and nextStepLbl == "Night") and 1.6 or 4)
+			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6 or 4)
 			local nightCheckPos = getRootPart().Position
 			local nightCheckT = os.clock()
 
@@ -41335,10 +41335,10 @@ do
 		},
 		[3433] = {
 			[3432] = { bidirectional = true, label = "Night" },
-			[3434] = { bidirectional = true, label = "" },
+			[3659] = { bidirectional = true, label = "" },
 		},
 		[3434] = {
-			[3433] = { bidirectional = true, label = "" },
+			[3659] = { bidirectional = true, label = "" },
 			[3435] = { bidirectional = true, label = "Night" },
 		},
 		[3435] = {
@@ -41350,19 +41350,19 @@ do
 			[3437] = { bidirectional = true, label = "Night" },
 		},
 		[3437] = {
-			[3438] = { bidirectional = true, label = "" },
+			[3660] = { bidirectional = true, label = "" },
 			[3436] = { bidirectional = true, label = "Night" },
 		},
 		[3438] = {
-			[3437] = { bidirectional = true, label = "" },
+			[3660] = { bidirectional = true, label = "" },
 			[3439] = { bidirectional = true, label = "Night" },
 		},
 		[3439] = {
 			[3438] = { bidirectional = true, label = "Night" },
-			[3440] = { bidirectional = true, label = "" },
+			[3661] = { bidirectional = true, label = "" },
 		},
 		[3440] = {
-			[3439] = { bidirectional = true, label = "" },
+			[3661] = { bidirectional = true, label = "" },
 			[3441] = { bidirectional = true, label = "Night" },
 		},
 		[3441] = {
@@ -43113,6 +43113,18 @@ do
 			[3632] = { bidirectional = true, label = "" },
 			[2488] = { bidirectional = true, label = "" },
 			[3637] = { bidirectional = true, label = "" },
+		},
+		[3659] = {
+			[3433] = { bidirectional = true, label = "" },
+			[3434] = { bidirectional = true, label = "" },
+		},
+		[3660] = {
+			[3437] = { bidirectional = true, label = "" },
+			[3438] = { bidirectional = true, label = "" },
+		},
+		[3661] = {
+			[3439] = { bidirectional = true, label = "" },
+			[3440] = { bidirectional = true, label = "" },
 		},
 	}
 
@@ -46382,7 +46394,7 @@ do
 		[3435] = Vector3.new(187, 248, -398),
 		[3436] = Vector3.new(187, 248, -387),
 		[3437] = Vector3.new(186, 256, -368),
-		[3438] = Vector3.new(185, 256, -356),
+		[3438] = Vector3.new(187, 256, -356),
 		[3439] = Vector3.new(184, 263, -340),
 		[3440] = Vector3.new(179, 263, -329),
 		[3441] = Vector3.new(172, 273, -318),
@@ -46600,6 +46612,10 @@ do
 		[3656] = Vector3.new(234, 89, 420),
 		[3657] = Vector3.new(252, 91, 435),
 		[3658] = Vector3.new(158, 65, 327),
+		-- V4 4-stud heightmap solid crescent spine elbows (prevent walking straight across concave Moon #2, #4, #5 notches)
+		[3659] = Vector3.new(184, 241, -424),
+		[3660] = Vector3.new(189, 256, -363),
+		[3661] = Vector3.new(184, 263, -333),
 	}
 
 	buffs = {}
