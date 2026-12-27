@@ -989,7 +989,7 @@
 			if hum:GetState() ~= Enum.HumanoidStateType.Freefall then
 				return nil
 			end
-			if root.AssemblyLinearVelocity.Y > -10 then
+			if root.AssemblyLinearVelocity.Y > -22 then
 				return nil
 			end
 			local cur = root.Position

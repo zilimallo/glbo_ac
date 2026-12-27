@@ -338,8 +338,8 @@
 					continue
 				end
 
-				-- Fall-to-Glide Catch: when dropping off a cliff/ledge/stair mid-walk, catch with Glider and fly straight ahead
-				if cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and hum:GetState() == Enum.HumanoidStateType.Freefall then
+				-- Fall-to-Glide Catch: only catch true cliff/ledge drops during normal walking (never during Jump/Jump1 climbs or stuck-escape wall hops)
+				if waypoint.Label == "" and escapeAttempts == 0 and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and hum:GetState() == Enum.HumanoidStateType.Freefall then
 					local cIdx, cPos = state.gliderNav.tryAirborneGlideCatch(path, stepIdx, to, getRootPart(), hum)
 					if cIdx then
 						caughtAirIdx, caughtAirPos = cIdx, cPos
@@ -1024,21 +1024,20 @@
 			return
 		end
 		local dx0, dz0 = waypoint.X - root.Position.X, waypoint.Z - root.Position.Z
+		local dy0 = waypoint.Y - root.Position.Y
 		local initHd = math.sqrt(dx0 * dx0 + dz0 * dz0)
 		local dir0 = initHd > 0.1 and Vector3.new(dx0 / initHd, 0, dz0 / initHd) or Vector3.zero
+		local isSteepWallClimb = dy0 > 14
 
-		-- Simultaneous full-throttle forward steer + jump (eliminates standstill momentum loss on wide gaps like Moon 2 -> Moon 3)
+		-- Simultaneous full-throttle forward steer + native jump (ZERO Glider on Night Moon Platforms to prevent 70 st/s overshoot into void)
 		hum:Move(dir0, false)
 		disableJumpRequests()
 
-		local tool = gNav and gNav.getTool and gNav.getTool() or nil
-		local wantGliderAssist = tool ~= nil and (initHd >= 15 or hum.WalkSpeed < 40)
-		local primed = false
-		local primedAt = 0
-		local glided = false
 		local jumpStart = os.clock()
+		local lastWallHopAt = jumpStart
+		local maxTime = isSteepWallClimb and 2.45 or 1.45
 
-		while os.clock() - jumpStart < 1.55 do
+		while os.clock() - jumpStart < maxTime do
 			if state.break1 or hum.Health == 0 then
 				break
 			end
@@ -1053,53 +1052,35 @@
 			local now = os.clock()
 			local elapsed = now - jumpStart
 			local cur = root.Position
-			local vel = root.AssemblyLinearVelocity
 			local st = hum:GetState()
 			local airborne = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
 			local dx, dz = waypoint.X - cur.X, waypoint.Z - cur.Z
 			local hd = math.sqrt(dx * dx + dz * dz)
 
-			-- Prime Controls' 1st-jump counter while rising so Glider can deploy in 0ms right at apex if needed
-			if wantGliderAssist and not primed and elapsed >= 0.05 and airborne and gNav.primeJump then
-				gNav.primeJump()
-				primed = true
-				primedAt = now
+			if hd > 2.5 then
+				hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
+			else
+				hum:Move(Vector3.zero, false)
+				hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
 			end
 
-			-- Precision apex micro-Glider assist: ONLY fires past apex (vel.Y <= 4) while safely ABOVE the next moon if unassisted WalkSpeed would fall short
-			if wantGliderAssist and not glided and primed and (now - primedAt >= 0.16) and airborne and vel.Y <= 4 then
-				local aboveY = cur.Y - waypoint.Y
-				if aboveY >= 2.0 and hd > 5.0 then
-					local tFallRem = math.sqrt(math.max(0, 2 * aboveY / 192.5))
-					local unassistedReach = math.max(16, hum.WalkSpeed) * tFallRem
-					if hd > (unassistedReach - 2.2) then
-						if gNav.setGliderState(true) then
-							glided = true
-						end
+			if isSteepWallClimb then
+				-- Final Moon #8 -> HoneyBearWall stepped rim (282.4 -> 296.3 -> 304.2 -> 307.0): hop cleanly up remaining steps after landing
+				if hd <= 3.8 and cur.Y >= waypoint.Y - 3.5 then
+					break
+				end
+				if elapsed >= 0.45 and not airborne then
+					if cur.Y >= waypoint.Y - 3.5 then
+						break
+					elseif now - lastWallHopAt >= 0.55 then
+						lastWallHopAt = now
+						disableJumpRequests()
 					end
 				end
-			end
-
-			local activeGlide = gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() or false
-			if activeGlide then
-				if hd <= 3.8 or cur.Y <= waypoint.Y + 1.0 then
-					gNav.setGliderState(false)
-					hum:Move(Vector3.zero, false)
-					hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
-				else
-					hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
-				end
 			else
-				if hd > 2.5 then
-					hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
-				else
-					hum:Move(Vector3.zero, false)
-					hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
+				if elapsed >= 0.35 and not airborne then
+					break
 				end
-			end
-
-			if elapsed >= 0.35 and not activeGlide and not airborne then
-				break
 			end
 		end
 
