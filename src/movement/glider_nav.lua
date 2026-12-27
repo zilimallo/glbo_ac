@@ -308,12 +308,12 @@
 			if not cachedTool then
 				return nil
 			end
-			local ws = math.max(18, getHumanoid().WalkSpeed)
 			if cachedTool == "Glider" then
-				-- Verified from RS.Parachutes.Get("Glider"): Speed=70, Float=-24 (conservative speed=66, ratio=2.85)
-				return { name = "Glider", speed = math.max(ws, 66), ratio = 2.85, minDrop = 14 }
+				-- Verified from RS.Parachutes.Get("Glider"): fixed Speed=70, Float=-24 (independent of WalkSpeed; conservative speed=68, ratio=2.85)
+				return { name = "Glider", speed = 68, ratio = 2.85, minDrop = 14 }
 			end
-			return { name = "Parachute", speed = math.max(ws, 28), ratio = 1.8, minDrop = 16 }
+			-- Parachute has fixed air speed (~40 st/s, independent of WalkSpeed; conservative speed=36)
+			return { name = "Parachute", speed = 36, ratio = 1.8, minDrop = 16 }
 		end
 
 		function gNav.estimateWalkTime(fromPos, path)
