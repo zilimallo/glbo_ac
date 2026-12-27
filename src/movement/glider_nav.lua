@@ -289,6 +289,12 @@
 		gNav.hasActiveGlider = hasActiveGlider
 		gNav.isAirborne = isAirborne
 		gNav.setGliderState = setGliderState
+		gNav.takeoffJump = takeoffJump
+		gNav.primeJump = function()
+			if not hasActiveGlider() then
+				fireJumpOnce()
+			end
+		end
 		gNav.hasGlider = function()
 			return gNav.getTool() ~= nil
 		end

@@ -313,7 +313,9 @@
 			local progressT = os.clock()
 			local escapeAttempts = 0
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local arriveTol = upcomingLauncher and 8.5 or 4
+			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and nextStepLbl == "Night") and 1.6 or 4)
+			local nightCheckPos = getRootPart().Position
+			local nightCheckT = os.clock()
 
 			while distanceTo(walkGoalPos, true) > arriveTol do
 				local dt = RunService.Heartbeat:Wait()
@@ -321,17 +323,16 @@
 					break
 				end
 
-				-- Legacy main.lua walk loop on Night Memory Match route (no Glider catch, no slope-skip, no 12-stud sidestepping off floating Moon Platforms)
+				-- Legacy-safe walk loop on Night Memory Match route (FPS-independent 0.35s stuck check, no Glider catch, no slope-skip, no sidestepping off floating Moon Platforms)
 				if isNightRoute then
 					local curNight = getRootPart().Position
-					if (curNight - position2).Magnitude >= 0.1 then
-						stuckTime = 0
-					else
-						stuckTime += dt
-						if stuckTime > 0.18 then
+					if os.clock() - nightCheckT >= 0.35 then
+						if (curNight - nightCheckPos).Magnitude < 0.5 then
 							stopMovement()
 							return
 						end
+						nightCheckPos = curNight
+						nightCheckT = os.clock()
 					end
 					position2 = curNight
 					continue
@@ -989,13 +990,127 @@
 	end
 
 	handlers.Night = function(waypoint)
-		if state.gliderNav and state.gliderNav.hasActiveGlider and state.gliderNav.hasActiveGlider() then
-			state.gliderNav.setGliderState(false)
+		local hum = getHumanoid()
+		local root = getRootPart()
+		if not hum or not root or hum.Health == 0 then
+			return
 		end
-		task.wait(0.25)
+		local gNav = state.gliderNav
+		if gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() then
+			gNav.setGliderState(false)
+		end
+
+		-- Settle feet cleanly on the Moon Platform edge before jumping (prevents bouncing off or sideways drift)
+		local settleStart = os.clock()
+		while os.clock() - settleStart < 0.45 do
+			if state.break1 or hum.Health == 0 then
+				return
+			end
+			local st = hum:GetState()
+			if st ~= Enum.HumanoidStateType.Jumping and st ~= Enum.HumanoidStateType.Freefall then
+				break
+			end
+			RunService.Heartbeat:Wait()
+		end
+		root = getRootPart()
+		if not root or state.break1 or hum.Health == 0 then
+			return
+		end
+		hum:MoveTo(root.Position)
+		task.wait(0.06)
+
+		root = getRootPart()
+		if not root or state.break1 or hum.Health == 0 then
+			return
+		end
+		local dx0, dz0 = waypoint.X - root.Position.X, waypoint.Z - root.Position.Z
+		local initHd = math.sqrt(dx0 * dx0 + dz0 * dz0)
+		local dir0 = initHd > 0.1 and Vector3.new(dx0 / initHd, 0, dz0 / initHd) or Vector3.zero
+
+		-- Simultaneous full-throttle forward steer + jump (eliminates standstill momentum loss on wide gaps like Moon 2 -> Moon 3)
+		hum:Move(dir0, false)
 		disableJumpRequests()
-		getHumanoid():MoveTo(waypoint)
-		task.wait(1)
+
+		local tool = gNav and gNav.getTool and gNav.getTool() or nil
+		local wantGliderAssist = tool ~= nil and (initHd >= 15 or hum.WalkSpeed < 40)
+		local primed = false
+		local primedAt = 0
+		local glided = false
+		local jumpStart = os.clock()
+
+		while os.clock() - jumpStart < 1.55 do
+			if state.break1 or hum.Health == 0 then
+				break
+			end
+			if not RunService.Heartbeat:Wait() then
+				break
+			end
+			root = getRootPart()
+			if not root then
+				break
+			end
+
+			local now = os.clock()
+			local elapsed = now - jumpStart
+			local cur = root.Position
+			local vel = root.AssemblyLinearVelocity
+			local st = hum:GetState()
+			local airborne = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall
+			local dx, dz = waypoint.X - cur.X, waypoint.Z - cur.Z
+			local hd = math.sqrt(dx * dx + dz * dz)
+
+			-- Prime Controls' 1st-jump counter while rising so Glider can deploy in 0ms right at apex if needed
+			if wantGliderAssist and not primed and elapsed >= 0.05 and airborne and gNav.primeJump then
+				gNav.primeJump()
+				primed = true
+				primedAt = now
+			end
+
+			-- Precision apex micro-Glider assist: ONLY fires past apex (vel.Y <= 4) while safely ABOVE the next moon if unassisted WalkSpeed would fall short
+			if wantGliderAssist and not glided and primed and (now - primedAt >= 0.16) and airborne and vel.Y <= 4 then
+				local aboveY = cur.Y - waypoint.Y
+				if aboveY >= 2.0 and hd > 5.0 then
+					local tFallRem = math.sqrt(math.max(0, 2 * aboveY / 192.5))
+					local unassistedReach = math.max(16, hum.WalkSpeed) * tFallRem
+					if hd > (unassistedReach - 2.2) then
+						if gNav.setGliderState(true) then
+							glided = true
+						end
+					end
+				end
+			end
+
+			local activeGlide = gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() or false
+			if activeGlide then
+				if hd <= 3.8 or cur.Y <= waypoint.Y + 1.0 then
+					gNav.setGliderState(false)
+					hum:Move(Vector3.zero, false)
+					hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
+				else
+					hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
+				end
+			else
+				if hd > 2.5 then
+					hum:Move(Vector3.new(dx / hd, 0, dz / hd), false)
+				else
+					hum:Move(Vector3.zero, false)
+					hum:MoveTo(Vector3.new(waypoint.X, cur.Y, waypoint.Z))
+				end
+			end
+
+			if elapsed >= 0.35 and not activeGlide and not airborne then
+				break
+			end
+		end
+
+		if gNav and gNav.hasActiveGlider and gNav.hasActiveGlider() then
+			gNav.setGliderState(false)
+		end
+		hum:Move(Vector3.zero, false)
+		root = getRootPart()
+		if root and hum.Health > 0 then
+			hum:MoveTo(root.Position)
+		end
 	end
 
 	handlers.BluePortal = function()
