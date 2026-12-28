@@ -794,7 +794,6 @@
 		SL_Bamboo     = { "Slingshot",     "Use the Slingshot",      0.612, 1.9, false },
 		SL_Pineapple  = { "Slingshot",     "Use the Slingshot",      0.888, 3.7, false },
 		SL_Spider     = { "Slingshot",     "Use the Slingshot",      0.357, 4.4, false },
-		SL_Clover     = { "Slingshot",     "Use the Slingshot",      0.476, 4.6, false },
 	}
 	for splitLbl, spec in pairs(extraLauncherSplits) do
 		handlers[splitLbl] = function(waypoint, to, path, stepIdx)

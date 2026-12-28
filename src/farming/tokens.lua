@@ -424,6 +424,44 @@ do
 
 		local pickTime = os.clock()
 		local walkSpeed = math.max(16, getHumanoid().WalkSpeed)
+		local rootPart = getRootPart()
+		local vel = rootPart and rootPart.AssemblyLinearVelocity or Vector3.zero
+		local vFlat = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+		local moveDirX, moveDirZ = 0, 0
+		if vFlat > 6 then
+			moveDirX, moveDirZ = vel.X / vFlat, vel.Z / vFlat
+		elseif tokenSys.lastMoveDir then
+			moveDirX, moveDirZ = tokenSys.lastMoveDir.X, tokenSys.lastMoveDir.Z
+		end
+		local hasHeading = (moveDirX ~= 0 or moveDirZ ~= 0)
+
+		-- Momentum & urgency-aware scoring: smoothly prefer forward tokens, penalize 180-deg hairpins unless very close or expiring soon
+		local function scoreToken(entry, distSq)
+			local dist = math.sqrt(distSq)
+			if dist <= 6 then
+				return dist
+			end
+			local sc = dist
+			if hasHeading then
+				local invD = 1 / dist
+				local dot = ((entry.Position.X - root.X) * moveDirX + (entry.Position.Z - root.Z) * moveDirZ) * invD
+				local turnWeight = math.min(1, (dist - 6) / 14)
+				if dot >= 0 then
+					sc -= dot * 3.5 * turnWeight
+				else
+					sc += (-dot) * 9.5 * turnWeight
+				end
+			end
+			local tokInfo = entry.ID and tokenSys.map[entry.ID]
+			if tokInfo and tokInfo.End then
+				local rem = tokInfo.End - pickTime
+				if rem > 0 and rem < 3.5 then
+					sc -= (3.5 - rem) * 2.5
+				end
+			end
+			return sc
+		end
+
 		local scan=logger.pickScan()
 		if scan then scan.stage="links" scan.root=root end
 		local function mark(entry,result)
@@ -475,15 +513,15 @@ do
 
 		-- 1) token links
 		local strictRange = xflame or opts.strictRange or (opts.ignorefield and opts.range ~= nil)
-		local bestEntry, bestDist
+		local bestEntry, bestScore
 		for _, fieldTable in ipairs(fields) do
 			for _, entry in pairs(fieldTable.tokenlink) do
 				if usable(entry, strictRange) then
 					if scan then mark(entry,true) end
-					local d = flatDistanceSq(entry.Position, root)
+					local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
 
-					if not bestEntry or d < bestDist then
-						bestEntry, bestDist = entry, d
+					if not bestEntry or sc < bestScore then
+						bestEntry, bestScore = entry, sc
 					end
 				end
 			end
@@ -497,7 +535,7 @@ do
 		if not ignorePrio and not loot and tokenPriority and tokenPriority.quest and next(tokenPriority.quest) ~= nil then
 			local qMap = tokenPriority.quest
 			local anyAbility = qMap["__ABILITY__"] == true
-			local qEntry, qDist
+			local qEntry, qScore
 			for _, fieldTable in ipairs(fields) do
 				for _, bucketName in ipairs({ "priotoken", "priotokenloot", "bufftoken", "treattoken", "token" }) do
 					for _, entry in pairs(fieldTable[bucketName]) do
@@ -506,9 +544,9 @@ do
 							or (anyAbility and not TREAT_ICONS[entry.Icon] and (bucketName == "bufftoken" or bucketName == "priotoken" or bucketName == "token"))
 						if isMatch and usable(entry, strictRange) then
 							if scan then mark(entry, true) end
-							local d = flatDistanceSq(entry.Position, root)
-							if not qEntry or d < qDist then
-								qEntry, qDist = entry, d
+							local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
+							if not qEntry or sc < qScore then
+								qEntry, qScore = entry, sc
 							end
 						end
 					end
@@ -530,16 +568,16 @@ do
 					for _, entry in pairs(fieldTable.bufftoken) do
 						if usable(entry, strictRange) then
 							if scan then mark(entry,"distance") end
-							local d = flatDistanceSq(entry.Position, root)
+							local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
 
-							if not bestEntry or d < bestDist then
+							if not bestEntry or sc < bestScore then
 								local buffTile = secureCall(gameApi.BuffTile, entry.Buff)
 								local timeLeft = buffTile and buffTile.TimerDur - (os.time() - buffTile.TimerStart) or 0
 								local ratio = buffTile and timeLeft / buffTile.TimerDur or 0
 
 								if scan then mark(entry,timeLeft<=4 and true or "buff timer") end
 								if timeLeft <= 4 and (not bestEntry or ratio < bestRatio) then
-									bestEntry, bestDist, bestRatio = entry, d, ratio
+									bestEntry, bestScore, bestRatio = entry, sc, ratio
 								end
 							end
 						end
@@ -549,10 +587,10 @@ do
 				for _, entry in pairs(fieldTable.priotokenloot) do
 					if usable(entry, strictRange) then
 						if scan then mark(entry,true) end
-						local d = flatDistanceSq(entry.Position, root)
+						local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
 
-						if not bestEntry or d < bestDist then
-							bestEntry, bestDist = entry, d
+						if not bestEntry or sc < bestScore then
+							bestEntry, bestScore = entry, sc
 						end
 					end
 				end
@@ -561,10 +599,10 @@ do
 					for _, entry in pairs(fieldTable.priotoken) do
 						if usable(entry, strictRange) then
 							if scan then mark(entry,true) end
-							local d = flatDistanceSq(entry.Position, root)
+							local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
 
-							if not bestEntry or d < bestDist then
-								bestEntry, bestDist = entry, d
+							if not bestEntry or sc < bestScore then
+								bestEntry, bestScore = entry, sc
 							end
 						end
 					end
@@ -576,9 +614,9 @@ do
 			end
 		end
 
-		-- 3) nearest regular token
+		-- 3) nearest momentum-aligned regular token
 		if scan then scan.stage="regular" end
-		local fallbackEntry, fallbackDist
+		local fallbackEntry, fallbackScore, fallbackDistSq
 		local qNeedsTreatOrHoney = tokenPriority and tokenPriority.quest and (tokenPriority.quest["1472135114"] or tokenPriority.quest["1952683491"] or tokenPriority.quest["2028574353"])
 		local includeTreats = opts.loot2 or qNeedsTreatOrHoney or not (loot or autofarm.ignorehoneytokens)
 
@@ -589,10 +627,11 @@ do
 					return
 				end
 				if scan then mark(entry,true) end
-				local d = flatDistanceSq(entry.Position, root)
+				local dSq = flatDistanceSq(entry.Position, root)
+				local sc = scoreToken(entry, dSq)
 
-				if not fallbackEntry or d < fallbackDist then
-					fallbackEntry, fallbackDist = entry, d
+				if not fallbackEntry or sc < fallbackScore then
+					fallbackEntry, fallbackScore, fallbackDistSq = entry, sc, dSq
 				end
 			end
 		end
@@ -622,7 +661,7 @@ do
 		end
 
 		if fallbackEntry then
-			return nil, { d = math.sqrt(fallbackDist), v = fallbackEntry }
+			return nil, { d = math.sqrt(fallbackDistSq), v = fallbackEntry }
 		end
 	end
 
@@ -844,50 +883,261 @@ do
 		return rp
 	end
 
-	-- Measure progress towards this token, not motion across the field.
-	function tokenSys.collect(entry)
+	-- Shared proactive obstacle-aware steering helper for smooth 60Hz PreRender movement (Tokens, Bubbles, Flames, Lobs, etc.)
+	function tokenSys.newSteerState()
+		return {
+			lastObsCheck = 0,
+			lastObsJump = 0,
+			steerDir = nil,
+			steerUntil = 0,
+			commitSide = 0,
+			commitUntil = 0,
+			rp = nil,
+		}
+	end
+
+	function tokenSys.steerStep(root, humanoid, targetPos, st, stalledFast)
+		local rPos = root.Position
+		local dx = targetPos.X - rPos.X
+		local dz = targetPos.Z - rPos.Z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < 0.05 then
+			return d, Vector3.zero
+		end
+		local now = os.clock()
+		local flatDir = Vector3.new(dx / d, 0, dz / d)
+		if d > 4.5 and (now - st.lastObsCheck >= 0.08 or (stalledFast and now - st.lastObsCheck >= 0.04)) then
+			st.lastObsCheck = now
+			st.rp = st.rp or getTokenRayParams()
+			local probeLen = math.min(6.5, d - 0.8)
+			local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
+			local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, st.rp)
+			if kneeHit then
+				local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
+				local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), st.rp)
+				if not headHit then
+					if now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+						st.lastObsJump = now
+						disableJumpRequests()
+					end
+					st.steerDir = nil
+				else
+					local bestSideDir, bestScore, bestSide = nil, -1, 0
+					local angles = { { 42, 1 }, { -42, -1 }, { 74, 1 }, { -74, -1 } }
+					for _, ang in ipairs(angles) do
+						local rad = math.rad(ang[1])
+						local cs, sn = math.cos(rad), math.sin(rad)
+						local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
+						local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, st.rp)
+						local clearDist = wHit and wHit.Distance or 10.5
+						local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
+						if now < st.commitUntil and ang[2] == st.commitSide then
+							score += 2.2
+						end
+						if score > bestScore then
+							bestScore = score
+							bestSideDir = wDir
+							bestSide = ang[2]
+						end
+					end
+					if bestSideDir and bestScore >= 4.0 then
+						st.steerDir = bestSideDir
+						st.steerUntil = now + 0.26
+						st.commitSide = bestSide
+						st.commitUntil = now + 0.55
+					elseif now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+						st.lastObsJump = now
+						disableJumpRequests()
+					end
+				end
+			elseif now >= st.steerUntil then
+				st.steerDir = nil
+			end
+		end
+
+		local moveDir = (st.steerDir and now < st.steerUntil) and st.steerDir or flatDir
+		tokenSys.lastMoveDir = moveDir
+		humanoid:Move(moveDir, false)
+		return d, moveDir
+	end
+
+	-- Fast check: has an urgent Token Link or Quest Priority Token spawned on the current field?
+	function tokenSys.hasUrgentLinkOrQuest(opts)
+		local fName = currentFieldName or "none"
+		local ft = tokenSys.field[fName]
+		if not ft then
+			return false
+		end
+		local now = os.clock()
+		for _, entry in pairs(ft.tokenlink) do
+			if (not entry.retryAfter or now >= entry.retryAfter) and (not entry.End or entry.End > now + 0.6) then
+				return true
+			end
+		end
+		if not (opts and opts.ignoreprio) and tokenPriority and tokenPriority.quest and next(tokenPriority.quest) ~= nil then
+			local qMap = tokenPriority.quest
+			for _, bucketName in ipairs({ "priotoken", "priotokenloot", "bufftoken", "treattoken", "token" }) do
+				for _, entry in pairs(ft[bucketName]) do
+					if (not entry.retryAfter or now >= entry.retryAfter) and (not entry.End or entry.End > now + 0.6) then
+						local iconId = entry.Icon and string.match(entry.Icon, "%d+") or ""
+						if qMap[iconId] then
+							return true
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	-- Fast check during continuous token chaining: should we yield back to autofarmLoop for conversion, urgent targets, or mob dodge?
+	local function shouldYieldChain(opts, now, chainStart, chainedCount, rPos)
+		if state.stop or state.fasttween or state.break1 then
+			return true
+		end
+		if chainedCount >= 8 or (now - chainStart) >= 0.85 then
+			return true
+		end
+		-- Bag full check (yield immediately to convert)
+		if cfg.convert and cfg.convert.convertHoney and localPlayer and localPlayer.CoreStats then
+			local cap = localPlayer.CoreStats.Capacity.Value
+			if cap > 0 and (localPlayer.CoreStats.Pollen.Value / cap * 100) >= (cfg.convert.convertAt or 100) then
+				return true
+			end
+		end
+		-- Stay inside target field when not doing off-field loot
+		if not opts.ignorefield and currentField and getFieldAt(rPos) ~= currentField then
+			return true
+		end
+		-- Yield for aggro mobs on current field
+		if cfg.combat and cfg.combat.avoidmobs and not opts.avoid and tracked.mobs and next(tracked.mobs) ~= nil then
+			for m in pairs(tracked.mobs) do
+				local tgt = m and m.Parent and m:FindFirstChild("Target")
+				if tgt and tgt.Value and tgt.Value.Name == localPlayer.Name then
+					local hrp = m:FindFirstChild("HumanoidRootPart")
+					if hrp and (hrp.Position - rPos).Magnitude <= 55 then
+						return true
+					end
+				end
+			end
+		end
+		-- Yield when urgent special field mechanics appear (Showers, Precise, Petals, Lobs, Combo Coconuts, Smiley, Aphids)
+		if not opts.loot then
+			local af = cfg.autofarm
+			if af.farmshowers and tracked.showers and next(tracked.showers) ~= nil then return true end
+			if af.farmcombococonuts and tracked.combococonuts and next(tracked.combococonuts) ~= nil then return true end
+			if (af.farmprecise or af.farmprecisemark or (cfg.convert and cfg.convert.standInPrecise))
+				and ((tracked.precise and next(tracked.precise) ~= nil) or (tracked.precise2 and next(tracked.precise2) ~= nil)) then
+				return true
+			end
+			if (af.farmblooms or af.farmpetals or opts.petals) and tracked.petals and next(tracked.petals) ~= nil then return true end
+			if af.farmlobs and tracked.lobs and next(tracked.lobs) ~= nil then return true end
+			if af.farmcoconuts and tracked.coconuts and next(tracked.coconuts) ~= nil then return true end
+			if (af.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil then return true end
+			if cfg.combat and cfg.combat.killAphid and tracked.aphids and next(tracked.aphids) ~= nil then return true end
+		end
+		return false
+	end
+
+	local CAT_LABELS = {
+		tokenlink = "Link",
+		priotoken = "Priority",
+		priotokenloot = "Loot",
+		treattoken = "Treat",
+		bufftoken = "Buff",
+		token = "Normal",
+	}
+
+	local function getTokenLabel(entry, info)
+		local tokenName = entry.QuestBoost and (entry.Buff and ("Quest " .. entry.Buff) or "Quest") or entry.Buff or CAT_LABELS[info.cat1] or info.cat1 or "Normal"
+		return "Token > " .. tostring(tokenName)
+	end
+
+	-- Measure progress towards this token and seamlessly chain consecutive tokens inside PreRender with zero brake gaps.
+	function tokenSys.collect(entry, opts)
 		local humanoid = getHumanoid()
 		local root = getRootPart()
 		local info = tokenSys.map[entry.ID]
 		if not info then return true end
-		local started = os.clock()
-		local lastProgress = started
+		local chainStart = os.clock()
+		local chainedCount = 0
+		local canChain = type(opts) == "table" and not opts.noChain
+		local started = chainStart
+		local lastProgress = chainStart
 		local best = math.huge
-		local lastObsCheck = 0
-		local lastObsJump = 0
-		local steerDir = nil
-		local steerUntil = 0
-		local commitSide = 0
-		local commitUntil = 0
-		local rp = nil
+		local steerState = tokenSys.newSteerState()
+		local diagnosticLabel = getTokenLabel(entry, info)
 
-		local catLabelMap = {
-			tokenlink = "Link",
-			priotoken = "Priority",
-			priotokenloot = "Loot",
-			treattoken = "Treat",
-			bufftoken = "Buff",
-			token = "Normal",
-		}
-		local tokenName = entry.QuestBoost and (entry.Buff and ("Quest " .. entry.Buff) or "Quest") or entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
-		local diagnosticLabel = "Token > " .. tostring(tokenName)
+		local function tryChainNext(now, rPos)
+			if not canChain then
+				return false
+			end
+			chainedCount += 1
+			if shouldYieldChain(opts, now, chainStart, chainedCount, rPos) then
+				return false
+			end
+			local nextBest, nextFallback = tokenSys.pick(opts)
+			local nextEntry = nextBest
+			if not nextEntry and nextFallback then
+				-- Only chain into regular fallback tokens when no priority field objects (Cloud/Fuzz/Bubble/Flame) are waiting
+				local af = cfg.autofarm
+				local hasFieldObj = not opts.loot and (
+					(af.farmfuzzbombs and tracked.fuzzbombs and next(tracked.fuzzbombs) ~= nil)
+					or (af.farmbubbles and tracked.bubbles and next(tracked.bubbles) ~= nil)
+					or (af.farmfires and tracked.flames and next(tracked.flames) ~= nil)
+					or (af.farmclouds and tracked.clouds and next(tracked.clouds) ~= nil and (buffs.Cloud and buffs.Cloud.Size.Y.Scale or 0) < 0.25)
+				)
+				if not hasFieldObj then
+					nextEntry = nextFallback.v
+				end
+			end
+			if nextEntry and nextEntry.ID and tokenSys.map[nextEntry.ID] then
+				entry = nextEntry
+				info = tokenSys.map[entry.ID]
+				started = now
+				lastProgress = now
+				best = math.huge
+				diagnosticLabel = getTokenLabel(entry, info)
+				return true
+			end
+			return false
+		end
+
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end
-			if tokenSys.map[entry.ID] ~= info then return true end
 			local now = os.clock()
+			local rPos = root.Position
+
+			if tokenSys.map[entry.ID] ~= info then
+				if tryChainNext(now, rPos) then
+					-- Immediately steer toward chained token in the exact same PreRender frame (zero micro-brake!)
+				else
+					return true
+				end
+			end
+
 			local sfAnom = state.beesmas26 and ((state.beesmas26.activeAnomalies and state.beesmas26.activeAnomalies.Sunflower) or (state.beesmas26.activeAnomaly and state.beesmas26.activeAnomaly.kind == "Sunflower" and state.beesmas26.activeAnomaly))
 			if sfAnom and (now - (sfAnom.lastBurn or 0)) < 0.25 then
 				humanoid:Move(Vector3.zero, false)
 				return false
 			end
+
 			logger.observe(diagnosticLabel, 0.5, entry.Position)
-			local rPos = root.Position
 			local dx = entry.Position.X - rPos.X
 			local dz = entry.Position.Z - rPos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
-			if d < 4 or now >= info.End then
+			local pickRadius = math.clamp(4.0 + (humanoid.WalkSpeed - 35) * 0.025, 4.0, 4.75)
+
+			if d < pickRadius or now >= info.End then
 				tokenSys.remove(entry.ID)
-				return true
+				if tryChainNext(now, rPos) then
+					dx = entry.Position.X - rPos.X
+					dz = entry.Position.Z - rPos.Z
+					d = math.sqrt(dx * dx + dz * dz)
+					logger.observe(diagnosticLabel, 0.5, entry.Position)
+				else
+					return true
+				end
 			end
 
 			if d <= best - 0.25 then
@@ -906,60 +1156,7 @@ do
 				return false, "token-stalled"
 			end
 
-			local flatDir = Vector3.new(dx / d, 0, dz / d)
-			if d > 4.5 and (now - lastObsCheck >= 0.08 or (now - lastProgress >= 0.14 and now - lastObsCheck >= 0.04)) then
-				lastObsCheck = now
-				rp = rp or getTokenRayParams()
-				local probeLen = math.min(6.5, d - 0.8)
-				local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
-				local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, rp)
-				if kneeHit then
-					local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
-					local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), rp)
-					if not headHit then
-						-- Low obstacle ahead (planter base, low ledge, sprinkler): hop cleanly over it
-						if now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
-							lastObsJump = now
-							disableJumpRequests()
-						end
-						steerDir = nil
-					else
-						-- Tall obstacle ahead: probe angled whiskers and steer smoothly around the open side
-						local bestSideDir, bestScore, bestSide = nil, -1, 0
-						local angles = { { 42, 1 }, { -42, -1 }, { 74, 1 }, { -74, -1 } }
-						for _, ang in ipairs(angles) do
-							local rad = math.rad(ang[1])
-							local cs, sn = math.cos(rad), math.sin(rad)
-							local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
-							local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, rp)
-							local clearDist = wHit and wHit.Distance or 10.5
-							local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
-							if now < commitUntil and ang[2] == commitSide then
-								score += 2.2
-							end
-							if score > bestScore then
-								bestScore = score
-								bestSideDir = wDir
-								bestSide = ang[2]
-							end
-						end
-						if bestSideDir and bestScore >= 4.0 then
-							steerDir = bestSideDir
-							steerUntil = now + 0.26
-							commitSide = bestSide
-							commitUntil = now + 0.55
-						elseif now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
-							lastObsJump = now
-							disableJumpRequests()
-						end
-					end
-				elseif now >= steerUntil then
-					steerDir = nil
-				end
-			end
-
-			local moveDir = (steerDir and now < steerUntil) and steerDir or flatDir
-			humanoid:Move(moveDir, false)
+			tokenSys.steerStep(root, humanoid, entry.Position, steerState, (now - lastProgress) >= 0.14)
 			logger.moveSource("Token", entry.Position)
 			RunService.PreRender:Wait()
 		end

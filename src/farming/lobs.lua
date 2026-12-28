@@ -124,16 +124,20 @@
 				end
 				local isFx = type(targetObject) == "table" and targetObject.Name == true
 				local startC = os.clock()
+				local steerState = tokenSys and tokenSys.newSteerState and tokenSys.newSteerState() or nil
+				local bestD = math.huge
+				local lastProgress = startC
 				while true do
 					if state.stop then
 						return false
 					end
-					local alive = isFx and (tracked.lobs[targetObject] ~= nil and (not targetObject.Expires or os.clock() < targetObject.Expires))
+					local nowC = os.clock()
+					local alive = isFx and (tracked.lobs[targetObject] ~= nil and (not targetObject.Expires or nowC < targetObject.Expires))
 						or (not isFx and targetObject.Parent ~= nil)
 					if not alive then
 						break
 					end
-					if os.clock() - startC > 3.5 then
+					if nowC - startC > 3.5 then
 						if isFx then
 							tracked.lobs[targetObject] = nil
 						end
@@ -145,13 +149,25 @@
 						return false
 					end
 					local pos = targetObject.Position
-					local groundPos = Vector3.new(pos.X, root.Position.Y, pos.Z)
 					local horizDist = Vector3.new(pos.X - root.Position.X, 0, pos.Z - root.Position.Z).Magnitude
-					if horizDist > 3.5 then
-						hum:MoveTo(groundPos)
-						logger.moveSource("Lob", groundPos)
+					if horizDist <= bestD - 0.25 then
+						bestD = horizDist
+						lastProgress = nowC
 					end
-					if not RunService.Heartbeat:Wait() then
+					if horizDist > 3.0 then
+						if horizDist > 6 and nowC - lastProgress >= 0.90 then
+							break
+						end
+						if tokenSys and tokenSys.steerStep and steerState then
+							tokenSys.steerStep(root, hum, pos, steerState, (nowC - lastProgress) >= 0.16)
+						else
+							hum:MoveTo(Vector3.new(pos.X, root.Position.Y, pos.Z))
+						end
+						logger.moveSource("Lob", Vector3.new(pos.X, root.Position.Y, pos.Z))
+					else
+						hum:Move(Vector3.zero, false)
+					end
+					if not RunService.PreRender:Wait() then
 						return false
 					end
 				end

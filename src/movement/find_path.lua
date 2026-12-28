@@ -27,6 +27,95 @@ end
 
 local NIGHT_MM_POS = Vector3.new(-17.5, 306.5, -270)
 
+-- Time-based launcher & portal cost model (seconds -> stud-equivalent via walkSpd) so A* compares walk vs launch fairly
+local LAUNCHER_ARC_INFO = {
+	RC = { padX = -240.38, padZ = 344.91, dx = 316.52, dz = -534.53, maxDur = 2.95 },
+	YC = { padX = 266.96,  padZ = -24.58, dx = -382.61, dz = 297.76, maxDur = 2.65 },
+	BC = { padX = -286.39, padZ = 21.89,  dx = 491.16, dz = 168.18, maxDur = 2.65 },
+	SL = { padX = 78.82,   padZ = 148.17, dx = 90.70,  dz = -273.04, maxDur = 2.15 },
+}
+
+-- { arcKey, splitS (nil = full arc landing), requiresGlide, setupOverheadSecs }
+local LAUNCHER_EDGE_SPECS = {
+	-- Red Cannon
+	["Mountain Top Field"]  = { "RC", nil,   false, 0.85 },
+	["Pineapple Patch"]     = { "RC", 0.900, false, 0.85 },
+	["Stump Field"]         = { "RC", 0.900, false, 0.85 },
+	["Treat Dispenser"]     = { "RC", 0.900, false, 0.85 },
+	["Badge Guild"]         = { "RC", 0.463, false, 0.85 },
+	["Cactus Field"]        = { "RC", 0.402, false, 0.85 },
+	["Honey Bee"]           = { "RC", 0.683, false, 0.85 },
+	["Mythic Meteor Shower"]= { "RC", 0.664, false, 0.85 },
+	["Pine Tree Forest"]    = { "RC", 0.513, false, 0.85 },
+	["Polar Bear"]          = { "RC", 0.610, false, 0.85 },
+	["Pumpkin Patch"]       = { "RC", 0.463, false, 0.85 },
+	["Rose Field"]          = { "RC", 0.212, false, 0.85 },
+	["20BeeGate"]           = { "RC", 0.349, false, 0.85 },
+	["Bamboo Field"]        = { "RC", 0.717, false, 0.85 },
+	["Blue Flower Field"]   = { "RC", 0.536, false, 0.85 },
+	["Blue HQ"]             = { "RC", 0.536, false, 0.85 },
+	["Brown Bear"]          = { "RC", 0.485, false, 0.85 },
+	["Clover Field"]        = { "RC", 0.349, false, 0.85 },
+	["Spider Field"]        = { "RC", 0.683, false, 0.85 },
+	["Star Hall"]           = { "RC", 0.402, false, 0.85 },
+	["Strawberry Field"]    = { "RC", 0.442, false, 0.85 },
+	-- Yellow Cannon
+	["YellowCannon"]        = { "YC", nil,   false, 0.85 },
+	["YC_Clover"]           = { "YC", 0.403, true,  0.85 },
+	["YC_Bamboo"]           = { "YC", 0.235, true,  0.85 },
+	["YC_BlueFlower"]       = { "YC", 0.334, true,  0.85 },
+	["YC_Spider"]           = { "YC", 0.376, true,  0.85 },
+	["YC_Mushroom"]         = { "YC", 0.716, true,  0.85 },
+	["YC_Strawberry"]       = { "YC", 0.743, true,  0.85 },
+	["YC_StarHall"]         = { "YC", 0.626, true,  0.85 },
+	["YC_Sunflower"]        = { "YC", 0.743, true,  0.85 },
+	-- Blue Cannon
+	["BlueCannon"]          = { "BC", nil,   false, 0.85 },
+	["BC_Bamboo"]           = { "BC", 0.653, true,  0.85 },
+	["BC_BlueFlower"]       = { "BC", 0.800, true,  0.85 },
+	["BC_BlueHQ"]           = { "BC", 0.855, true,  0.85 },
+	["BC_BrownBear"]        = { "BC", 0.855, true,  0.85 },
+	["BC_Spider"]           = { "BC", 0.315, true,  0.85 },
+	["BC_Mushroom"]         = { "BC", 0.402, true,  0.85 },
+	["BC_Dandelion"]        = { "BC", 0.483, true,  0.85 },
+	["BC_20BeeGate"]        = { "BC", 0.520, true,  0.85 },
+	["BC_StarHall"]         = { "BC", 0.855, true,  0.85 },
+	-- Slingshot
+	["Slingshot"]           = { "SL", nil,   false, 0.85 },
+	["SL_Bamboo"]           = { "SL", 0.612, true,  0.85 },
+	["SL_Pineapple"]        = { "SL", 0.888, true,  0.85 },
+	["SL_Spider"]           = { "SL", 0.357, true,  0.85 },
+}
+
+local function estimateLauncherCost(label, neighborPosition, walkSpd, glideTool)
+	if label == "RedPortal" or label == "BluePortal" then
+		return 1.35 * walkSpd
+	end
+	local spec = LAUNCHER_EDGE_SPECS[label]
+	if not spec then
+		return nil
+	end
+	local arc = LAUNCHER_ARC_INFO[spec[1]]
+	if not arc then
+		return nil
+	end
+	local splitS = spec[2]
+	local overhead = spec[4] or 0.85
+	if not splitS then
+		-- Full ballistic flight straight to landing zone
+		return (overhead + arc.maxDur) * walkSpd
+	end
+	local tArc = splitS * arc.maxDur * 0.88
+	local splitX = arc.padX + arc.dx * splitS
+	local splitZ = arc.padZ + arc.dz * splitS
+	local gDx = neighborPosition.X - splitX
+	local gDz = neighborPosition.Z - splitZ
+	local glideDist = math.sqrt(gDx * gDx + gDz * gDz)
+	local airSpd = glideTool and glideTool.speed or math.max(24, walkSpd * 0.72)
+	local tGlide = glideDist / airSpd
+	return (overhead + tArc + tGlide) * walkSpd
+end
+
 local function isNightMemoryTarget(to)
 	return typeof(to) == "Vector3" and (to - NIGHT_MM_POS).Magnitude <= 28
 end
@@ -128,7 +217,7 @@ local function findPath(from, to, useCannon, nodes, links, noGlide, legacyNight)
 		return
 	end
 	local glideTool = (not noGlide and cfg and cfg.vars and cfg.vars.glidershortcuts and state and state.gliderNav and state.gliderNav.getTool) and state.gliderNav.getTool() or nil
-	local walkSpd = glideTool and math.max(18, getHumanoid().WalkSpeed) or 28
+	local walkSpd = math.max(18, getHumanoid().WalkSpeed)
 	local hScale = glideTool and math.min(1, walkSpd / glideTool.speed) or 1
 	local magnitude = (to - from).magnitude * hScale
 	local goalPosition = nodePositions[goalNode]
@@ -195,19 +284,16 @@ local function findPath(from, to, useCannon, nodes, links, noGlide, legacyNight)
 						continue
 					end
 					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18
-				elseif link.label:sub(1, 3) == "YC_" or link.label:sub(1, 3) == "BC_" or link.label:sub(1, 3) == "SL_" then
-					if not useCannon or not glideTool then
+				elseif link.label == "RedPortal" or link.label == "BluePortal" then
+					newCost = baseCost + 1.35 * walkSpd
+				elseif LAUNCHER_EDGE_SPECS[link.label] then
+					local spec = LAUNCHER_EDGE_SPECS[link.label]
+					if not useCannon or (spec[3] and not glideTool) then
 						continue
 					end
-					if (from - to).magnitude < 140 then
-						newCost = baseCost + (neighborPosition - currentPosition).magnitude
-					else
-						newCost = baseCost + 45 + (neighborPosition - currentPosition).magnitude * 0.25
-					end
-				elseif not useCannon or link.label == "" or link.label == "Jump" or link.label == "Jump1" or link.label == "CoconutJump" or link.label == "MultiJump" or link.label == "Drop" or link.label == "Wait" or (from - to).magnitude < 300 then
-					newCost = baseCost + (neighborPosition - currentPosition).magnitude
+					newCost = baseCost + estimateLauncherCost(link.label, neighborPosition, walkSpd, glideTool)
 				else
-					newCost = baseCost + (from - currentPosition).magnitude * 0.7
+					newCost = baseCost + (neighborPosition - currentPosition).magnitude
 				end
 
 				if not openSet[k] then

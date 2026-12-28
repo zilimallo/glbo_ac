@@ -50,7 +50,6 @@
 			[70] = "SL_Bamboo",
 			[1737] = "SL_Pineapple",
 			[2426] = "SL_Spider",
-			[685] = "SL_Clover",
 		},
 		[2726] = { [1916] = "RedPortal" },
 		[2801] = {
