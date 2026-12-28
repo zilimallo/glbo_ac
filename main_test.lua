@@ -2778,19 +2778,6 @@ do
 			end
 		end
 
-		minBtn.MouseButton1Click:Connect(function()
-			hudCollapsed = not hudCollapsed
-			minBtn.Text = hudCollapsed and "+" or "-"
-			hudBody.Visible = not hudCollapsed
-			hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Activity HUD") or "Activity HUD"
-			if not hudCollapsed then renderHudLogs() end
-			TweenService:Create(
-				hudFrame,
-				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = UDim2.new(0, HUD_W, 0, hudCollapsed and HUD_COLLAPSED_H or HUD_H) }
-			):Play()
-		end)
-
 		-- Diagnostics stay local. Record & Copy live inside the expanded panel so the collapsed bar stays spacious.
 		local recBtn = copyBtn:Clone()
 		recBtn.Name = "Record"
@@ -2835,6 +2822,24 @@ do
 			if type(t)=="table" and t[name]~=nil then return t[name]==true end
 			return sources[name]==nil
 		end
+
+		local hudSizeTween = nil
+		minBtn.MouseButton1Click:Connect(function()
+			hudCollapsed = not hudCollapsed
+			minBtn.Text = hudCollapsed and "+" or "-"
+			hudBody.Visible = not hudCollapsed
+			hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Activity HUD") or "Activity HUD"
+			if not hudCollapsed then renderHudLogs() end
+			if hudSizeTween then
+				pcall(function() hudSizeTween:Cancel() end)
+			end
+			hudSizeTween = TweenService:Create(
+				hudFrame,
+				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = UDim2.new(0, HUD_W, 0, hudCollapsed and HUD_COLLAPSED_H or HUD_H) }
+			)
+			hudSizeTween:Play()
+		end)
 		local rows={}
 		local function row(name,label)
 			table.insert(rows,{group=name,label=label})
