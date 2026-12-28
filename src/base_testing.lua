@@ -215,6 +215,7 @@ local cfg = {
 		treats = false,
 		rj = false,
 		rjbl = false,
+		hivecombos = false,
 		beebear = false,
 		gummybear = false,
 		stickbug = false,
@@ -419,6 +420,15 @@ local cfg = {
 		autobuy = false,
 		reservehoney = 0,
 		feedchunk = 0,
+	},
+	hivecombos = {
+		sacrificeslots = false,
+		targetbadge = "Hotshot (20)",
+		maxrarity = "Rare + Epic",
+		maxrj = 5000,
+		stopgifted = true,
+		stopmythic = true,
+		autoclaim = true,
 	},
 	memorymatch = { blacklist = false, basic = false, mega = false, night = false, extreme = false },
 	misc = {
@@ -13779,6 +13789,8 @@ end
 
 	-- @include src/progression/progression.lua
 
+	-- @include src/progression/hive_combos.lua
+
 	-- @include src/anomalies/runner.lua
 
 	local function v134()
@@ -14556,7 +14568,7 @@ do
 	controls["Stop Everything"] = Home.AddSwitch("Stop Everything", function(stop)
 		if not stop or not threads:Get("Autofarm") then
 			if not stop then
-				for _, amuletName in ipairs({ "Moon Amulet", "Star Amulet", "Mutations", "Royal Jelly", "Gifted Basic", "Hive Leveler" }) do
+				for _, amuletName in ipairs({ "Moon Amulet", "Star Amulet", "Mutations", "Royal Jelly", "Gifted Basic", "Hive Leveler", "Hive Combos" }) do
 					if not threads:Get("Auto " .. amuletName) then
 						continue
 					end
@@ -15967,6 +15979,9 @@ which bees and get all 3 targets if
 				feedFolder.AddSwitch("Level Up Bees", nil, "autoquest", "levelbees")
 				feedFolder.AddSwitch("Purchase Treats To Level Up", nil, "autoquest", "treats")
 				feedFolder.AddSwitch("Use Royal Jelly", nil, "autoquest", "rj")
+				feedFolder.AddSwitch("Auto Hive Combos (Sacrifice Slots)", nil, "autoquest", "hivecombos", {
+					Tooltip = "OFF by default. When ON, Auto Quest solves Discover Hive Combo &\nHive Combo Badge tasks using ONLY your Sacrifice Slots in Toys > Hive Combos.",
+				})
 
 				feedFolder.AddDropdown("Allowed Bees To RJ", {
 					"BasicBee",
@@ -18344,6 +18359,8 @@ which bees and get all 3 targets if
 					refreshOverview()
 				end)
 			end)()
+
+			-- @include src/ui/hive_combos_panel.lua
 
 			-- @include src/ui/beesmas26_panel.lua
 

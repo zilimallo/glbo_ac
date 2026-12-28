@@ -1,9 +1,12 @@
 	-- ============================================================================
-	-- Hexagonal Hive Preview & Slot Picker (matches real BSS 5x10 staggered hive)
-	--  * Even columns (2, 4) shifted UP by half a row (exact BSS Honeycombs geometry)
-	--  * Pure Roblox UI flat-topped hexagon cells (3 rotated layers, zero asset risk)
-	--  * Reads live Hive Combo border colors from Cache("HiveCombos"),
-	--    ReplicatedStorage combo definitions, and workspace.HiveComboBorders
+	-- Hexagonal Hive Preview, Slot Picker & Sacrifice Selector
+	--  * Matches real BSS 5x10 staggered honeycomb geometry (cols 2 & 4 shifted UP 0.5 row)
+	--  * Uses live ReplicatedStorage.HiveCombos (exact Color, Placements, PlainName, Display)
+	--    plus ClientStatCache("HiveCombos") Active/Discovered & Beam fallback
+	--  * Modes:
+	--      "select"    -> single-slot picker (Auto RJ / Hive Leveler)
+	--      "inspect"   -> read-only preview + optional target combo ghost overlay
+	--      "sacrifice" -> multi-select Sacrifice Slots for Auto Hive Combo Badge
 	-- ============================================================================
 	do
 		local TEAM_COLORS = {
@@ -39,6 +42,29 @@
 			Precise = "Red",
 		}
 
+		local EVENT_BEES = {
+			Bear = true,
+			Cobalt = true,
+			Crimson = true,
+			Digital = true,
+			Festive = true,
+			Gummy = true,
+			Photon = true,
+			Puppy = true,
+			Tabby = true,
+			Vicious = true,
+			Windy = true,
+		}
+
+		local MYTHIC_BEES = {
+			Buoyant = true,
+			Fuzzy = true,
+			Precise = true,
+			Spicy = true,
+			Tadpole = true,
+			Vector = true,
+		}
+
 		local FALLBACK_COMBO_COLORS = {
 			Color3.fromRGB(92, 174, 230),
 			Color3.fromRGB(232, 118, 96),
@@ -50,7 +76,86 @@
 			Color3.fromRGB(154, 204, 108),
 		}
 
-		local comboDefsCache = nil
+		local hcModCache = nil
+		local hcByNameCache = nil
+		local hcTotalCount = 204
+
+		local function loadHiveCombosModule()
+			if hcModCache ~= nil then
+				return hcModCache, hcByNameCache, hcTotalCount
+			end
+			hcModCache = false
+			hcByNameCache = {}
+			pcall(function()
+				local modInst = ReplicatedStorage:FindFirstChild("HiveCombos")
+				if not modInst then
+					return
+				end
+				local ok, mod = pcall(secureCall, require, modInst)
+				if not ok or type(mod) ~= "table" then
+					return
+				end
+				hcModCache = mod
+				local allList = nil
+				if type(mod.GetAll) == "function" then
+					local ok2, r2 = pcall(secureCall, mod.GetAll)
+					if ok2 and type(r2) == "table" then
+						allList = r2
+					end
+				end
+				if type(allList) == "table" then
+					local cnt = 0
+					for _, def in pairs(allList) do
+						if type(def) == "table" and def.Name then
+							cnt += 1
+							hcByNameCache[tostring(def.Name)] = def
+						end
+					end
+					if cnt > 0 then
+						hcTotalCount = cnt
+					end
+				end
+			end)
+			return hcModCache, hcByNameCache, hcTotalCount
+		end
+
+		local function getComboDef(name)
+			local mod, byName = loadHiveCombosModule()
+			if byName and byName[tostring(name)] then
+				return byName[tostring(name)]
+			end
+			if mod and type(mod.Get) == "function" then
+				local ok, def = pcall(secureCall, mod.Get, name)
+				if ok and type(def) == "table" then
+					if byName then
+						byName[tostring(name)] = def
+					end
+					return def
+				end
+			end
+			return nil
+		end
+
+		local function resolvePlacementSlots(def, anchorX, anchorY)
+			if type(def) ~= "table" then
+				return nil
+			end
+			if type(def.Placements) == "table" and anchorX and anchorY then
+				for _, pl in ipairs(def.Placements) do
+					if type(pl) == "table" and pl.X == anchorX and pl.Y == anchorY and type(pl.Slots) == "table" then
+						return pl.Slots
+					end
+				end
+			end
+			local mod = loadHiveCombosModule()
+			if mod and type(mod.GetSlots) == "function" and anchorX and anchorY then
+				local ok, slots = pcall(secureCall, mod.GetSlots, def, anchorX, anchorY)
+				if ok and type(slots) == "table" then
+					return slots
+				end
+			end
+			return nil
+		end
 
 		local function toColor3(val)
 			if typeof(val) == "Color3" then
@@ -59,91 +164,8 @@
 				return val.Color
 			elseif typeof(val) == "ColorSequence" and val.Keypoints and val.Keypoints[1] then
 				return val.Keypoints[1].Value
-			elseif type(val) == "table" then
-				local r = val.R or val.r or val[1]
-				local g = val.G or val.g or val[2]
-				local b = val.B or val.b or val[3]
-				if type(r) == "number" and type(g) == "number" and type(b) == "number" then
-					if r > 1 or g > 1 or b > 1 then
-						return Color3.fromRGB(r, g, b)
-					end
-					return Color3.new(r, g, b)
-				end
 			end
 			return nil
-		end
-
-		local function loadComboDefs()
-			if comboDefsCache ~= nil then
-				return comboDefsCache
-			end
-			comboDefsCache = {}
-			pcall(function()
-				local candidates = {}
-				for _, name in ipairs({ "HiveCombos", "HiveComboTypes", "HiveComboData", "ComboTypes" }) do
-					local inst = ReplicatedStorage:FindFirstChild(name)
-					if inst then
-						table.insert(candidates, inst)
-						if inst:IsA("Folder") then
-							for _, ch in ipairs(inst:GetChildren()) do
-								if ch:IsA("ModuleScript") then
-									table.insert(candidates, ch)
-								end
-							end
-						end
-					end
-				end
-				for _, mod in ipairs(candidates) do
-					if mod:IsA("ModuleScript") then
-						local ok, res = pcall(secureCall, require, mod)
-						if ok and type(res) == "table" then
-							local tbl = res
-							if type(res.GetTypes) == "function" then
-								local ok2, r2 = pcall(secureCall, res.GetTypes)
-								if ok2 and type(r2) == "table" then tbl = r2 end
-							elseif type(res.GetAll) == "function" then
-								local ok2, r2 = pcall(secureCall, res.GetAll)
-								if ok2 and type(r2) == "table" then tbl = r2 end
-							elseif type(res.Combos) == "table" then
-								tbl = res.Combos
-							elseif type(res.Types) == "table" then
-								tbl = res.Types
-							end
-							for k, v in pairs(tbl) do
-								if type(v) == "table" then
-									local cName = tostring(v.DisplayName or v.Name or k)
-									local col = toColor3(v.BorderColor or v.Color or v.OutlineColor or v.BorderColor3 or v.LineColor)
-									local rec = { name = cName, color = col, raw = v }
-									comboDefsCache[tostring(k)] = rec
-									comboDefsCache[cName] = rec
-									if v.ID ~= nil then
-										comboDefsCache[tostring(v.ID)] = rec
-									end
-								end
-							end
-						end
-					end
-				end
-			end)
-			return comboDefsCache
-		end
-
-		local function parseCellCoord(item)
-			if type(item) == "string" then
-				local c, r = string.match(item, "(%d+)%s*[,;:%-xX]%s*(%d+)")
-				if c and r then
-					return tonumber(c), tonumber(r)
-				end
-			elseif type(item) == "table" then
-				local c = tonumber(item.Col or item.col or item.X or item.x or item[1])
-				local r = tonumber(item.Row or item.row or item.Y or item.y or item[2])
-				if c and r then
-					return c, r
-				end
-			elseif typeof(item) == "Vector2" then
-				return math.round(item.X), math.round(item.Y)
-			end
-			return nil, nil
 		end
 
 		local function hashColor(label)
@@ -155,354 +177,160 @@
 			return FALLBACK_COMBO_COLORS[(h % #FALLBACK_COMBO_COLORS) + 1]
 		end
 
+		local function getBadgeTierLabel(discovered)
+			if discovered >= 200 then return "Grandmaster"
+			elseif discovered >= 100 then return "Master"
+			elseif discovered >= 50 then return "Ace"
+			elseif discovered >= 20 then return "Hotshot"
+			elseif discovered >= 5 then return "Cadet"
+			end
+			return "None"
+		end
+
 		local function readHiveComboState(hive)
+			local _, _, totalCombos = loadHiveCombosModule()
 			local cellCombos = {}
 			local comboList = {}
 			local comboByKey = {}
 			local discoveredCount = 0
 			local activeCount = 0
-			local defs = loadComboDefs()
 
-			local function ensureCombo(key, displayName, color)
-				local k = tostring(key or displayName or "Combo")
-				local existing = comboByKey[k]
-				if not existing then
-					existing = {
-						key = k,
-						name = tostring(displayName or k),
-						color = color,
-						cells = {},
-						cellSet = {},
-					}
-					comboByKey[k] = existing
-					table.insert(comboList, existing)
-				else
-					if color and not existing.color then
-						existing.color = color
-					end
-					if displayName and displayName ~= "" and (existing.name == existing.key or string.sub(existing.name, 1, 6) == "Combo ") then
-						existing.name = tostring(displayName)
-					end
-				end
-				return existing
-			end
-
-			local function attachCell(comboRec, c, r)
-				if not (c and r and c >= 1 and c <= 5 and r >= 1 and r <= 10) then
-					return
-				end
-				local ck = c .. "," .. r
-				if not comboRec.cellSet[ck] then
-					comboRec.cellSet[ck] = true
-					table.insert(comboRec.cells, ck)
-				end
-				if not cellCombos[ck] then
-					cellCombos[ck] = comboRec
-				end
-			end
-
-			-- Layer 1: Read playerData.HiveCombos (Active + Discovered)
+			-- Layer 1 (Exact BSS API): ClientStatCache("HiveCombos") + RS.HiveCombos.Get/Placements
 			pcall(function()
 				local hc = gameApi and gameApi.Cache and gameApi:Cache({ "HiveCombos" })
 				if type(hc) ~= "table" then
 					return
 				end
 				if type(hc.Discovered) == "table" then
-					for _ in pairs(hc.Discovered) do
-						discoveredCount += 1
+					local seenD = {}
+					for k, v in pairs(hc.Discovered) do
+						local id = (type(v) == "string") and v or tostring(k)
+						if not seenD[id] then
+							seenD[id] = true
+							discoveredCount += 1
+						end
 					end
 				end
 				if type(hc.Active) == "table" then
-					for k, entry in pairs(hc.Active) do
-						activeCount += 1
-						local def = defs[tostring(k)]
-						local eName = (type(entry) == "table" and (entry.DisplayName or entry.Name or entry.Combo or entry.ID))
-							or (type(entry) == "string" and entry)
-							or (def and def.name)
-							or tostring(k)
-						if not def then
-							def = defs[tostring(eName)]
-						end
-						local eColor = (type(entry) == "table" and toColor3(entry.BorderColor or entry.Color or entry.OutlineColor or entry.BorderColor3))
-							or (def and def.color)
-						local cRec = ensureCombo(tostring(eName), (def and def.name) or tostring(eName), eColor)
-						if type(entry) == "table" then
-							local slotLists = { entry.Cells, entry.Slots, entry.Coords, entry.Positions, entry.Bees }
-							for _, sl in ipairs(slotLists) do
-								if type(sl) == "table" then
-									for sk, sv in pairs(sl) do
-										local c, r = parseCellCoord(sv)
-										if not c then
-											c, r = parseCellCoord(sk)
+					for idx, entry in pairs(hc.Active) do
+						if type(entry) == "table" and entry.Name then
+							activeCount += 1
+							local comboId = tostring(entry.Name)
+							local ax = tonumber(entry.X)
+							local ay = tonumber(entry.Y)
+							local def = getComboDef(comboId)
+							local cName = (def and (def.PlainName or def.DisplayName)) or comboId
+							cName = string.gsub(tostring(cName), '^"(.*)"$', "%1")
+							local buffText = (def and type(def.Display) == "string") and string.gsub(def.Display, "\n", " | ") or ""
+							local col = (def and toColor3(def.Color)) or hashColor(comboId)
+							local recKey = comboId .. "@" .. tostring(ax) .. "," .. tostring(ay) .. "#" .. tostring(idx)
+							local rec = {
+								key = recKey,
+								id = comboId,
+								name = cName,
+								buff = buffText,
+								color = col,
+								cells = {},
+								cellSet = {},
+							}
+							local slots = resolvePlacementSlots(def, ax, ay)
+							if type(slots) == "table" then
+								for _, pair in ipairs(slots) do
+									local c = tonumber(pair[1] or pair.X or pair.x)
+									local r = tonumber(pair[2] or pair.Y or pair.y)
+									if c and r and c >= 1 and c <= 5 and r >= 1 and r <= 10 then
+										local ck = c .. "," .. r
+										if not rec.cellSet[ck] then
+											rec.cellSet[ck] = true
+											table.insert(rec.cells, ck)
 										end
-										if c and r then
-											attachCell(cRec, c, r)
+										if not cellCombos[ck] then
+											cellCombos[ck] = rec
 										end
 									end
 								end
 							end
-							-- Also handle direct array of coords on entry itself
-							for _, sv in ipairs(entry) do
-								local c, r = parseCellCoord(sv)
-								if c and r then
-									attachCell(cRec, c, r)
-								end
-							end
+							comboByKey[comboId] = rec
+							table.insert(comboList, rec)
 						end
 					end
 				end
 			end)
 
-			-- Layer 2: Live 3D workspace.HiveComboBorders (exact rendered border colors around state.hive cells)
+			-- Layer 2 (Live 3D Beam fallback from workspace.HiveComboBorders.<hive.Name>.HCxxx)
 			pcall(function()
-				local cellsFolder = hive and hive:FindFirstChild("Cells")
-				if not cellsFolder then
+				local wsHB = workspace:FindFirstChild("HiveComboBorders")
+				local hiveFolder = wsHB and hive and wsHB:FindFirstChild(hive.Name)
+				if not hiveFolder then
 					return
 				end
+				local cellsFolder = hive:FindFirstChild("Cells")
 				local cellWorld = {}
-				local minX, maxX = math.huge, -math.huge
-				local minY, maxY = math.huge, -math.huge
-				local minZ, maxZ = math.huge, -math.huge
-				for c = 1, 5 do
-					for r = 1, 10 do
-						local cell = cellsFolder:FindFirstChild("C" .. c .. "," .. r)
-						if cell then
-							local part = cell:FindFirstChild("Cell") or cell:FindFirstChild("Backplate") or cell:FindFirstChild("Faceplate")
+				if cellsFolder then
+					for c = 1, 5 do
+						for r = 1, 10 do
+							local cell = cellsFolder:FindFirstChild("C" .. c .. "," .. r)
+							local part = cell and (cell:FindFirstChild("Cell") or cell:FindFirstChild("Backplate"))
 							if part and part:IsA("BasePart") then
-								local p = part.Position
-								cellWorld[c .. "," .. r] = { c = c, r = r, pos = p, cell = cell }
-								if p.X < minX then minX = p.X end
-								if p.X > maxX then maxX = p.X end
-								if p.Y < minY then minY = p.Y end
-								if p.Y > maxY then maxY = p.Y end
-								if p.Z < minZ then minZ = p.Z end
-								if p.Z > maxZ then maxZ = p.Z end
-							end
-						end
-					end
-				end
-				if minX == math.huge then
-					return
-				end
-
-				local function inHiveBounds(pos)
-					return pos.X >= minX - 6 and pos.X <= maxX + 6
-						and pos.Y >= minY - 6 and pos.Y <= maxY + 6
-						and pos.Z >= minZ - 8 and pos.Z <= maxZ + 8
-				end
-
-				local function matchPosToCells(pos, halfX, halfY, matchedSet)
-					local tolX = math.max(2.9, (halfX or 0) + 1.8)
-					local tolY = math.max(2.2, (halfY or 0) + 1.4)
-					local bestKey, bestDist = nil, math.huge
-					for ck, info in pairs(cellWorld) do
-						local dx = math.abs(pos.X - info.pos.X)
-						local dy = math.abs(pos.Y - info.pos.Y)
-						if dx <= tolX and dy <= tolY then
-							local d2 = dx * dx + dy * dy
-							if halfX and (halfX > 3.5 or (halfY and halfY > 3.0)) then
-								-- Wide/tall merged border part covering multiple cells
-								matchedSet[ck] = true
-							elseif d2 < bestDist then
-								bestDist = d2
-								bestKey = ck
-							end
-						end
-					end
-					if bestKey then
-						matchedSet[bestKey] = true
-					end
-				end
-
-				local function colorKeyStr(col)
-					return string.format("%d,%d,%d", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
-				end
-
-				local function processBorderContainer(container, defaultName)
-					local groupColor = nil
-					local groupCells = {}
-					local function inspectInst(inst)
-						if inst:IsA("BasePart") then
-							if inst.Transparency < 0.98 and inHiveBounds(inst.Position) then
-								local col = inst.Color
-								if not groupColor then groupColor = col end
-								local sz = inst.Size
-								matchPosToCells(inst.Position, sz.X * 0.5, sz.Y * 0.5, groupCells)
-							end
-						elseif inst:IsA("Beam") then
-							if inst.Enabled and inst.Attachment0 and inst.Attachment1 then
-								local p0 = inst.Attachment0.WorldPosition
-								local p1 = inst.Attachment1.WorldPosition
-								if inHiveBounds(p0) or inHiveBounds(p1) then
-									local col = toColor3(inst.Color)
-									if col and not groupColor then groupColor = col end
-									if inHiveBounds(p0) then matchPosToCells(p0, 0, 0, groupCells) end
-									if inHiveBounds(p1) then matchPosToCells(p1, 0, 0, groupCells) end
-									local mid = (p0 + p1) * 0.5
-									if inHiveBounds(mid) then matchPosToCells(mid, 0, 0, groupCells) end
-								end
-							end
-						elseif inst:IsA("Highlight") then
-							if inst.Enabled and inst.Adornee then
-								local col = inst.OutlineColor
-								local ad = inst.Adornee
-								if ad:IsDescendantOf(cellsFolder) then
-									for ck, info in pairs(cellWorld) do
-										if ad == info.cell or ad:IsDescendantOf(info.cell) then
-											if not groupColor then groupColor = col end
-											groupCells[ck] = true
-										end
-									end
-								end
-							end
-						elseif inst:IsA("SelectionBox") then
-							if inst.Visible and inst.Adornee and inst.Adornee:IsDescendantOf(cellsFolder) then
-								local col = inst.Color3
-								for ck, info in pairs(cellWorld) do
-									if inst.Adornee == info.cell or inst.Adornee:IsDescendantOf(info.cell) then
-										if not groupColor then groupColor = col end
-										groupCells[ck] = true
-									end
-								end
-							end
-						end
-					end
-
-					inspectInst(container)
-					for _, desc in ipairs(container:GetDescendants()) do
-						inspectInst(desc)
-					end
-
-					if groupColor and next(groupCells) ~= nil then
-						-- If a Layer 1 combo already matched any of these cells, assign this exact live 3D color to it!
-						local linkedCombo = nil
-						for ck in pairs(groupCells) do
-							if cellCombos[ck] then
-								linkedCombo = cellCombos[ck]
-								break
-							end
-						end
-						if linkedCombo then
-							linkedCombo.color = groupColor
-							for ck in pairs(groupCells) do
-								local c, r = parseCellCoord(ck)
-								if c and r then
-									attachCell(linkedCombo, c, r)
-								end
-							end
-						else
-							local rawName = tostring(defaultName or container.Name or "")
-							local attrName = container:GetAttribute("ComboName") or container:GetAttribute("Combo") or container:GetAttribute("Name")
-							local def = defs[tostring(attrName or rawName)]
-							local cKey = (attrName and tostring(attrName)) or (def and def.name) or ("Border_" .. colorKeyStr(groupColor))
-							local prettyName = (attrName and tostring(attrName))
-								or (def and def.name)
-								or ((rawName ~= "" and rawName ~= "Part" and rawName ~= "Model" and rawName ~= "Folder" and rawName ~= "Border" and not string.match(rawName, "^Hive%d+$")) and rawName)
-								or ("Hive Combo #" .. tostring(#comboList + 1))
-							local cRec = ensureCombo(cKey, prettyName, groupColor)
-							for ck in pairs(groupCells) do
-								local c, r = parseCellCoord(ck)
-								if c and r then
-									attachCell(cRec, c, r)
-								end
+								cellWorld[c .. "," .. r] = part.Position
 							end
 						end
 					end
 				end
 
-				local bordersFolder = workspace:FindFirstChild("HiveComboBorders")
-				if bordersFolder then
-					local function scanFolder(folder)
-						local children = folder:GetChildren()
-						local hasLooseParts = false
-						for _, ch in ipairs(children) do
-							if ch:IsA("Model") or ch:IsA("Folder") then
-								-- If this child is a hive-level wrapper (e.g. "Hive6"), recurse into its combo children
-								if ch.Name == hive.Name or string.match(ch.Name, "^Hive%d+$") then
-									if ch.Name == hive.Name then
-										scanFolder(ch)
-									end
-								else
-									processBorderContainer(ch, ch.Name)
+				for _, ch in ipairs(hiveFolder:GetChildren()) do
+					if string.sub(ch.Name, 1, 2) == "HC" then
+						local comboId = ch.Name
+						-- Read actual Beam color (Holder Part is always invisible gray, real color is on Line[Beam])
+						local beamCol = nil
+						local beamCells = {}
+						for _, d in ipairs(ch:GetDescendants()) do
+							if d:IsA("Beam") and d.Enabled then
+								if not beamCol then
+									beamCol = toColor3(d.Color)
 								end
-							elseif ch:IsA("BasePart") or ch:IsA("Beam") or ch:IsA("Highlight") or ch:IsA("SelectionBox") then
-								hasLooseParts = true
-							end
-						end
-						if hasLooseParts then
-							-- Group loose parts by exact Color3 so separate combos keep separate entries
-							local byCol = {}
-							for _, ch in ipairs(children) do
-								if ch:IsA("BasePart") and ch.Transparency < 0.98 and inHiveBounds(ch.Position) then
-									local ck = colorKeyStr(ch.Color)
-									if not byCol[ck] then byCol[ck] = { color = ch.Color, cells = {}, name = ch:GetAttribute("ComboName") or ch:GetAttribute("Combo") } end
-									local sz = ch.Size
-									matchPosToCells(ch.Position, sz.X * 0.5, sz.Y * 0.5, byCol[ck].cells)
-								elseif ch:IsA("Beam") and ch.Enabled and ch.Attachment0 and ch.Attachment1 then
-									local p0 = ch.Attachment0.WorldPosition
-									local p1 = ch.Attachment1.WorldPosition
-									if inHiveBounds(p0) or inHiveBounds(p1) then
-										local col = toColor3(ch.Color)
-										if col then
-											local ck = colorKeyStr(col)
-											if not byCol[ck] then byCol[ck] = { color = col, cells = {}, name = ch:GetAttribute("ComboName") or ch:GetAttribute("Combo") } end
-											if inHiveBounds(p0) then matchPosToCells(p0, 0, 0, byCol[ck].cells) end
-											if inHiveBounds(p1) then matchPosToCells(p1, 0, 0, byCol[ck].cells) end
-										end
-									end
-								end
-							end
-							for ck, grp in pairs(byCol) do
-								if next(grp.cells) ~= nil then
-									local linkedCombo = nil
-									for cellK in pairs(grp.cells) do
-										if cellCombos[cellK] then linkedCombo = cellCombos[cellK] break end
-									end
-									if linkedCombo then
-										linkedCombo.color = grp.color
-										for cellK in pairs(grp.cells) do
-											local c, r = parseCellCoord(cellK)
-											if c and r then attachCell(linkedCombo, c, r) end
-										end
-									else
-										local cRec = ensureCombo("Border_" .. ck, grp.name or ("Hive Combo #" .. tostring(#comboList + 1)), grp.color)
-										for cellK in pairs(grp.cells) do
-											local c, r = parseCellCoord(cellK)
-											if c and r then attachCell(cRec, c, r) end
+								if not comboByKey[comboId] and d.Attachment0 and d.Attachment1 then
+									local mid = (d.Attachment0.WorldPosition + d.Attachment1.WorldPosition) * 0.5
+									for ck, cp in pairs(cellWorld) do
+										if math.abs(mid.X - cp.X) <= 3.0 and math.abs(mid.Y - cp.Y) <= 2.3 then
+											beamCells[ck] = true
 										end
 									end
 								end
 							end
 						end
-					end
-					scanFolder(bordersFolder)
-				end
-
-				-- Also check per-cell combo border children directly inside hive.Cells
-				for ck, info in pairs(cellWorld) do
-					for _, ch in ipairs(info.cell:GetChildren()) do
-						local nl = string.lower(ch.Name)
-						if (string.find(nl, "combo", 1, true) or string.find(nl, "border", 1, true)) and ch:IsA("BasePart") and ch.Transparency < 0.98 then
-							local col = ch.Color
-							local existing = cellCombos[ck]
-							if existing then
-								existing.color = col
-							else
-								local cKey = "CellBorder_" .. colorKeyStr(col)
-								local cRec = ensureCombo(cKey, ch:GetAttribute("ComboName") or ("Hive Combo #" .. tostring(#comboList + 1)), col)
-								attachCell(cRec, info.c, info.r)
+						if comboByKey[comboId] then
+							-- Keep exact def.Color when present, fallback to Beam color if missing
+							if not comboByKey[comboId].color and beamCol then
+								comboByKey[comboId].color = beamCol
 							end
+						elseif beamCol and next(beamCells) ~= nil then
+							local def = getComboDef(comboId)
+							local cName = (def and (def.PlainName or def.DisplayName)) or comboId
+							cName = string.gsub(tostring(cName), '^"(.*)"$', "%1")
+							local buffText = (def and type(def.Display) == "string") and string.gsub(def.Display, "\n", " | ") or ""
+							local rec = {
+								key = comboId,
+								id = comboId,
+								name = cName,
+								buff = buffText,
+								color = (def and toColor3(def.Color)) or beamCol,
+								cells = {},
+								cellSet = {},
+							}
+							for ck in pairs(beamCells) do
+								rec.cellSet[ck] = true
+								table.insert(rec.cells, ck)
+								if not cellCombos[ck] then
+									cellCombos[ck] = rec
+								end
+							end
+							comboByKey[comboId] = rec
+							table.insert(comboList, rec)
 						end
 					end
 				end
 			end)
-
-			-- Layer 3: Assign calm fallback colors to any Layer 1 combos still missing a Color3
-			for _, rec in ipairs(comboList) do
-				if not rec.color then
-					rec.color = hashColor(rec.name)
-				end
-			end
 
 			if activeCount == 0 and #comboList > 0 then
 				activeCount = #comboList
@@ -513,6 +341,8 @@
 				combos = comboList,
 				activeCount = activeCount,
 				discoveredCount = discoveredCount,
+				totalCombos = totalCombos,
+				badgeTier = getBadgeTierLabel(discoveredCount),
 			}
 		end
 
@@ -539,23 +369,33 @@
 			return parts
 		end
 
-		ui.HivePreview = function(configKey, fieldKey, inspectOnly)
+		-- modeOrInspect: false/"select" (single picker), true/"inspect" (preview + optional overlay), "sacrifice" (multi-select sacrifice slots)
+		-- opts: { overlay = { name, color, cells = { ["c,r"] = { bee, matched } } }, onChanged = fn }
+		ui.HivePreview = function(configKey, fieldKey, modeOrInspect, opts)
 			local hive = state.hive or (localPlayer and localPlayer:FindFirstChild("Honeycomb") and localPlayer.Honeycomb.Value)
 			if not hive or not hive:FindFirstChild("Cells") then
 				ui.Notify("Hive Preview", "Claim a hive first to preview it.")
 				return
 			end
 
+			local mode = "select"
+			if modeOrInspect == true or modeOrInspect == "inspect" then
+				mode = "inspect"
+			elseif modeOrInspect == "sacrifice" then
+				mode = "sacrifice"
+			end
+			opts = type(opts) == "table" and opts or {}
+
 			local existingModal = ScreenGui:FindFirstChild("Modal")
 			if existingModal then
 				existingModal:Destroy()
 			end
 
-			local beeSelection = (not inspectOnly and configKey) and cfg[configKey] or nil
+			local beeSelection = (mode == "select" and configKey) and cfg[configKey] or nil
 			local beeModels = ReplicatedStorage:FindFirstChild("BeeModels")
 			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-			local modalW = 316
-			local modalH = math.clamp(math.floor(vp.Y * 0.84), 380, 620)
+			local modalW = 324
+			local modalH = math.clamp(math.floor(vp.Y * 0.85), 390, 635)
 
 			local modal = Instance.new("Frame")
 			modal.Name = "Modal"
@@ -600,12 +440,14 @@
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Font = Enum.Font.GothamBold
-			titleLbl.Text = inspectOnly and "Hive Preview" or "Select Hive Slot"
+			titleLbl.Text = mode == "sacrifice" and "Select Sacrifice Slots (Hive Combos)"
+				or (mode == "inspect" and (opts.overlay and ("Combo Overlay: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Hive Slot")
 			titleLbl.TextColor3 = Color3.fromRGB(236, 240, 246)
-			titleLbl.TextSize = 13
+			titleLbl.TextSize = 12
+			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 			titleLbl.Position = UDim2.fromOffset(12, 3)
-			titleLbl.Size = UDim2.new(1, -84, 0, 17)
+			titleLbl.Size = UDim2.new(1, -82, 0, 17)
 			titleLbl.ZIndex = 42
 			titleLbl.Parent = header
 
@@ -617,7 +459,7 @@
 			subLbl.TextSize = 10
 			subLbl.TextXAlignment = Enum.TextXAlignment.Left
 			subLbl.Position = UDim2.fromOffset(12, 20)
-			subLbl.Size = UDim2.new(1, -84, 0, 14)
+			subLbl.Size = UDim2.new(1, -82, 0, 14)
 			subLbl.ZIndex = 42
 			subLbl.Parent = header
 
@@ -657,7 +499,7 @@
 				modal:Destroy()
 			end)
 
-			-- Drag support on header (cleanly disconnected when modal closes)
+			-- Drag support on header (cleanly disconnected on close)
 			do
 				local dragging = false
 				local dragStart, startPos
@@ -687,19 +529,25 @@
 			end
 
 			-- Hover / Info bar
+			local defaultInfoText = mode == "sacrifice"
+				and "Click hexes to toggle Sacrifice Slots (Event bees protected)"
+				or (mode == "inspect" and "Hover a hex to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot")
+
 			local infoBar = Instance.new("TextLabel")
 			infoBar.Name = "InfoBar"
 			infoBar.BackgroundColor3 = Color3.fromRGB(29, 32, 38)
 			infoBar.BorderSizePixel = 0
 			infoBar.Font = Enum.Font.GothamMedium
-			infoBar.Text = inspectOnly and "Hover a bee to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot"
+			infoBar.Text = defaultInfoText
 			infoBar.TextColor3 = Color3.fromRGB(186, 196, 212)
-			infoBar.TextSize = 11
+			infoBar.TextSize = 10
 			infoBar.TextTruncate = Enum.TextTruncate.AtEnd
 			infoBar.Position = UDim2.fromOffset(0, 38)
 			infoBar.Size = UDim2.new(1, 0, 0, 22)
 			infoBar.ZIndex = 41
 			infoBar.Parent = modal
+
+			local footerH = (mode == "sacrifice") and 34 or 0
 
 			-- Body scroll container
 			local scroll = Instance.new("ScrollingFrame")
@@ -707,20 +555,101 @@
 			scroll.BackgroundTransparency = 1
 			scroll.BorderSizePixel = 0
 			scroll.Position = UDim2.fromOffset(0, 62)
-			scroll.Size = UDim2.new(1, 0, 1, -66)
+			scroll.Size = UDim2.new(1, 0, 1, -(66 + footerH))
 			scroll.ScrollBarThickness = 5
 			scroll.ScrollBarImageColor3 = Color3.fromRGB(92, 98, 112)
 			scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 			scroll.ZIndex = 41
 			scroll.Parent = modal
 
-			local function renderHive()
+			local function getSacrificeTable()
+				if not cfg.hivecombos then
+					cfg.hivecombos = {}
+				end
+				if type(cfg.hivecombos.sacrificeslots) ~= "table" then
+					cfg.hivecombos.sacrificeslots = {}
+				end
+				return cfg.hivecombos.sacrificeslots
+			end
+
+			local function countSacrificeSlots()
+				local sac = cfg.hivecombos and cfg.hivecombos.sacrificeslots
+				local n = 0
+				if type(sac) == "table" then
+					for _, v in pairs(sac) do
+						if v then n += 1 end
+					end
+				end
+				return n
+			end
+
+			local renderHive = nil
+
+			if mode == "sacrifice" then
+				local footer = Instance.new("Frame")
+				footer.Name = "SacrificeFooter"
+				footer.BackgroundColor3 = Color3.fromRGB(30, 33, 39)
+				footer.BorderSizePixel = 0
+				footer.Position = UDim2.new(0, 0, 1, -footerH)
+				footer.Size = UDim2.new(1, 0, 0, footerH)
+				footer.ZIndex = 42
+				footer.Parent = modal
+
+				local clearBtn = Instance.new("TextButton")
+				clearBtn.AutoButtonColor = false
+				clearBtn.BackgroundColor3 = Color3.fromRGB(72, 54, 58)
+				clearBtn.BorderSizePixel = 0
+				clearBtn.Font = Enum.Font.GothamBold
+				clearBtn.Text = "Clear All"
+				clearBtn.TextColor3 = Color3.fromRGB(238, 224, 226)
+				clearBtn.TextSize = 11
+				clearBtn.Position = UDim2.fromOffset(12, 6)
+				clearBtn.Size = UDim2.fromOffset(88, 22)
+				clearBtn.ZIndex = 43
+				clearBtn.Parent = footer
+				local cbc = Instance.new("UICorner")
+				cbc.CornerRadius = UDim.new(0, 5)
+				cbc.Parent = clearBtn
+
+				local doneBtn = Instance.new("TextButton")
+				doneBtn.AutoButtonColor = false
+				doneBtn.BackgroundColor3 = Color3.fromRGB(52, 92, 74)
+				doneBtn.BorderSizePixel = 0
+				doneBtn.Font = Enum.Font.GothamBold
+				doneBtn.Text = "Done"
+				doneBtn.TextColor3 = Color3.fromRGB(232, 246, 238)
+				doneBtn.TextSize = 11
+				doneBtn.Position = UDim2.new(1, -100, 0, 6)
+				doneBtn.Size = UDim2.fromOffset(88, 22)
+				doneBtn.ZIndex = 43
+				doneBtn.Parent = footer
+				local dbc = Instance.new("UICorner")
+				dbc.CornerRadius = UDim.new(0, 5)
+				dbc.Parent = doneBtn
+
+				clearBtn.MouseButton1Click:Connect(function()
+					cfg.hivecombos.sacrificeslots = false
+					saveConfig()
+					if opts.onChanged then pcall(opts.onChanged) end
+					if renderHive then renderHive() end
+				end)
+
+				doneBtn.MouseButton1Click:Connect(function()
+					saveConfig()
+					if opts.onChanged then pcall(opts.onChanged) end
+					modal:Destroy()
+				end)
+			end
+
+			renderHive = function()
 				for _, ch in ipairs(scroll:GetChildren()) do
 					ch:Destroy()
 				end
 
 				local comboState = readHiveComboState(hive)
 				local honeycombCache = gameApi and gameApi.Cache and gameApi:Cache("Honeycomb") or nil
+				local sacMap = (cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table") and cfg.hivecombos.sacrificeslots or {}
+				local overlay = opts.overlay
 
 				-- Hexagon honeycomb geometry (exact BSS stagger: columns 2 & 4 shifted UP by 0.5 row)
 				local R = 24
@@ -730,7 +659,6 @@
 				local gridW = 4 * colStep + R * 2
 				local originX = math.floor((modalW - 8 - gridW) * 0.5) + R
 
-				-- Determine highest unlocked/occupied row so the preview fits tightly without huge empty space
 				local maxRow = 5
 				local beeCount = 0
 				local unlockedCount = 0
@@ -755,7 +683,7 @@
 				local gridH = (maxRow - 1) * rowStep + 42 + staggerY
 				local baseBottomY = topPad + gridH
 
-				-- Subtle honeycomb frame silhouette behind the hive (matches BSS hive stand/arch)
+				-- Subtle honeycomb backdrop matching BSS hive frame
 				local hiveFrame = Instance.new("Frame")
 				hiveFrame.Name = "HiveBackdrop"
 				hiveFrame.BackgroundColor3 = Color3.fromRGB(30, 32, 38)
@@ -772,7 +700,6 @@
 				hfStroke.Thickness = 1.5
 				hfStroke.Parent = hiveFrame
 
-				-- Hive base ledge bar at bottom (like in-game hive floor)
 				local baseBar = Instance.new("Frame")
 				baseBar.BackgroundColor3 = Color3.fromRGB(88, 72, 42)
 				baseBar.BorderSizePixel = 0
@@ -784,7 +711,6 @@
 				bbCorner.CornerRadius = UDim.new(0, 3)
 				bbCorner.Parent = baseBar
 
-				-- Track rendered cells so combo filter chips can highlight/dim cells cleanly
 				local cellVisuals = {}
 				local activeHighlightCombo = nil
 
@@ -795,16 +721,19 @@
 						if cd then
 							local cell = cd.cell
 							local cx = originX + (c - 1) * colStep
-							-- Row 1 at bottom, maxRow at top; even columns (2, 4) shifted UP by half a row!
 							local cy = topPad + staggerY + (maxRow - r) * rowStep - ((c % 2 == 0) and staggerY or 0) + 18
 
 							local comboRec = comboState.cellCombos[ck]
 							local isGifted = cd.hasFace and (cell:FindFirstChild("GiftedCell") ~= nil)
 							local isSelected = (beeSelection ~= nil) and (beeSelection[fieldKey] == ck)
+							local isSacrifice = sacMap[ck] == true
+							local ovCell = overlay and overlay.cells and overlay.cells[ck] or nil
 
 							if not cd.hasFace then
-								-- Empty unlocked slot (preserves authentic BSS hive silhouette)
-								local outerParts = addHexLayer(scroll, cx, cy, R, Color3.fromRGB(68, 60, 44), 42)
+								local outerCol = ovCell and (overlay.color or Color3.fromRGB(92, 174, 230))
+									or (isSacrifice and Color3.fromRGB(230, 162, 76))
+									or Color3.fromRGB(68, 60, 44)
+								local outerParts = addHexLayer(scroll, cx, cy, R, outerCol, 42)
 								addHexLayer(scroll, cx, cy, R - 3, Color3.fromRGB(27, 29, 34), 43)
 								local hit = Instance.new("TextButton")
 								hit.AutoButtonColor = false
@@ -816,17 +745,22 @@
 								hit.ZIndex = 46
 								hit.Parent = scroll
 								hit.MouseEnter:Connect(function()
-									infoBar.Text = string.format("Slot [%d,%d] • Empty Unlocked Cell", c, r)
+									infoBar.Text = string.format("[%d,%d] Empty Unlocked Cell%s", c, r, ovCell and (" • Needs: " .. tostring(ovCell.bee)) or "")
 								end)
 								cellVisuals[ck] = { combo = nil, dimTargets = outerParts }
 							else
 								local rawType = (cell:FindFirstChild("CellType") and cell.CellType.Value) or "BasicBee"
 								local beeBaseName = string.gsub(rawType, "Bee$", "")
 								local team = BEE_TEAMS[beeBaseName]
+								local isEvent = EVENT_BEES[beeBaseName] == true
+								local isMythic = MYTHIC_BEES[beeBaseName] == true
 								local backCol = (cell:FindFirstChild("Backplate") and cell.Backplate.Color) or Color3.fromRGB(58, 58, 64)
 
-								-- Outer hexagon border: Hive Combo border > Selected > Gifted > Default honey rim
-								local outerColor = (comboRec and comboRec.color)
+								-- Outer hexagon border priority: Overlay > Sacrifice (in sacrifice mode) > Live Hive Combo > Selected > Gifted > Default honey rim
+								local outerColor = (ovCell and (overlay.color or Color3.fromRGB(92, 174, 230)))
+									or (mode == "sacrifice" and isSacrifice and Color3.fromRGB(232, 162, 74))
+									or (comboRec and comboRec.color)
+									or (isSacrifice and Color3.fromRGB(232, 162, 74))
 									or (isSelected and Color3.fromRGB(110, 178, 245))
 									or (isGifted and Color3.fromRGB(238, 198, 52))
 									or Color3.fromRGB(88, 76, 52)
@@ -835,8 +769,7 @@
 								local midParts = nil
 								local innerRadius = R - 4
 
-								-- Double ring when a cell has BOTH a Hive Combo border AND Gifted or Selected
-								if comboRec and (isSelected or isGifted) then
+								if (comboRec or ovCell or isSacrifice) and (isSelected or isGifted) then
 									local midColor = isSelected and Color3.fromRGB(240, 246, 255) or Color3.fromRGB(244, 206, 58)
 									midParts = addHexLayer(scroll, cx, cy, R - 4, midColor, 43)
 									innerRadius = R - 6
@@ -844,7 +777,6 @@
 
 								local innerParts = addHexLayer(scroll, cx, cy, innerRadius, backCol, 44)
 
-								-- Bee face icon
 								local faceImg = ""
 								if beeModels then
 									local bm = beeModels:FindFirstChild(beeBaseName) or beeModels:FindFirstChild(rawType)
@@ -868,7 +800,6 @@
 								btn.ZIndex = 45
 								btn.Parent = scroll
 
-								-- Level & Mutation color from live LevelPart
 								local lvlText, lvlColor, isRadioactive = "1", Color3.new(1, 1, 1), false
 								for _, child in ipairs(cell:GetChildren()) do
 									if child.Name == "LevelPart" and child:FindFirstChild("SurfaceGui") then
@@ -938,32 +869,43 @@
 									mutLbl.Parent = scroll
 								end
 
-								if isSelected then
-									local selLbl = Instance.new("TextLabel")
-									selLbl.BackgroundColor3 = Color3.fromRGB(42, 92, 148)
-									selLbl.BorderSizePixel = 0
-									selLbl.Font = Enum.Font.GothamBold
-									selLbl.Text = "SEL"
-									selLbl.TextColor3 = Color3.fromRGB(240, 248, 255)
-									selLbl.TextSize = 8
-									selLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-									selLbl.Position = UDim2.fromOffset(cx + 5, cy + 9)
-									selLbl.Size = UDim2.fromOffset(20, 11)
-									selLbl.ZIndex = 47
-									selLbl.Parent = scroll
+								if isSelected or isSacrifice or ovCell then
+									local pill = Instance.new("TextLabel")
+									pill.BorderSizePixel = 0
+									pill.Font = Enum.Font.GothamBold
+									pill.TextSize = 8
+									pill.AnchorPoint = Vector2.new(0.5, 0.5)
+									pill.Position = UDim2.fromOffset(cx + 4, cy + 10)
+									pill.Size = UDim2.fromOffset(ovCell and 32 or 22, 11)
+									pill.ZIndex = 47
+									if ovCell then
+										pill.BackgroundColor3 = ovCell.matched and Color3.fromRGB(48, 102, 70) or Color3.fromRGB(58, 78, 118)
+										pill.TextColor3 = Color3.fromRGB(240, 246, 255)
+										pill.Text = string.sub(tostring(ovCell.bee or "?"), 1, 5)
+									elseif isSacrifice then
+										pill.BackgroundColor3 = Color3.fromRGB(146, 94, 34)
+										pill.TextColor3 = Color3.fromRGB(255, 244, 224)
+										pill.Text = "SAC"
+									else
+										pill.BackgroundColor3 = Color3.fromRGB(42, 92, 148)
+										pill.TextColor3 = Color3.fromRGB(240, 248, 255)
+										pill.Text = "SEL"
+									end
+									pill.Parent = scroll
 									local sc = Instance.new("UICorner")
 									sc.CornerRadius = UDim.new(0, 3)
-									sc.Parent = selLbl
+									sc.Parent = pill
 								end
 
 								local hoverDesc = string.format(
-									"[%d,%d] %s%s Bee (Lvl %s)%s%s",
+									"[%d,%d] %s%s Bee (L%s)%s%s%s",
 									c, r,
 									isGifted and "Gifted " or "",
 									beeBaseName,
 									tostring(lvlText),
-									hasMutation and " • Mut" or "",
-									comboRec and (" • Combo: " .. comboRec.name) or ""
+									isSacrifice and " [SAC]" or "",
+									ovCell and (" • Need: " .. tostring(ovCell.bee)) or "",
+									comboRec and (" • " .. comboRec.name) or ""
 								)
 
 								btn.MouseEnter:Connect(function()
@@ -971,12 +913,32 @@
 								end)
 
 								btn.MouseButton1Click:Connect(function()
-									if beeSelection and fieldKey then
+									if mode == "select" and beeSelection and fieldKey then
 										beeSelection[fieldKey] = ck
 										saveConfig()
 										modal:Destroy()
+									elseif mode == "sacrifice" then
+										if isEvent then
+											infoBar.Text = string.format("Blocked [%d,%d]: Event Bee (%s) cannot be sacrificed!", c, r, beeBaseName)
+											return
+										end
+										local st = getSacrificeTable()
+										if st[ck] then
+											st[ck] = nil
+											if next(st) == nil then
+												cfg.hivecombos.sacrificeslots = false
+											end
+											infoBar.Text = string.format("Removed [%d,%d] from Sacrifice Slots (%d left)", c, r, countSacrificeSlots())
+										else
+											st[ck] = true
+											local warnStr = (isMythic and " [WARN: Mythic!]" or "") .. (isGifted and " [WARN: Gifted!]" or "")
+											infoBar.Text = string.format("Added [%d,%d] %s Bee%s (%d total)", c, r, beeBaseName, warnStr, countSacrificeSlots())
+										end
+										saveConfig()
+										if opts.onChanged then pcall(opts.onChanged) end
+										renderHive()
 									else
-										infoBar.Text = hoverDesc
+										infoBar.Text = hoverDesc .. ((comboRec and comboRec.buff ~= "") and (" — " .. comboRec.buff) or "")
 									end
 								end)
 
@@ -993,10 +955,24 @@
 				end
 
 				-- Update header summary
-				subLbl.Text = string.format(
-					"%d/%d Bees • %d Active Combos (%d Discovered)",
-					beeCount, unlockedCount, comboState.activeCount, comboState.discoveredCount
-				)
+				if mode == "sacrifice" then
+					local doableTxt = ""
+					if state.hiveCombos and state.hiveCombos.countDoable then
+						local okD, nDoable = pcall(state.hiveCombos.countDoable)
+						if okD and type(nDoable) == "number" then
+							doableTxt = " • Fits " .. tostring(nDoable) .. " undiscovered"
+						end
+					end
+					subLbl.Text = string.format(
+						"Sacrifice: %d slots%s • %d/%d (%s)",
+						countSacrificeSlots(), doableTxt, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
+					)
+				else
+					subLbl.Text = string.format(
+						"%d/%d Bees • %d Active • %d/%d (%s)",
+						beeCount, unlockedCount, comboState.activeCount, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
+					)
+				end
 
 				-- Active Hive Combos Legend below the hive
 				local legendY = baseBottomY + 22
@@ -1027,9 +1003,10 @@
 							end
 						end
 						if activeHighlightCombo then
-							infoBar.Text = string.format("Highlighting Combo: %s (%d cells) — click again to reset", activeHighlightCombo.name, #activeHighlightCombo.cells)
+							local buffPart = (activeHighlightCombo.buff and activeHighlightCombo.buff ~= "") and (" — " .. activeHighlightCombo.buff) or ""
+							infoBar.Text = string.format("%s (%d)%s", activeHighlightCombo.name, #activeHighlightCombo.cells, buffPart)
 						else
-							infoBar.Text = inspectOnly and "Hover a bee to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot"
+							infoBar.Text = defaultInfoText
 						end
 					end
 
@@ -1068,9 +1045,9 @@
 						local cLbl = Instance.new("TextLabel")
 						cLbl.BackgroundTransparency = 1
 						cLbl.Font = Enum.Font.GothamMedium
-						cLbl.Text = string.format("%s (%d)", cRec.name, #cRec.cells)
+						cLbl.Text = string.format("%s (%d)%s", cRec.name, #cRec.cells, (cRec.buff ~= "" and (" — " .. cRec.buff) or ""))
 						cLbl.TextColor3 = Color3.fromRGB(224, 230, 240)
-						cLbl.TextSize = 11
+						cLbl.TextSize = 10
 						cLbl.TextXAlignment = Enum.TextXAlignment.Left
 						cLbl.TextTruncate = Enum.TextTruncate.AtEnd
 						cLbl.Position = UDim2.fromOffset(25, 0)
@@ -1088,7 +1065,7 @@
 					local noComboLbl = Instance.new("TextLabel")
 					noComboLbl.BackgroundTransparency = 1
 					noComboLbl.Font = Enum.Font.GothamMedium
-					noComboLbl.Text = "No active Hive Combo borders detected on hive."
+					noComboLbl.Text = "No active Hive Combos detected on your hive."
 					noComboLbl.TextColor3 = Color3.fromRGB(132, 142, 158)
 					noComboLbl.TextSize = 10
 					noComboLbl.Position = UDim2.fromOffset(14, legendY)

@@ -487,6 +487,7 @@
 				questData.needLeaves = false
 				questData.leafFields = nil
 				questData.stickerSynergy = nil
+				questData.hiveComboReqs = nil
 				if stickerQuests then
 					stickerQuests.clearActiveTimer()
 				end
@@ -507,6 +508,7 @@
 					end
 					questData.needLeaves = false
 					questData.leafFields = {}
+					questData.hiveComboReqs = { specific = {}, targetBadge = 0 }
 					questData.stickerSynergy = {
 						needHidden = false,
 						leafFields = {},
@@ -757,6 +759,55 @@
 												v140.Type = "Items"
 											end
 
+											if not v140.Type and state.hiveCombos then
+												local hcDesc = v139.Description
+												if type(hcDesc) ~= "string" then
+													hcDesc = secureCall(hcDesc, v134)
+												end
+												local hcLow = string.lower(tostring(hcDesc or ""))
+												local isHCTask = (v139.Type == "Discover Hive Combos")
+													or (string.find(hcLow, "hive combo", 1, true) ~= nil)
+												if isHCTask then
+													local matchedId = nil
+													local quotedName = string.match(tostring(hcDesc or ""), '"([^"]+)"')
+													if quotedName then
+														local cDef = state.hiveCombos.findByName(quotedName)
+														if cDef and cDef.Name then
+															matchedId = tostring(cDef.Name)
+														end
+													end
+													if not matchedId and type(v139.Combo) == "string" then
+														local cDef = state.hiveCombos.findByName(v139.Combo)
+														matchedId = cDef and tostring(cDef.Name) or v139.Combo
+													end
+													if matchedId then
+														if not table.find(questData.hiveComboReqs.specific, matchedId) then
+															table.insert(questData.hiveComboReqs.specific, matchedId)
+														end
+													end
+													local badgeGoal = 0
+													if string.find(hcLow, "grandmaster", 1, true) then badgeGoal = 200
+													elseif string.find(hcLow, "master", 1, true) then badgeGoal = 100
+													elseif string.find(hcLow, "ace", 1, true) then badgeGoal = 50
+													elseif string.find(hcLow, "hotshot", 1, true) then badgeGoal = 20
+													elseif string.find(hcLow, "cadet", 1, true) then badgeGoal = 5
+													end
+													if badgeGoal > (questData.hiveComboReqs.targetBadge or 0) then
+														questData.hiveComboReqs.targetBadge = badgeGoal
+													end
+													if autoquest.hivecombos and cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table" and next(cfg.hivecombos.sacrificeslots) ~= nil then
+														table.insert(data2, {
+															Type = "HiveCombo",
+															ComboId = matchedId,
+															BadgeGoal = badgeGoal,
+															Title = v136.Name,
+															Description = tostring(hcDesc or ""),
+															Theme = v136.Theme,
+														})
+													end
+												end
+											end
+
 											if not v140.Type and autoquest.stickers and stickerQuests then
 												local sDesc = v139.Description
 												if type(sDesc) ~= "string" then
@@ -903,16 +954,17 @@
 						Feed = 1,
 						Level = 2,
 						RJ = 3,
-						Craft = 4,
-						Donate = 5,
-						Toy = 6,
-						Match = 7,
-						Mob = 8,
-						Ant = 9,
-						Rage = 10,
-						Puffshrooms = 11,
-						Share = 12,
-						Tool = 13,
+						HiveCombo = 4,
+						Craft = 5,
+						Donate = 6,
+						Toy = 7,
+						Match = 8,
+						Mob = 9,
+						Ant = 10,
+						Rage = 11,
+						Puffshrooms = 12,
+						Share = 13,
+						Tool = 14,
 					}
 
 					table.sort(data2, function(a, b)
@@ -1288,6 +1340,21 @@
 
 								continue
 							end
+						end
+
+						if v134.Type == "HiveCombo" then
+							if autoquest.hivecombos and state.hiveCombos and cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table" and next(cfg.hivecombos.sacrificeslots) ~= nil then
+								local pIds = v134.ComboId and { v134.ComboId } or (questData.hiveComboReqs and questData.hiveComboReqs.specific)
+								local bGoal = (v134.BadgeGoal and v134.BadgeGoal > 0) and v134.BadgeGoal or state.hiveCombos.getTargetCount()
+								local plans = state.hiveCombos.buildPlans(pIds)
+								if #plans > 0 and (not v134.ComboId or plans[1].id == v134.ComboId) then
+									questData:Status("Auto Quest: Discovering Hive Combo", plans[1].name, "(" .. v134.Title .. ")")
+									if state.hiveCombos.runAutoDiscover(pIds, bGoal, true) then
+										error("return", 0)
+									end
+								end
+							end
+							continue
 						end
 
 						if v134.Type == "Donate" then
