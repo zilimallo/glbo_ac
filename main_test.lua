@@ -11090,7 +11090,7 @@ do
 				return false
 			end
 
-			if checkHeight and math.abs(pos.Y - root.Y) >= 6 then
+			if (checkHeight or opts.ignorefield) and math.abs(pos.Y - root.Y) >= (checkHeight and 6 or 9) then
 				if scan then mark(entry,"height") end
 				return false
 			end
@@ -11117,7 +11117,7 @@ do
 		end
 
 		-- 1) token links
-		local strictRange = xflame or opts.strictRange
+		local strictRange = xflame or opts.strictRange or (opts.ignorefield and opts.range ~= nil)
 		local bestEntry, bestDist
 		for _, fieldTable in ipairs(fields) do
 			for _, entry in pairs(fieldTable.tokenlink) do
@@ -11473,6 +11473,20 @@ do
 		return (state.scorchingTokens ~= nil and state.scorchingTokens >= minimum) or buffs["Scorching Star Aura"] ~= nil
 	end
 
+	local function getTokenRayParams()
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.RespectCanCollide = true
+		local ex = {}
+		if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
+		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+			local f = workspace:FindFirstChild(fname)
+			if f then table.insert(ex, f) end
+		end
+		rp.FilterDescendantsInstances = ex
+		return rp
+	end
+
 	-- Measure progress towards this token, not motion across the field.
 	function tokenSys.collect(entry)
 		local humanoid = getHumanoid()
@@ -11482,6 +11496,13 @@ do
 		local started = os.clock()
 		local lastProgress = started
 		local best = math.huge
+		local lastObsCheck = 0
+		local lastObsJump = 0
+		local steerDir = nil
+		local steerUntil = 0
+		local commitSide = 0
+		local commitUntil = 0
+		local rp = nil
 
 		local catLabelMap = {
 			tokenlink = "Link",
@@ -11503,8 +11524,9 @@ do
 				return false
 			end
 			logger.observe(diagnosticLabel, 0.5, entry.Position)
-			local dx = entry.Position.X - root.Position.X
-			local dz = entry.Position.Z - root.Position.Z
+			local rPos = root.Position
+			local dx = entry.Position.X - rPos.X
+			local dz = entry.Position.Z - rPos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
 			if d < 4 or now >= info.End then
 				tokenSys.remove(entry.ID)
@@ -11515,7 +11537,7 @@ do
 				best = d
 				lastProgress = now
 			end
-			if now - lastProgress >= 0.45 or now - started >= 8 then
+			if now - lastProgress >= 0.60 or now - started >= 8 then
 				-- Keep the token until it expires. Other targets can be picked right away.
 				entry.retryDelay = math.min(3, (entry.retryDelay or 0.5) * 2)
 				entry.retryAfter = now + entry.retryDelay
@@ -11526,7 +11548,61 @@ do
 				end
 				return false, "token-stalled"
 			end
-			humanoid:Move(Vector3.new(dx, 0, dz).Unit, false)
+
+			local flatDir = Vector3.new(dx / d, 0, dz / d)
+			if d > 4.5 and (now - lastObsCheck >= 0.08 or (now - lastProgress >= 0.14 and now - lastObsCheck >= 0.04)) then
+				lastObsCheck = now
+				rp = rp or getTokenRayParams()
+				local probeLen = math.min(6.5, d - 0.8)
+				local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
+				local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, rp)
+				if kneeHit then
+					local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
+					local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), rp)
+					if not headHit then
+						-- Low obstacle ahead (planter base, low ledge, sprinkler): hop cleanly over it
+						if now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+							lastObsJump = now
+							disableJumpRequests()
+						end
+						steerDir = nil
+					else
+						-- Tall obstacle ahead: probe angled whiskers and steer smoothly around the open side
+						local bestSideDir, bestScore, bestSide = nil, -1, 0
+						local angles = { { 42, 1 }, { -42, -1 }, { 74, 1 }, { -74, -1 } }
+						for _, ang in ipairs(angles) do
+							local rad = math.rad(ang[1])
+							local cs, sn = math.cos(rad), math.sin(rad)
+							local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
+							local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, rp)
+							local clearDist = wHit and wHit.Distance or 10.5
+							local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
+							if now < commitUntil and ang[2] == commitSide then
+								score += 2.2
+							end
+							if score > bestScore then
+								bestScore = score
+								bestSideDir = wDir
+								bestSide = ang[2]
+							end
+						end
+						if bestSideDir and bestScore >= 4.0 then
+							steerDir = bestSideDir
+							steerUntil = now + 0.26
+							commitSide = bestSide
+							commitUntil = now + 0.55
+						elseif now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+							lastObsJump = now
+							disableJumpRequests()
+						end
+					end
+				elseif now >= steerUntil then
+					steerDir = nil
+				end
+			end
+
+			local moveDir = (steerDir and now < steerUntil) and steerDir or flatDir
+			humanoid:Move(moveDir, false)
 			logger.moveSource("Token", entry.Position)
 			RunService.PreRender:Wait()
 		end
@@ -13587,10 +13663,63 @@ do
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
 			local escapeAttempts = 0
+			local escPrefSide = 1
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6 or 4)
+			local isPlainWalk = (not isNightRoute and not upcomingLauncher and waypoint.Label == "")
+			local arriveTol = upcomingLauncher and 8.5
+				or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6)
+				or ((isPlainWalk and nextWp ~= nil) and math.clamp(4.0 + (hum.WalkSpeed - 32) * 0.08, 4.0, 6.8))
+				or 4
 			local nightCheckPos = getRootPart().Position
 			local nightCheckT = os.clock()
+			local navRayParams = nil
+			local lastObsProbe = 0
+			local lastObsHop = 0
+			local detourUntil = 0
+			local detourSide = 0
+			local detourCommitUntil = 0
+
+			local function getNavRayParams()
+				if navRayParams then
+					return navRayParams
+				end
+				local rp = RaycastParams.new()
+				rp.FilterType = Enum.RaycastFilterType.Exclude
+				rp.RespectCanCollide = true
+				local ex = {}
+				if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
+				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+					local f = workspace:FindFirstChild(fname)
+					if f then table.insert(ex, f) end
+				end
+				rp.FilterDescendantsInstances = ex
+				navRayParams = rp
+				return rp
+			end
+
+			local function probeOpenSide(curP, fDir, rp, rayLen)
+				local kneeO = Vector3.new(curP.X, curP.Y - 1.0, curP.Z)
+				local bestDir, bestClear, bestSide = nil, -1, 1
+				local angles = { { 35, 1 }, { -35, -1 }, { 68, 1 }, { -68, -1 } }
+				local nowT = os.clock()
+				for _, ang in ipairs(angles) do
+					local rad = math.rad(ang[1])
+					local cs, sn = math.cos(rad), math.sin(rad)
+					local wDir = Vector3.new(fDir.X * cs - fDir.Z * sn, 0, fDir.X * sn + fDir.Z * cs)
+					local wHit = workspace:Raycast(kneeO, wDir * rayLen, rp)
+					local clr = wHit and wHit.Distance or rayLen
+					local sc = clr + (math.abs(ang[1]) < 50 and 1.5 or 0)
+					if nowT < detourCommitUntil and ang[2] == detourSide then
+						sc += 2.5
+					end
+					if sc > bestClear then
+						bestClear = sc
+						bestDir = wDir
+						bestSide = ang[2]
+					end
+				end
+				return bestDir, bestClear, bestSide
+			end
 
 			while distanceTo(walkGoalPos, true) > arriveTol do
 				local dt = RunService.Heartbeat:Wait()
@@ -13631,6 +13760,64 @@ do
 						break
 					end
 				end
+
+				-- Smooth corner-cutting: if we already passed a plain intermediate waypoint at high WalkSpeed and nextWp is clear, advance instead of spinning back
+				if isPlainWalk and nextWp and math.abs(curNow.Y - nextWp.Y) <= 3.5 then
+					local toCur = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+					local dCurXZ = toCur.Magnitude
+					if dCurXZ <= 12.5 then
+						local wpToNext = Vector3.new(nextWp.X - walkGoalPos.X, 0, nextWp.Z - walkGoalPos.Z)
+						if wpToNext.Magnitude > 1 and toCur:Dot(wpToNext) < 0 then
+							local toNext = Vector3.new(nextWp.X - curNow.X, 0, nextWp.Z - curNow.Z)
+							local rp = getNavRayParams()
+							local losLen = math.min(toNext.Magnitude, 24)
+							if losLen < 1 or not workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), toNext.Unit * losLen, rp) then
+								break
+							end
+						end
+					end
+				end
+
+				-- Proactive forward obstacle steering: sense obstacles before slamming face-first into them
+				local nowObs = os.clock()
+				if isPlainWalk and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
+					lastObsProbe = nowObs
+					local toGoalXZ = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+					local gDist = toGoalXZ.Magnitude
+					if gDist > 5.0 then
+						local gDir = toGoalXZ / gDist
+						local rp = getNavRayParams()
+						local kneeO = Vector3.new(curNow.X, curNow.Y - 1.0, curNow.Z)
+						local fHit = workspace:Raycast(kneeO, gDir * math.min(7.5, gDist - 0.5), rp)
+						if fHit then
+							local headO = Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z)
+							local hHit = workspace:Raycast(headO, gDir * math.min(8.0, gDist), rp)
+							if not hHit then
+								-- Low step / planter / rail ahead: hop over smoothly without losing speed
+								if (nowObs - lastObsHop) >= 0.65 and hum:GetState() == Enum.HumanoidStateType.Running then
+									lastObsHop = nowObs
+									disableJumpRequests()
+								end
+								if nowObs >= detourUntil then
+									hum:MoveTo(walkGoalPos)
+								end
+							else
+								-- Tall obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around the widest open side
+								local openDir, openClear, chosenSide = probeOpenSide(curNow, gDir, rp, 13.5)
+								if openDir and openClear >= 5.0 then
+									detourSide = chosenSide
+									detourCommitUntil = nowObs + 0.55
+									detourUntil = nowObs + 0.34
+									hum:MoveTo(curNow + openDir * 14)
+								end
+							end
+						elseif detourUntil > 0 and nowObs >= detourUntil then
+							detourUntil = 0
+							hum:MoveTo(walkGoalPos)
+						end
+					end
+				end
+
 				if (curNow - position2).Magnitude >= 0.1 then
 					stuckTime = 0
 				else
@@ -13654,14 +13841,40 @@ do
 					progressT = os.clock()
 
 					if escapeAttempts == 1 then
-						-- Attempt 1: hop straight over low obstacles (planters, rails, Gift Box edges)
-						disableJumpRequests()
-						hum:MoveTo(walkGoalPos)
-					elseif escapeAttempts == 2 or escapeAttempts == 3 then
-						-- Attempt 2/3: sidestep right then left around Beesmas Gift Boxes / walls while jumping
+						-- Attempt 1: check if obstacle is jumpable, otherwise immediately steer to open side
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
-						local side = escapeAttempts == 2 and 1 or -1
+						local rp = getNavRayParams()
+						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.5, rp) ~= nil
+						if headBlocked then
+							local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
+							escPrefSide = chosenSide
+							if openDir then
+								hum:MoveTo(curNow + openDir * 13)
+								disableJumpRequests()
+								task.wait(0.32)
+								if not state.break1 and hum.Health > 0 then
+									hum:MoveTo(walkGoalPos)
+								end
+								progressPos = getRootPart().Position
+								progressT = os.clock()
+							else
+								disableJumpRequests()
+								hum:MoveTo(walkGoalPos)
+							end
+						else
+							disableJumpRequests()
+							hum:MoveTo(walkGoalPos)
+						end
+					elseif escapeAttempts == 2 or escapeAttempts == 3 then
+						-- Attempt 2/3: probe open side first on attempt 2, opposite side on attempt 3
+						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						if escapeAttempts == 2 then
+							local _, _, chosenSide = probeOpenSide(curNow, dir, getNavRayParams(), 14)
+							escPrefSide = chosenSide
+						end
+						local side = escapeAttempts == 2 and escPrefSide or -escPrefSide
 						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
 						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
 						disableJumpRequests()
@@ -59839,7 +60052,7 @@ end
 			for _, mobPosition in pairs(aggroPositions) do
 				local stats = discord.stats
 				stats["Total Bug Kills"] = stats["Total Bug Kills"] + 1
-				farmFor({ ignoreprio = true, loot2 = true, loot = true, origin = mobPosition, range = 25 }, 9)
+				farmFor({ ignoreprio = true, ignorefield = true, checkheight = true, loot2 = true, loot = true, origin = mobPosition, range = 34 }, 9)
 			end
 		end
 
@@ -65445,8 +65658,11 @@ do
 				if not RunService.Heartbeat:Wait() then
 					break
 				end
-				goToField()
-				farmStep({ loot = true })
+				local rNow = getRootPart()
+				if not rNow or distanceTo(position, true) > 75 or math.abs(rNow.Position.Y - position.Y) > 9 then
+					goToField()
+				end
+				farmStep({ ignorefield = true, checkheight = true, loot = true, loot2 = true, origin = position, range = 68 })
 			end
 		end
 	end
@@ -66477,14 +66693,17 @@ do
 					end
 
 					if not v131.Parent and getHumanoid() and getHumanoid().Health > 0 then
-						local options = { ignoreprio = true, loot = true }
+						local options = { ignoreprio = true, ignorefield = true, checkheight = true, loot = true, loot2 = true, origin = fCenter, range = 62 }
 						local now2 = os.clock()
 
 						while os.clock() - now2 < 8 and getHumanoid() and getHumanoid().Health > 0 do
 							if not RunService.Heartbeat:Wait() then
 								break
 							end
-							goToField()
+							local rNow = getRootPart()
+							if not rNow or distanceTo(fCenter, true) > 68 or math.abs(rNow.Position.Y - fCenter.Y) > 9 then
+								goToField()
+							end
 							farmStep(options)
 						end
 					end
@@ -66527,9 +66746,13 @@ do
 								tracked.avoid[WaitingThorn] = 8
 							end
 
+							local lastViciousPos = HumanoidRootPart.Position
 							while k.Parent do
 								if not RunService.Heartbeat:Wait() then
 									break
+								end
+								if HumanoidRootPart and HumanoidRootPart.Parent then
+									lastViciousPos = HumanoidRootPart.Position
 								end
 								goToField()
 
@@ -66540,7 +66763,7 @@ do
 								if field.Name ~= "Mountain Top Field" or not tracked.mondo then
 									farmStep({
 										avoid = tracked.avoid,
-										origin = HumanoidRootPart.Position + Vector3.new(0, -15, 0),
+										origin = lastViciousPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 30,
 									})
@@ -66553,7 +66776,7 @@ do
 
 									farmStep({
 										avoid = v134,
-										origin = HumanoidRootPart.Position + Vector3.new(0, -15, 0),
+										origin = lastViciousPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 58,
 									})
@@ -66565,6 +66788,19 @@ do
 
 							if WaitingThorn then
 								tracked.avoid[WaitingThorn] = nil
+							end
+
+							-- Sweep edge-dropped Stingers/loot around Vicious Bee's death spot
+							if getHumanoid() and getHumanoid().Health > 0 and lastViciousPos then
+								farmFor({
+									ignoreprio = true,
+									ignorefield = true,
+									checkheight = true,
+									loot = true,
+									loot2 = true,
+									origin = lastViciousPos,
+									range = 38,
+								}, 4.5)
 							end
 						end
 					end
@@ -66707,22 +66943,41 @@ do
 								field2 = nil
 							end)
 
+							local lastWindyPos = k.Position
 							while not (not cfg.combat.killwindy or not k.Parent or not field2) do
 								if not RunService.Heartbeat:Wait() then
 									break
 								end
-								goToField()
+								if k and k.Parent then
+									lastWindyPos = k.Position
+								end
+								local rNow = getRootPart()
+								local nearField = rNow and position and distanceTo(position, true) <= 68 and math.abs(rNow.Position.Y - position.Y) <= 9
+								if not nearField then
+									goToField()
+								end
 
 								if not field2 or field2.Name ~= "Mountain Top Field" or not tracked.mondo then
 									if not v132 then
 										farmStep({
 											loot = true,
+											loot2 = true,
+											ignorefield = true,
+											checkheight = true,
 											avoid = tracked.avoid,
-											origin = k.Position + Vector3.new(0, -15, 0),
-											range = 50,
+											origin = lastWindyPos + Vector3.new(0, -15, 0),
+											range = 54,
 										})
 									else
-										farmStep({ loot = true })
+										farmStep({
+											loot = true,
+											loot2 = true,
+											ignorefield = true,
+											ignoreflower = true,
+											checkheight = true,
+											origin = position or lastWindyPos,
+											range = 60,
+										})
 									end
 								else
 									local v134 = { [tracked.mondo.HumanoidRootPart.Position] = 40 }
@@ -66732,8 +66987,12 @@ do
 									end
 
 									farmStep({
+										loot = true,
+										loot2 = true,
+										ignorefield = true,
+										checkheight = true,
 										avoid = v134,
-										origin = k.Position + Vector3.new(0, -15, 0),
+										origin = lastWindyPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 58,
 									})
@@ -66874,7 +67133,7 @@ do
 			for _, v143 in pairs(v136) do
 				local stats = discord.stats
 				stats["Total Bug Kills"] = stats["Total Bug Kills"] + 1
-				farmFor({ ignoreprio = true, loot2 = true, loot = true, origin = v143, range = 25 }, 9)
+				farmFor({ ignoreprio = true, ignorefield = true, checkheight = true, loot2 = true, loot = true, origin = v143, range = 34 }, 9)
 			end
 
 			return true
@@ -73941,10 +74200,12 @@ do
 
 								farmFor({
 									ignoreprio = true,
+									ignorefield = true,
+									checkheight = true,
 									loot2 = true,
 									loot = true,
 									origin = HumanoidRootPart.Position,
-									range = 25,
+									range = 34,
 								}, 9)
 							end
 						end

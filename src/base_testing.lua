@@ -21616,7 +21616,7 @@ end
 			for _, mobPosition in pairs(aggroPositions) do
 				local stats = discord.stats
 				stats["Total Bug Kills"] = stats["Total Bug Kills"] + 1
-				farmFor({ ignoreprio = true, loot2 = true, loot = true, origin = mobPosition, range = 25 }, 9)
+				farmFor({ ignoreprio = true, ignorefield = true, checkheight = true, loot2 = true, loot = true, origin = mobPosition, range = 34 }, 9)
 			end
 		end
 
@@ -27222,8 +27222,11 @@ do
 				if not RunService.Heartbeat:Wait() then
 					break
 				end
-				goToField()
-				farmStep({ loot = true })
+				local rNow = getRootPart()
+				if not rNow or distanceTo(position, true) > 75 or math.abs(rNow.Position.Y - position.Y) > 9 then
+					goToField()
+				end
+				farmStep({ ignorefield = true, checkheight = true, loot = true, loot2 = true, origin = position, range = 68 })
 			end
 		end
 	end
@@ -28254,14 +28257,17 @@ do
 					end
 
 					if not v131.Parent and getHumanoid() and getHumanoid().Health > 0 then
-						local options = { ignoreprio = true, loot = true }
+						local options = { ignoreprio = true, ignorefield = true, checkheight = true, loot = true, loot2 = true, origin = fCenter, range = 62 }
 						local now2 = os.clock()
 
 						while os.clock() - now2 < 8 and getHumanoid() and getHumanoid().Health > 0 do
 							if not RunService.Heartbeat:Wait() then
 								break
 							end
-							goToField()
+							local rNow = getRootPart()
+							if not rNow or distanceTo(fCenter, true) > 68 or math.abs(rNow.Position.Y - fCenter.Y) > 9 then
+								goToField()
+							end
 							farmStep(options)
 						end
 					end
@@ -28304,9 +28310,13 @@ do
 								tracked.avoid[WaitingThorn] = 8
 							end
 
+							local lastViciousPos = HumanoidRootPart.Position
 							while k.Parent do
 								if not RunService.Heartbeat:Wait() then
 									break
+								end
+								if HumanoidRootPart and HumanoidRootPart.Parent then
+									lastViciousPos = HumanoidRootPart.Position
 								end
 								goToField()
 
@@ -28317,7 +28327,7 @@ do
 								if field.Name ~= "Mountain Top Field" or not tracked.mondo then
 									farmStep({
 										avoid = tracked.avoid,
-										origin = HumanoidRootPart.Position + Vector3.new(0, -15, 0),
+										origin = lastViciousPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 30,
 									})
@@ -28330,7 +28340,7 @@ do
 
 									farmStep({
 										avoid = v134,
-										origin = HumanoidRootPart.Position + Vector3.new(0, -15, 0),
+										origin = lastViciousPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 58,
 									})
@@ -28342,6 +28352,19 @@ do
 
 							if WaitingThorn then
 								tracked.avoid[WaitingThorn] = nil
+							end
+
+							-- Sweep edge-dropped Stingers/loot around Vicious Bee's death spot
+							if getHumanoid() and getHumanoid().Health > 0 and lastViciousPos then
+								farmFor({
+									ignoreprio = true,
+									ignorefield = true,
+									checkheight = true,
+									loot = true,
+									loot2 = true,
+									origin = lastViciousPos,
+									range = 38,
+								}, 4.5)
 							end
 						end
 					end
@@ -28484,22 +28507,41 @@ do
 								field2 = nil
 							end)
 
+							local lastWindyPos = k.Position
 							while not (not cfg.combat.killwindy or not k.Parent or not field2) do
 								if not RunService.Heartbeat:Wait() then
 									break
 								end
-								goToField()
+								if k and k.Parent then
+									lastWindyPos = k.Position
+								end
+								local rNow = getRootPart()
+								local nearField = rNow and position and distanceTo(position, true) <= 68 and math.abs(rNow.Position.Y - position.Y) <= 9
+								if not nearField then
+									goToField()
+								end
 
 								if not field2 or field2.Name ~= "Mountain Top Field" or not tracked.mondo then
 									if not v132 then
 										farmStep({
 											loot = true,
+											loot2 = true,
+											ignorefield = true,
+											checkheight = true,
 											avoid = tracked.avoid,
-											origin = k.Position + Vector3.new(0, -15, 0),
-											range = 50,
+											origin = lastWindyPos + Vector3.new(0, -15, 0),
+											range = 54,
 										})
 									else
-										farmStep({ loot = true })
+										farmStep({
+											loot = true,
+											loot2 = true,
+											ignorefield = true,
+											ignoreflower = true,
+											checkheight = true,
+											origin = position or lastWindyPos,
+											range = 60,
+										})
 									end
 								else
 									local v134 = { [tracked.mondo.HumanoidRootPart.Position] = 40 }
@@ -28509,8 +28551,12 @@ do
 									end
 
 									farmStep({
+										loot = true,
+										loot2 = true,
+										ignorefield = true,
+										checkheight = true,
 										avoid = v134,
-										origin = k.Position + Vector3.new(0, -15, 0),
+										origin = lastWindyPos + Vector3.new(0, -15, 0),
 										skipoverlap = true,
 										range = 58,
 									})
@@ -28651,7 +28697,7 @@ do
 			for _, v143 in pairs(v136) do
 				local stats = discord.stats
 				stats["Total Bug Kills"] = stats["Total Bug Kills"] + 1
-				farmFor({ ignoreprio = true, loot2 = true, loot = true, origin = v143, range = 25 }, 9)
+				farmFor({ ignoreprio = true, ignorefield = true, checkheight = true, loot2 = true, loot = true, origin = v143, range = 34 }, 9)
 			end
 
 			return true
@@ -34187,10 +34233,12 @@ do
 
 								farmFor({
 									ignoreprio = true,
+									ignorefield = true,
+									checkheight = true,
 									loot2 = true,
 									loot = true,
 									origin = HumanoidRootPart.Position,
-									range = 25,
+									range = 34,
 								}, 9)
 							end
 						end

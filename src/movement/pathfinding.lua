@@ -323,10 +323,63 @@
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
 			local escapeAttempts = 0
+			local escPrefSide = 1
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local arriveTol = upcomingLauncher and 8.5 or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6 or 4)
+			local isPlainWalk = (not isNightRoute and not upcomingLauncher and waypoint.Label == "")
+			local arriveTol = upcomingLauncher and 8.5
+				or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6)
+				or ((isPlainWalk and nextWp ~= nil) and math.clamp(4.0 + (hum.WalkSpeed - 32) * 0.08, 4.0, 6.8))
+				or 4
 			local nightCheckPos = getRootPart().Position
 			local nightCheckT = os.clock()
+			local navRayParams = nil
+			local lastObsProbe = 0
+			local lastObsHop = 0
+			local detourUntil = 0
+			local detourSide = 0
+			local detourCommitUntil = 0
+
+			local function getNavRayParams()
+				if navRayParams then
+					return navRayParams
+				end
+				local rp = RaycastParams.new()
+				rp.FilterType = Enum.RaycastFilterType.Exclude
+				rp.RespectCanCollide = true
+				local ex = {}
+				if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
+				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+					local f = workspace:FindFirstChild(fname)
+					if f then table.insert(ex, f) end
+				end
+				rp.FilterDescendantsInstances = ex
+				navRayParams = rp
+				return rp
+			end
+
+			local function probeOpenSide(curP, fDir, rp, rayLen)
+				local kneeO = Vector3.new(curP.X, curP.Y - 1.0, curP.Z)
+				local bestDir, bestClear, bestSide = nil, -1, 1
+				local angles = { { 35, 1 }, { -35, -1 }, { 68, 1 }, { -68, -1 } }
+				local nowT = os.clock()
+				for _, ang in ipairs(angles) do
+					local rad = math.rad(ang[1])
+					local cs, sn = math.cos(rad), math.sin(rad)
+					local wDir = Vector3.new(fDir.X * cs - fDir.Z * sn, 0, fDir.X * sn + fDir.Z * cs)
+					local wHit = workspace:Raycast(kneeO, wDir * rayLen, rp)
+					local clr = wHit and wHit.Distance or rayLen
+					local sc = clr + (math.abs(ang[1]) < 50 and 1.5 or 0)
+					if nowT < detourCommitUntil and ang[2] == detourSide then
+						sc += 2.5
+					end
+					if sc > bestClear then
+						bestClear = sc
+						bestDir = wDir
+						bestSide = ang[2]
+					end
+				end
+				return bestDir, bestClear, bestSide
+			end
 
 			while distanceTo(walkGoalPos, true) > arriveTol do
 				local dt = RunService.Heartbeat:Wait()
@@ -367,6 +420,64 @@
 						break
 					end
 				end
+
+				-- Smooth corner-cutting: if we already passed a plain intermediate waypoint at high WalkSpeed and nextWp is clear, advance instead of spinning back
+				if isPlainWalk and nextWp and math.abs(curNow.Y - nextWp.Y) <= 3.5 then
+					local toCur = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+					local dCurXZ = toCur.Magnitude
+					if dCurXZ <= 12.5 then
+						local wpToNext = Vector3.new(nextWp.X - walkGoalPos.X, 0, nextWp.Z - walkGoalPos.Z)
+						if wpToNext.Magnitude > 1 and toCur:Dot(wpToNext) < 0 then
+							local toNext = Vector3.new(nextWp.X - curNow.X, 0, nextWp.Z - curNow.Z)
+							local rp = getNavRayParams()
+							local losLen = math.min(toNext.Magnitude, 24)
+							if losLen < 1 or not workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), toNext.Unit * losLen, rp) then
+								break
+							end
+						end
+					end
+				end
+
+				-- Proactive forward obstacle steering: sense obstacles before slamming face-first into them
+				local nowObs = os.clock()
+				if isPlainWalk and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
+					lastObsProbe = nowObs
+					local toGoalXZ = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+					local gDist = toGoalXZ.Magnitude
+					if gDist > 5.0 then
+						local gDir = toGoalXZ / gDist
+						local rp = getNavRayParams()
+						local kneeO = Vector3.new(curNow.X, curNow.Y - 1.0, curNow.Z)
+						local fHit = workspace:Raycast(kneeO, gDir * math.min(7.5, gDist - 0.5), rp)
+						if fHit then
+							local headO = Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z)
+							local hHit = workspace:Raycast(headO, gDir * math.min(8.0, gDist), rp)
+							if not hHit then
+								-- Low step / planter / rail ahead: hop over smoothly without losing speed
+								if (nowObs - lastObsHop) >= 0.65 and hum:GetState() == Enum.HumanoidStateType.Running then
+									lastObsHop = nowObs
+									disableJumpRequests()
+								end
+								if nowObs >= detourUntil then
+									hum:MoveTo(walkGoalPos)
+								end
+							else
+								-- Tall obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around the widest open side
+								local openDir, openClear, chosenSide = probeOpenSide(curNow, gDir, rp, 13.5)
+								if openDir and openClear >= 5.0 then
+									detourSide = chosenSide
+									detourCommitUntil = nowObs + 0.55
+									detourUntil = nowObs + 0.34
+									hum:MoveTo(curNow + openDir * 14)
+								end
+							end
+						elseif detourUntil > 0 and nowObs >= detourUntil then
+							detourUntil = 0
+							hum:MoveTo(walkGoalPos)
+						end
+					end
+				end
+
 				if (curNow - position2).Magnitude >= 0.1 then
 					stuckTime = 0
 				else
@@ -390,14 +501,40 @@
 					progressT = os.clock()
 
 					if escapeAttempts == 1 then
-						-- Attempt 1: hop straight over low obstacles (planters, rails, Gift Box edges)
-						disableJumpRequests()
-						hum:MoveTo(walkGoalPos)
-					elseif escapeAttempts == 2 or escapeAttempts == 3 then
-						-- Attempt 2/3: sidestep right then left around Beesmas Gift Boxes / walls while jumping
+						-- Attempt 1: check if obstacle is jumpable, otherwise immediately steer to open side
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
-						local side = escapeAttempts == 2 and 1 or -1
+						local rp = getNavRayParams()
+						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.5, rp) ~= nil
+						if headBlocked then
+							local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
+							escPrefSide = chosenSide
+							if openDir then
+								hum:MoveTo(curNow + openDir * 13)
+								disableJumpRequests()
+								task.wait(0.32)
+								if not state.break1 and hum.Health > 0 then
+									hum:MoveTo(walkGoalPos)
+								end
+								progressPos = getRootPart().Position
+								progressT = os.clock()
+							else
+								disableJumpRequests()
+								hum:MoveTo(walkGoalPos)
+							end
+						else
+							disableJumpRequests()
+							hum:MoveTo(walkGoalPos)
+						end
+					elseif escapeAttempts == 2 or escapeAttempts == 3 then
+						-- Attempt 2/3: probe open side first on attempt 2, opposite side on attempt 3
+						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+						if escapeAttempts == 2 then
+							local _, _, chosenSide = probeOpenSide(curNow, dir, getNavRayParams(), 14)
+							escPrefSide = chosenSide
+						end
+						local side = escapeAttempts == 2 and escPrefSide or -escPrefSide
 						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
 						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
 						disableJumpRequests()

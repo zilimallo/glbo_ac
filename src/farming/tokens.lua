@@ -447,7 +447,7 @@ do
 				return false
 			end
 
-			if checkHeight and math.abs(pos.Y - root.Y) >= 6 then
+			if (checkHeight or opts.ignorefield) and math.abs(pos.Y - root.Y) >= (checkHeight and 6 or 9) then
 				if scan then mark(entry,"height") end
 				return false
 			end
@@ -474,7 +474,7 @@ do
 		end
 
 		-- 1) token links
-		local strictRange = xflame or opts.strictRange
+		local strictRange = xflame or opts.strictRange or (opts.ignorefield and opts.range ~= nil)
 		local bestEntry, bestDist
 		for _, fieldTable in ipairs(fields) do
 			for _, entry in pairs(fieldTable.tokenlink) do
@@ -830,6 +830,20 @@ do
 		return (state.scorchingTokens ~= nil and state.scorchingTokens >= minimum) or buffs["Scorching Star Aura"] ~= nil
 	end
 
+	local function getTokenRayParams()
+		local rp = RaycastParams.new()
+		rp.FilterType = Enum.RaycastFilterType.Exclude
+		rp.RespectCanCollide = true
+		local ex = {}
+		if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
+		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+			local f = workspace:FindFirstChild(fname)
+			if f then table.insert(ex, f) end
+		end
+		rp.FilterDescendantsInstances = ex
+		return rp
+	end
+
 	-- Measure progress towards this token, not motion across the field.
 	function tokenSys.collect(entry)
 		local humanoid = getHumanoid()
@@ -839,6 +853,13 @@ do
 		local started = os.clock()
 		local lastProgress = started
 		local best = math.huge
+		local lastObsCheck = 0
+		local lastObsJump = 0
+		local steerDir = nil
+		local steerUntil = 0
+		local commitSide = 0
+		local commitUntil = 0
+		local rp = nil
 
 		local catLabelMap = {
 			tokenlink = "Link",
@@ -860,8 +881,9 @@ do
 				return false
 			end
 			logger.observe(diagnosticLabel, 0.5, entry.Position)
-			local dx = entry.Position.X - root.Position.X
-			local dz = entry.Position.Z - root.Position.Z
+			local rPos = root.Position
+			local dx = entry.Position.X - rPos.X
+			local dz = entry.Position.Z - rPos.Z
 			local d = math.sqrt(dx * dx + dz * dz)
 			if d < 4 or now >= info.End then
 				tokenSys.remove(entry.ID)
@@ -872,7 +894,7 @@ do
 				best = d
 				lastProgress = now
 			end
-			if now - lastProgress >= 0.45 or now - started >= 8 then
+			if now - lastProgress >= 0.60 or now - started >= 8 then
 				-- Keep the token until it expires. Other targets can be picked right away.
 				entry.retryDelay = math.min(3, (entry.retryDelay or 0.5) * 2)
 				entry.retryAfter = now + entry.retryDelay
@@ -883,7 +905,61 @@ do
 				end
 				return false, "token-stalled"
 			end
-			humanoid:Move(Vector3.new(dx, 0, dz).Unit, false)
+
+			local flatDir = Vector3.new(dx / d, 0, dz / d)
+			if d > 4.5 and (now - lastObsCheck >= 0.08 or (now - lastProgress >= 0.14 and now - lastObsCheck >= 0.04)) then
+				lastObsCheck = now
+				rp = rp or getTokenRayParams()
+				local probeLen = math.min(6.5, d - 0.8)
+				local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
+				local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, rp)
+				if kneeHit then
+					local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
+					local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), rp)
+					if not headHit then
+						-- Low obstacle ahead (planter base, low ledge, sprinkler): hop cleanly over it
+						if now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+							lastObsJump = now
+							disableJumpRequests()
+						end
+						steerDir = nil
+					else
+						-- Tall obstacle ahead: probe angled whiskers and steer smoothly around the open side
+						local bestSideDir, bestScore, bestSide = nil, -1, 0
+						local angles = { { 42, 1 }, { -42, -1 }, { 74, 1 }, { -74, -1 } }
+						for _, ang in ipairs(angles) do
+							local rad = math.rad(ang[1])
+							local cs, sn = math.cos(rad), math.sin(rad)
+							local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
+							local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, rp)
+							local clearDist = wHit and wHit.Distance or 10.5
+							local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
+							if now < commitUntil and ang[2] == commitSide then
+								score += 2.2
+							end
+							if score > bestScore then
+								bestScore = score
+								bestSideDir = wDir
+								bestSide = ang[2]
+							end
+						end
+						if bestSideDir and bestScore >= 4.0 then
+							steerDir = bestSideDir
+							steerUntil = now + 0.26
+							commitSide = bestSide
+							commitUntil = now + 0.55
+						elseif now - lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+							lastObsJump = now
+							disableJumpRequests()
+						end
+					end
+				elseif now >= steerUntil then
+					steerDir = nil
+				end
+			end
+
+			local moveDir = (steerDir and now < steerUntil) and steerDir or flatDir
+			humanoid:Move(moveDir, false)
 			logger.moveSource("Token", entry.Position)
 			RunService.PreRender:Wait()
 		end
