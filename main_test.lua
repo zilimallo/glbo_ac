@@ -1578,7 +1578,7 @@ local watchBlooms, watchNpcBees, watchRbcMobs, findMeteor, tokenSys
 
 -- Appearance (Config > Appearance): read the saved UI color, background and title from the config
 -- that's about to load, so the window is built with them. uiLook.apply() updates them live.
-local uiLook = { folders = {} }
+local uiLook = { folders = {}, listeners = {} }
 
 do
 	local ok, saved = pcall(function()
@@ -1744,7 +1744,7 @@ do
 		end
 	end))
 
-	uiLook.defaultTitle = _G.title and string.find(string.lower(_G.title), "atlas") and not string.find(string.lower(_G.title), "pre") and not string.find(string.lower(_G.title), "paid") and _G.title or "Nahrello's Atlas (UNBLACKLISTED ADDITION)"
+	uiLook.defaultTitle = (_G.title and _G.title ~= "") and _G.title or "z1 BSS (Test Version)"
 	local title = uiLook.title or uiLook.defaultTitle
 	local uicolor = _G.uicolor and _G.uicolor or Color3.fromRGB(0, 0, 0)
 	local isDesktop = ScreenGui.AbsoluteSize.X >= 850 and ScreenGui.AbsoluteSize.Y >= 500
@@ -2398,7 +2398,7 @@ do
 		local hudFrame = Instance.new("Frame")
 		hudFrame.Name = "ActivityHud"
 		hudFrame.Active = true
-		hudFrame.BackgroundColor3 = Color3.fromRGB(22, 25, 30)
+		hudFrame.BackgroundColor3 = color_
 		hudFrame.BackgroundTransparency = 0.08
 		hudFrame.BorderSizePixel = 0
 		hudFrame.ClipsDescendants = true
@@ -2407,6 +2407,18 @@ do
 		hudFrame.Visible = false
 		hudFrame.ZIndex = 20
 		hudFrame.Parent = ScreenGui
+
+		local hudBgImg = Instance.new("ImageLabel")
+		hudBgImg.Name = "AppearanceBg"
+		hudBgImg.BackgroundTransparency = 1
+		hudBgImg.BorderSizePixel = 0
+		hudBgImg.Image = _G.background or ""
+		hudBgImg.ImageTransparency = 0.52
+		hudBgImg.ScaleType = Enum.ScaleType.Crop
+		hudBgImg.Size = UDim2.new(1, 0, 1, 0)
+		hudBgImg.Visible = (_G.background ~= nil and _G.background ~= "")
+		hudBgImg.ZIndex = 20
+		hudBgImg.Parent = hudFrame
 
 		local hudCorner = Instance.new("UICorner")
 		hudCorner.CornerRadius = UDim.new(0, 6)
@@ -2420,8 +2432,8 @@ do
 
 		local hudBar = Instance.new("Frame")
 		hudBar.Name = "Header"
-		hudBar.BackgroundColor3 = Color3.fromRGB(28, 33, 41)
-		hudBar.BackgroundTransparency = 0.14
+		hudBar.BackgroundColor3 = uicolor
+		hudBar.BackgroundTransparency = 0.08
 		hudBar.BorderSizePixel = 0
 		hudBar.Size = UDim2.new(1, 0, 0, HUD_COLLAPSED_H)
 		hudBar.ZIndex = 21
@@ -2480,7 +2492,7 @@ do
 
 		local minBtn = Instance.new("TextButton")
 		minBtn.AutoButtonColor = false
-		minBtn.BackgroundColor3 = Color3.fromRGB(43, 50, 62)
+		minBtn.BackgroundColor3 = color_3
 		minBtn.BorderSizePixel = 0
 		minBtn.Font = Enum.Font.GothamBold
 		minBtn.Text = "-"
@@ -2503,7 +2515,7 @@ do
 
 		local copyBtn = Instance.new("TextButton")
 		copyBtn.AutoButtonColor = false
-		copyBtn.BackgroundColor3 = Color3.fromRGB(36, 42, 52)
+		copyBtn.BackgroundColor3 = color_3
 		copyBtn.BorderSizePixel = 0
 		copyBtn.Font = Enum.Font.GothamMedium
 		copyBtn.Text = "Copy"
@@ -2627,6 +2639,59 @@ do
 			hdrFill.Parent = hdrTrack
 			o.hdrFill = hdrFill
 
+			o.getExpandedTitle = function()
+				local lookTitle = (cfg and cfg.look and type(cfg.look.title) == "string" and cfg.look.title ~= "") and cfg.look.title
+					or (uiLook and (uiLook.title or uiLook.defaultTitle))
+					or "z1 BSS (Test Version)"
+				return lookTitle .. " / HUD"
+			end
+
+			o.applyAppearance = function(look)
+				local themeObj = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] or nil
+				local tc = themeObj and themeObj.colors or nil
+				local hasCustom = (type(look) == "table" and look.custom == true) or (_G.atlaslookcolor == true)
+				local barCol = (tc and tc.header) or (hasCustom and uicolor) or uicolor
+				local bgCol = (tc and tc.bg) or color_
+				local sumCol = (tc and tc.row) or color_2
+				local btnCol = (tc and tc.header) or color_3
+				local strokeCol = (tc and tc.divider) or (hasCustom and uicolor) or Color3.fromRGB(58, 67, 82)
+
+				hudFrame.BackgroundColor3 = bgCol
+				hudBar.BackgroundColor3 = barCol
+				hudStroke.Color = strokeCol
+				o.container.BackgroundColor3 = sumCol
+				minBtn.BackgroundColor3 = btnCol
+				copyBtn.BackgroundColor3 = btnCol
+				if o.recBtnRef and not (o.isRecActive and o.isRecActive()) then
+					o.recBtnRef.BackgroundColor3 = btnCol
+				end
+				if o.editBtnRef then
+					o.editBtnRef.BackgroundColor3 = btnCol
+				end
+				o.btnStockColor = btnCol
+
+				-- Auto-contrast text on header if user picks a bright RGB UI color
+				local lum = 0.299 * barCol.R + 0.587 * barCol.G + 0.114 * barCol.B
+				local lightBg = lum > 0.66
+				hudTitle.TextColor3 = lightBg and Color3.fromRGB(24, 28, 34) or Color3.fromRGB(224, 232, 240)
+				xyzBadge.TextColor3 = lightBg and Color3.fromRGB(48, 56, 68) or Color3.fromRGB(168, 186, 208)
+				o.subBar.TextColor3 = lightBg and Color3.fromRGB(36, 52, 46) or Color3.fromRGB(164, 196, 184)
+
+				-- Background image sync from Config > Appearance
+				local bgStr = (type(look) == "table" and type(look.background) == "string") and string.gsub(look.background, "%s", "") or (_G.background or "")
+				if tonumber(bgStr) then
+					bgStr = "rbxassetid://" .. bgStr
+				end
+				o.hasBgImage = bgStr ~= ""
+				hudBgImg.Image = bgStr
+				hudBgImg.Visible = o.hasBgImage and not hudCollapsed
+				o.container.BackgroundTransparency = o.hasBgImage and 0.36 or 0.08
+
+				if not hudCollapsed then
+					hudTitle.Text = o.getExpandedTitle()
+				end
+			end
+
 			o.layoutHeader = function(isCollapsed)
 				local showXyz = (not isCollapsed) or o.barEnabled("XYZ")
 				local showBag = (not isCollapsed) or o.barEnabled("Bag")
@@ -2645,7 +2710,8 @@ do
 				local useRow2 = isCollapsed and o.hasRow2()
 				subBar.Visible = useRow2
 				hudBar.Size = UDim2.new(1, 0, 0, useRow2 and 37 or 23)
-				hudFrame.BackgroundTransparency = isCollapsed and 0.16 or 0.08
+				hudFrame.BackgroundTransparency = isCollapsed and 0.14 or 0.06
+				hudBgImg.Visible = (o.hasBgImage == true) and not isCollapsed
 			end
 
 			-- Compact flat 3-line Debug Summary box (56px total — leaves max vertical space for debug logs/telemetry)
@@ -2885,7 +2951,7 @@ do
 			minBtn.Text = hudCollapsed and "+" or "-"
 			hudBody.Visible = not hudCollapsed
 			if not hudCollapsed then
-				hudTitle.Text = "Activity Debug"
+				hudTitle.Text = uiCards.getExpandedTitle()
 				renderHudLogs()
 			end
 			applyHudSize(false)
@@ -2962,6 +3028,13 @@ do
 		local edit=hudButton(hudBody,"Configure")
 		edit.Size=UDim2.new(0,80,0,21)
 		edit.Position=UDim2.new(1,-80,1,-22)
+		uiCards.recBtnRef = recBtn
+		uiCards.editBtnRef = edit
+		uiCards.isRecActive = function() return rec.active end
+		if uiLook and uiLook.listeners then
+			table.insert(uiLook.listeners, uiCards.applyAppearance)
+		end
+		uiCards.applyAppearance(cfg and cfg.look or {})
 		fileLbl.Position=UDim2.new(0,0,1,-41)
 		fileLbl.Size=UDim2.new(1,0,0,15)
 		-- Activity log clipboard controls. Keep preferences separate from saved file boundaries.
@@ -3858,7 +3931,7 @@ do
 
 		local function updateButtons()
 			recBtn.Text = rec.active and ("Stop " .. clockText(os.clock()-rec.start)) or rec.failed and "Retry" or "Rec"
-			recBtn.BackgroundColor3 = rec.active and Color3.fromRGB(124,56,62) or Color3.fromRGB(36,42,52)
+			recBtn.BackgroundColor3 = rec.active and Color3.fromRGB(124,56,62) or (uiCards.btnStockColor or color_3)
 		end
 
 		local function stopRecording()
@@ -4344,7 +4417,7 @@ do
 						uiCards.subBar.Text = #r2 > 0 and table.concat(r2, " | ") or "Prio: - | Q: -"
 					end
 				else
-					hudTitle.Text = "Activity Debug"
+					hudTitle.Text = uiCards.getExpandedTitle()
 				end
 
 				xyzBadge.Text = xyz
@@ -4607,6 +4680,19 @@ do
 			end
 		end)
 
+		local function syncDockAppearance(look)
+			local themeObj = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] or nil
+			local tc = themeObj and themeObj.colors or nil
+			local hasCustom = (type(look) == "table" and look.custom == true) or (_G.atlaslookcolor == true)
+			dock.BackgroundColor3 = (tc and tc.bg) or color_
+			dockStroke.Color = (tc and tc.divider) or (hasCustom and uicolor) or Color3.fromRGB(64, 73, 88)
+			toggleBtn.BackgroundColor3 = (tc and tc.header) or (hasCustom and uicolor) or color_3
+		end
+		if uiLook and uiLook.listeners then
+			table.insert(uiLook.listeners, syncDockAppearance)
+		end
+		syncDockAppearance(cfg and cfg.look or {})
+
 		toggleBtn.InputBegan:Connect(beginDockDrag)
 		runBtn.InputBegan:Connect(beginDockDrag)
 		dock.InputBegan:Connect(beginDockDrag)
@@ -4858,6 +4944,12 @@ do
 		-- Title bar text
 		if uiLook.titleLabel then
 			uiLook.titleLabel.Text = type(look.title) == "string" and look.title ~= "" and look.title or uiLook.defaultTitle
+		end
+
+		if uiLook.listeners then
+			for _, fn in ipairs(uiLook.listeners) do
+				pcall(fn, look)
+			end
 		end
 	end
 
@@ -76095,6 +76187,11 @@ do
 			local theme = T.themes[name]
 
 			if not theme then
+				if uiLook and uiLook.listeners then
+					for _, fn in ipairs(uiLook.listeners) do
+						pcall(fn, cfg and cfg.look or {})
+					end
+				end
 				return -- "Default" (or an unknown name): everything is back to stock
 			end
 
@@ -76117,6 +76214,12 @@ do
 
 			for _, root in ipairs(T.roots) do
 				T.watchRoot(root)
+			end
+
+			if uiLook and uiLook.listeners then
+				for _, fn in ipairs(uiLook.listeners) do
+					pcall(fn, cfg and cfg.look or {})
+				end
 			end
 		end
 	end

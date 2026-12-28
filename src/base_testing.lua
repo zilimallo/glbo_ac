@@ -1578,7 +1578,7 @@ local watchBlooms, watchNpcBees, watchRbcMobs, findMeteor, tokenSys
 
 -- Appearance (Config > Appearance): read the saved UI color, background and title from the config
 -- that's about to load, so the window is built with them. uiLook.apply() updates them live.
-local uiLook = { folders = {} }
+local uiLook = { folders = {}, listeners = {} }
 
 do
 	local ok, saved = pcall(function()
@@ -1744,7 +1744,7 @@ do
 		end
 	end))
 
-	uiLook.defaultTitle = _G.title and string.find(string.lower(_G.title), "atlas") and not string.find(string.lower(_G.title), "pre") and not string.find(string.lower(_G.title), "paid") and _G.title or "Nahrello's Atlas (UNBLACKLISTED ADDITION)"
+	uiLook.defaultTitle = (_G.title and _G.title ~= "") and _G.title or "z1 BSS (Test Version)"
 	local title = uiLook.title or uiLook.defaultTitle
 	local uicolor = _G.uicolor and _G.uicolor or Color3.fromRGB(0, 0, 0)
 	local isDesktop = ScreenGui.AbsoluteSize.X >= 850 and ScreenGui.AbsoluteSize.Y >= 500
@@ -2546,6 +2546,12 @@ do
 		-- Title bar text
 		if uiLook.titleLabel then
 			uiLook.titleLabel.Text = type(look.title) == "string" and look.title ~= "" and look.title or uiLook.defaultTitle
+		end
+
+		if uiLook.listeners then
+			for _, fn in ipairs(uiLook.listeners) do
+				pcall(fn, look)
+			end
 		end
 	end
 

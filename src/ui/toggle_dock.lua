@@ -184,6 +184,19 @@
 			end
 		end)
 
+		local function syncDockAppearance(look)
+			local themeObj = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] or nil
+			local tc = themeObj and themeObj.colors or nil
+			local hasCustom = (type(look) == "table" and look.custom == true) or (_G.atlaslookcolor == true)
+			dock.BackgroundColor3 = (tc and tc.bg) or color_
+			dockStroke.Color = (tc and tc.divider) or (hasCustom and uicolor) or Color3.fromRGB(64, 73, 88)
+			toggleBtn.BackgroundColor3 = (tc and tc.header) or (hasCustom and uicolor) or color_3
+		end
+		if uiLook and uiLook.listeners then
+			table.insert(uiLook.listeners, syncDockAppearance)
+		end
+		syncDockAppearance(cfg and cfg.look or {})
+
 		toggleBtn.InputBegan:Connect(beginDockDrag)
 		runBtn.InputBegan:Connect(beginDockDrag)
 		dock.InputBegan:Connect(beginDockDrag)

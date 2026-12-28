@@ -558,6 +558,11 @@
 			local theme = T.themes[name]
 
 			if not theme then
+				if uiLook and uiLook.listeners then
+					for _, fn in ipairs(uiLook.listeners) do
+						pcall(fn, cfg and cfg.look or {})
+					end
+				end
 				return -- "Default" (or an unknown name): everything is back to stock
 			end
 
@@ -580,6 +585,12 @@
 
 			for _, root in ipairs(T.roots) do
 				T.watchRoot(root)
+			end
+
+			if uiLook and uiLook.listeners then
+				for _, fn in ipairs(uiLook.listeners) do
+					pcall(fn, cfg and cfg.look or {})
+				end
 			end
 		end
 	end
