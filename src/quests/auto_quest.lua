@@ -507,7 +507,17 @@
 					end
 					questData.needLeaves = false
 					questData.leafFields = {}
-					questData.stickerSynergy = { needHidden = false, leafFields = {}, planterReqs = {} }
+					questData.stickerSynergy = {
+						needHidden = false,
+						leafFields = {},
+						planterReqs = {},
+						needFireflies = false,
+						needSprouts = false,
+						needPuffshrooms = false,
+						needMeteors = false,
+						needWealthClock = false,
+						needStockings = false,
+					}
 
 					-- Build runtime item icon table once from EggTypes so rare/event item tokens also resolve
 					if not questData.dynamicItemIcons then
@@ -874,6 +884,9 @@
 							questData.leafFields[lf] = true
 						end
 						watchFlowers(true)
+					end
+					if questData.stickerSynergy and questData.stickerSynergy.needFireflies then
+						watchNpcBees(true)
 					end
 
 					questData.time = os.clock()

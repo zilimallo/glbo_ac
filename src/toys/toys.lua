@@ -1677,11 +1677,12 @@ if BlenderCommand then
 				toyUse:Do("Gingerbread House")
 			end
 
-			if cfg.toys.wealthclock then
+			local sqSynToy = (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy) or nil
+			if cfg.toys.wealthclock or (sqSynToy and sqSynToy.needWealthClock) then
 				toyUse:Do("Wealth Clock")
 			end
 
-			if state.beesmas and cfg.beesmas.stockings then
+			if state.beesmas and (cfg.beesmas.stockings or (sqSynToy and sqSynToy.needStockings)) then
 				toyUse:Do("Stockings")
 			end
 

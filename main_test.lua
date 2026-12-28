@@ -5974,173 +5974,7 @@ do
 				UICorner7.Parent = TextButton3
 
 				TextButton3.MouseButton1Click:Connect(function()
-					local beeSelection = configKey and cfg[configKey]
-					local beeModels = ReplicatedStorage.BeeModels
-					local Modal = ScreenGui:FindFirstChild("Modal")
-
-					if Modal then
-						Modal:Destroy()
-					end
-
-					local Frame12 = Instance.new("Frame")
-					Frame12.Name = "Modal"
-					Frame12.BackgroundColor3 = Color3.fromRGB(27, 27, 29)
-					Frame12.BorderSizePixel = 0
-					Frame12.Position = UDim2.new(0.5, -125, 0.125, 0)
-					Frame12.Size = UDim2.new(0, 250, 0.75, 0)
-					Frame12.Parent = ScreenGui
-					local UICorner8 = Instance.new("UICorner")
-					UICorner8.Name = "UICorner"
-					UICorner8.CornerRadius = UDim.new(0, 4)
-					UICorner8.Parent = Frame12
-					local ScrollingFrame4 = Instance.new("ScrollingFrame")
-					ScrollingFrame4.Name = "Box"
-					ScrollingFrame4.AutomaticCanvasSize = Enum.AutomaticSize.Y
-					ScrollingFrame4.BackgroundTransparency = 1
-					ScrollingFrame4.BorderSizePixel = 0
-					ScrollingFrame4.CanvasSize = UDim2.new()
-					ScrollingFrame4.ScrollBarThickness = 6
-					ScrollingFrame4.ScrollingDirection = Enum.ScrollingDirection.Y
-					ScrollingFrame4.Size = UDim2.new(1, 0, 1, 0)
-					ScrollingFrame4.Parent = Frame12
-					local UIPadding4 = Instance.new("UIPadding")
-					UIPadding4.Name = "UIPadding"
-					UIPadding4.PaddingBottom = UDim.new(0, 5)
-					UIPadding4.Parent = ScrollingFrame4
-					local TextButton4 = Instance.new("TextButton")
-					TextButton4.Name = "Close"
-					TextButton4.AutoButtonColor = false
-					TextButton4.BackgroundColor3 = color_4
-					TextButton4.BorderSizePixel = 0
-					TextButton4.Font = Enum.Font.GothamBold
-					TextButton4.Text = "Close"
-					TextButton4.TextColor3 = Color3.new(1, 1, 1)
-					TextButton4.TextSize = 13
-					TextButton4.Position = UDim2.new(0.5, -40, 1, -30)
-					TextButton4.Size = UDim2.new(0, 80, 0, 20)
-					TextButton4.Parent = Frame12
-					local UICorner9 = Instance.new("UICorner")
-					UICorner9.Name = "UICorner"
-					UICorner9.CornerRadius = UDim.new(0, 4)
-					UICorner9.Parent = TextButton4
-
-					TextButton4.MouseButton1Click:Connect(function()
-						Frame12:Destroy()
-					end)
-
-					local teamColors = { None = Color3.fromRGB(27, 42, 53), Red = Color3.fromRGB(234, 75, 71), Blue = Color3.fromRGB(91, 159, 237) }
-
-					local beeTeams = {
-						Rascal = "Red",
-						Bumble = "Blue",
-						Cool = "Blue",
-						Rad = "Red",
-						Looker = "Skip",
-						Bubble = "Blue",
-						Rage = "Red",
-						Frosty = "Blue",
-						Bucko = "Blue",
-						Riley = "Red",
-						Fire = "Red",
-						Diamond = "Blue",
-						Shy = "Red",
-						Demon = "Red",
-						Ninja = "Blue",
-						Carpenter = "Skip",
-						Cobalt = "Blue",
-						Crimson = "Red",
-						Vicious = "Blue",
-						Festive = "Red",
-						Tadpole = "Blue",
-						Spicy = "Red",
-						Buoyant = "Blue",
-						Precise = "Red",
-					}
-
-					for i = 1, 5 do
-						for i2 = 1, 10 do
-							local cell = state.hive.Cells["C" .. i .. "," .. i2]
-
-							if cell:FindFirstChild("Faceplate") then
-								local team = beeTeams[string.gsub(cell.CellType.Value, "Bee", "")]
-								local ImageButton2 = Instance.new("ImageButton")
-								ImageButton2.Name = "Bee"
-								ImageButton2.AutoButtonColor = false
-								ImageButton2.BackgroundColor3 = cell.Backplate.Color
-								ImageButton2.BorderSizePixel = 0
-								ImageButton2.Image = beeModels[string.gsub(cell.CellType.Value, "Bee", "")].FaceTexture.Texture
-
-								if team ~= "Skip" then
-									ImageButton2.ImageColor3 = teamColors[team and team or "None"]
-								end
-
-								ImageButton2.Position = UDim2.new(0, 5 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-								ImageButton2.Size = UDim2.new(0, 30, 0, 30)
-								ImageButton2.Parent = ScrollingFrame4
-								local text2 = nil
-								local textColor3 = nil
-
-								for _, child in ipairs(cell:GetChildren()) do
-									if not (child.Name ~= "LevelPart" or child.SurfaceGui.TextLabel.Text == "☢️") then
-										local textLabel = child.SurfaceGui.TextLabel
-										text2 = textLabel.Text
-										textColor3 = textLabel.TextColor3
-										break
-									end
-								end
-
-								local TextLabel3 = Instance.new("TextLabel")
-								TextLabel3.Name = "Level"
-								TextLabel3.BackgroundTransparency = 1
-								TextLabel3.Font = Enum.Font.GothamBold
-								TextLabel3.Text = text2 or "1"
-								TextLabel3.TextColor3 = textColor3 or Color3.new(1, 1, 1)
-								TextLabel3.TextSize = 10
-								TextLabel3.TextStrokeTransparency = 0
-								TextLabel3.TextXAlignment = Enum.TextXAlignment.Left
-								TextLabel3.TextYAlignment = Enum.TextYAlignment.Bottom
-								TextLabel3.Position = UDim2.new(0, 6 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-								TextLabel3.Size = UDim2.new(0, 10, 0, 30)
-								TextLabel3.Parent = ScrollingFrame4
-
-								if cell:FindFirstChild("GiftedCell") then
-									local TextLabel4 = Instance.new("TextLabel")
-									TextLabel4.Name = "Gifted"
-									TextLabel4.BackgroundTransparency = 1
-									TextLabel4.Font = Enum.Font.GothamBold
-									TextLabel4.Text = "★"
-									TextLabel4.TextColor3 = Color3.fromRGB(255, 229, 0)
-									TextLabel4.TextSize = 15
-									TextLabel4.TextStrokeTransparency = 0
-									TextLabel4.Position = UDim2.new(0, 5 + (i - 1) * 35, 0, 310 - (i2 - 1) * 35)
-									TextLabel4.Size = UDim2.new(0, 10, 0, 30)
-									TextLabel4.Parent = ScrollingFrame4
-								end
-
-								if not (not beeSelection or beeSelection[v81] ~= i .. "," .. i2) then
-									local TextLabel4 = Instance.new("TextLabel")
-									TextLabel4.Name = "Selected"
-									TextLabel4.BackgroundTransparency = 1
-									TextLabel4.Font = Enum.Font.GothamBold
-									TextLabel4.Text = "Sel"
-									TextLabel4.TextColor3 = textColor3 or Color3.new(1, 1, 1)
-									TextLabel4.TextSize = 10
-									TextLabel4.TextStrokeTransparency = 0
-									TextLabel4.TextXAlignment = Enum.TextXAlignment.Right
-									TextLabel4.TextYAlignment = Enum.TextYAlignment.Bottom
-									TextLabel4.Position = UDim2.new(0, 24 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-									TextLabel4.Size = UDim2.new(0, 10, 0, 30)
-									TextLabel4.Parent = ScrollingFrame4
-								end
-
-								ImageButton2.MouseButton1Click:Connect(function()
-									beeSelection[v81] = i .. "," .. i2
-									saveConfig()
-									Frame12:Destroy()
-								end)
-							end
-						end
-					end
+					ui.HivePreview(configKey, v81, false)
 				end)
 
 				table.insert(fieldClones, { text, clone })
@@ -7616,6 +7450,1114 @@ do
 			task.wait(math.clamp(#text2/18,4,10))
 			tip:Destroy()
 		end)
+	end
+
+	-- ============================================================================
+	-- Hexagonal Hive Preview & Slot Picker (matches real BSS 5x10 staggered hive)
+	--  * Even columns (2, 4) shifted UP by half a row (exact BSS Honeycombs geometry)
+	--  * Pure Roblox UI flat-topped hexagon cells (3 rotated layers, zero asset risk)
+	--  * Reads live Hive Combo border colors from Cache("HiveCombos"),
+	--    ReplicatedStorage combo definitions, and workspace.HiveComboBorders
+	-- ============================================================================
+	do
+		local TEAM_COLORS = {
+			None = Color3.fromRGB(27, 42, 53),
+			Red = Color3.fromRGB(234, 75, 71),
+			Blue = Color3.fromRGB(91, 159, 237),
+		}
+
+		local BEE_TEAMS = {
+			Rascal = "Red",
+			Bumble = "Blue",
+			Cool = "Blue",
+			Rad = "Red",
+			Looker = "Skip",
+			Bubble = "Blue",
+			Rage = "Red",
+			Frosty = "Blue",
+			Bucko = "Blue",
+			Riley = "Red",
+			Fire = "Red",
+			Diamond = "Blue",
+			Shy = "Red",
+			Demon = "Red",
+			Ninja = "Blue",
+			Carpenter = "Skip",
+			Cobalt = "Blue",
+			Crimson = "Red",
+			Vicious = "Blue",
+			Festive = "Red",
+			Tadpole = "Blue",
+			Spicy = "Red",
+			Buoyant = "Blue",
+			Precise = "Red",
+		}
+
+		local FALLBACK_COMBO_COLORS = {
+			Color3.fromRGB(92, 174, 230),
+			Color3.fromRGB(232, 118, 96),
+			Color3.fromRGB(96, 194, 142),
+			Color3.fromRGB(182, 134, 232),
+			Color3.fromRGB(240, 174, 92),
+			Color3.fromRGB(88, 206, 218),
+			Color3.fromRGB(235, 130, 168),
+			Color3.fromRGB(154, 204, 108),
+		}
+
+		local comboDefsCache = nil
+
+		local function toColor3(val)
+			if typeof(val) == "Color3" then
+				return val
+			elseif typeof(val) == "BrickColor" then
+				return val.Color
+			elseif typeof(val) == "ColorSequence" and val.Keypoints and val.Keypoints[1] then
+				return val.Keypoints[1].Value
+			elseif type(val) == "table" then
+				local r = val.R or val.r or val[1]
+				local g = val.G or val.g or val[2]
+				local b = val.B or val.b or val[3]
+				if type(r) == "number" and type(g) == "number" and type(b) == "number" then
+					if r > 1 or g > 1 or b > 1 then
+						return Color3.fromRGB(r, g, b)
+					end
+					return Color3.new(r, g, b)
+				end
+			end
+			return nil
+		end
+
+		local function loadComboDefs()
+			if comboDefsCache ~= nil then
+				return comboDefsCache
+			end
+			comboDefsCache = {}
+			pcall(function()
+				local candidates = {}
+				for _, name in ipairs({ "HiveCombos", "HiveComboTypes", "HiveComboData", "ComboTypes" }) do
+					local inst = ReplicatedStorage:FindFirstChild(name)
+					if inst then
+						table.insert(candidates, inst)
+						if inst:IsA("Folder") then
+							for _, ch in ipairs(inst:GetChildren()) do
+								if ch:IsA("ModuleScript") then
+									table.insert(candidates, ch)
+								end
+							end
+						end
+					end
+				end
+				for _, mod in ipairs(candidates) do
+					if mod:IsA("ModuleScript") then
+						local ok, res = pcall(secureCall, require, mod)
+						if ok and type(res) == "table" then
+							local tbl = res
+							if type(res.GetTypes) == "function" then
+								local ok2, r2 = pcall(secureCall, res.GetTypes)
+								if ok2 and type(r2) == "table" then tbl = r2 end
+							elseif type(res.GetAll) == "function" then
+								local ok2, r2 = pcall(secureCall, res.GetAll)
+								if ok2 and type(r2) == "table" then tbl = r2 end
+							elseif type(res.Combos) == "table" then
+								tbl = res.Combos
+							elseif type(res.Types) == "table" then
+								tbl = res.Types
+							end
+							for k, v in pairs(tbl) do
+								if type(v) == "table" then
+									local cName = tostring(v.DisplayName or v.Name or k)
+									local col = toColor3(v.BorderColor or v.Color or v.OutlineColor or v.BorderColor3 or v.LineColor)
+									local rec = { name = cName, color = col, raw = v }
+									comboDefsCache[tostring(k)] = rec
+									comboDefsCache[cName] = rec
+									if v.ID ~= nil then
+										comboDefsCache[tostring(v.ID)] = rec
+									end
+								end
+							end
+						end
+					end
+				end
+			end)
+			return comboDefsCache
+		end
+
+		local function parseCellCoord(item)
+			if type(item) == "string" then
+				local c, r = string.match(item, "(%d+)%s*[,;:%-xX]%s*(%d+)")
+				if c and r then
+					return tonumber(c), tonumber(r)
+				end
+			elseif type(item) == "table" then
+				local c = tonumber(item.Col or item.col or item.X or item.x or item[1])
+				local r = tonumber(item.Row or item.row or item.Y or item.y or item[2])
+				if c and r then
+					return c, r
+				end
+			elseif typeof(item) == "Vector2" then
+				return math.round(item.X), math.round(item.Y)
+			end
+			return nil, nil
+		end
+
+		local function hashColor(label)
+			local h = 0
+			local s = tostring(label or "Combo")
+			for idx = 1, #s do
+				h = (h * 31 + string.byte(s, idx)) % 100000
+			end
+			return FALLBACK_COMBO_COLORS[(h % #FALLBACK_COMBO_COLORS) + 1]
+		end
+
+		local function readHiveComboState(hive)
+			local cellCombos = {}
+			local comboList = {}
+			local comboByKey = {}
+			local discoveredCount = 0
+			local activeCount = 0
+			local defs = loadComboDefs()
+
+			local function ensureCombo(key, displayName, color)
+				local k = tostring(key or displayName or "Combo")
+				local existing = comboByKey[k]
+				if not existing then
+					existing = {
+						key = k,
+						name = tostring(displayName or k),
+						color = color,
+						cells = {},
+						cellSet = {},
+					}
+					comboByKey[k] = existing
+					table.insert(comboList, existing)
+				else
+					if color and not existing.color then
+						existing.color = color
+					end
+					if displayName and displayName ~= "" and (existing.name == existing.key or string.sub(existing.name, 1, 6) == "Combo ") then
+						existing.name = tostring(displayName)
+					end
+				end
+				return existing
+			end
+
+			local function attachCell(comboRec, c, r)
+				if not (c and r and c >= 1 and c <= 5 and r >= 1 and r <= 10) then
+					return
+				end
+				local ck = c .. "," .. r
+				if not comboRec.cellSet[ck] then
+					comboRec.cellSet[ck] = true
+					table.insert(comboRec.cells, ck)
+				end
+				if not cellCombos[ck] then
+					cellCombos[ck] = comboRec
+				end
+			end
+
+			-- Layer 1: Read playerData.HiveCombos (Active + Discovered)
+			pcall(function()
+				local hc = gameApi and gameApi.Cache and gameApi:Cache({ "HiveCombos" })
+				if type(hc) ~= "table" then
+					return
+				end
+				if type(hc.Discovered) == "table" then
+					for _ in pairs(hc.Discovered) do
+						discoveredCount += 1
+					end
+				end
+				if type(hc.Active) == "table" then
+					for k, entry in pairs(hc.Active) do
+						activeCount += 1
+						local def = defs[tostring(k)]
+						local eName = (type(entry) == "table" and (entry.DisplayName or entry.Name or entry.Combo or entry.ID))
+							or (type(entry) == "string" and entry)
+							or (def and def.name)
+							or tostring(k)
+						if not def then
+							def = defs[tostring(eName)]
+						end
+						local eColor = (type(entry) == "table" and toColor3(entry.BorderColor or entry.Color or entry.OutlineColor or entry.BorderColor3))
+							or (def and def.color)
+						local cRec = ensureCombo(tostring(eName), (def and def.name) or tostring(eName), eColor)
+						if type(entry) == "table" then
+							local slotLists = { entry.Cells, entry.Slots, entry.Coords, entry.Positions, entry.Bees }
+							for _, sl in ipairs(slotLists) do
+								if type(sl) == "table" then
+									for sk, sv in pairs(sl) do
+										local c, r = parseCellCoord(sv)
+										if not c then
+											c, r = parseCellCoord(sk)
+										end
+										if c and r then
+											attachCell(cRec, c, r)
+										end
+									end
+								end
+							end
+							-- Also handle direct array of coords on entry itself
+							for _, sv in ipairs(entry) do
+								local c, r = parseCellCoord(sv)
+								if c and r then
+									attachCell(cRec, c, r)
+								end
+							end
+						end
+					end
+				end
+			end)
+
+			-- Layer 2: Live 3D workspace.HiveComboBorders (exact rendered border colors around state.hive cells)
+			pcall(function()
+				local cellsFolder = hive and hive:FindFirstChild("Cells")
+				if not cellsFolder then
+					return
+				end
+				local cellWorld = {}
+				local minX, maxX = math.huge, -math.huge
+				local minY, maxY = math.huge, -math.huge
+				local minZ, maxZ = math.huge, -math.huge
+				for c = 1, 5 do
+					for r = 1, 10 do
+						local cell = cellsFolder:FindFirstChild("C" .. c .. "," .. r)
+						if cell then
+							local part = cell:FindFirstChild("Cell") or cell:FindFirstChild("Backplate") or cell:FindFirstChild("Faceplate")
+							if part and part:IsA("BasePart") then
+								local p = part.Position
+								cellWorld[c .. "," .. r] = { c = c, r = r, pos = p, cell = cell }
+								if p.X < minX then minX = p.X end
+								if p.X > maxX then maxX = p.X end
+								if p.Y < minY then minY = p.Y end
+								if p.Y > maxY then maxY = p.Y end
+								if p.Z < minZ then minZ = p.Z end
+								if p.Z > maxZ then maxZ = p.Z end
+							end
+						end
+					end
+				end
+				if minX == math.huge then
+					return
+				end
+
+				local function inHiveBounds(pos)
+					return pos.X >= minX - 6 and pos.X <= maxX + 6
+						and pos.Y >= minY - 6 and pos.Y <= maxY + 6
+						and pos.Z >= minZ - 8 and pos.Z <= maxZ + 8
+				end
+
+				local function matchPosToCells(pos, halfX, halfY, matchedSet)
+					local tolX = math.max(2.9, (halfX or 0) + 1.8)
+					local tolY = math.max(2.2, (halfY or 0) + 1.4)
+					local bestKey, bestDist = nil, math.huge
+					for ck, info in pairs(cellWorld) do
+						local dx = math.abs(pos.X - info.pos.X)
+						local dy = math.abs(pos.Y - info.pos.Y)
+						if dx <= tolX and dy <= tolY then
+							local d2 = dx * dx + dy * dy
+							if halfX and (halfX > 3.5 or (halfY and halfY > 3.0)) then
+								-- Wide/tall merged border part covering multiple cells
+								matchedSet[ck] = true
+							elseif d2 < bestDist then
+								bestDist = d2
+								bestKey = ck
+							end
+						end
+					end
+					if bestKey then
+						matchedSet[bestKey] = true
+					end
+				end
+
+				local function colorKeyStr(col)
+					return string.format("%d,%d,%d", math.round(col.R * 255), math.round(col.G * 255), math.round(col.B * 255))
+				end
+
+				local function processBorderContainer(container, defaultName)
+					local groupColor = nil
+					local groupCells = {}
+					local function inspectInst(inst)
+						if inst:IsA("BasePart") then
+							if inst.Transparency < 0.98 and inHiveBounds(inst.Position) then
+								local col = inst.Color
+								if not groupColor then groupColor = col end
+								local sz = inst.Size
+								matchPosToCells(inst.Position, sz.X * 0.5, sz.Y * 0.5, groupCells)
+							end
+						elseif inst:IsA("Beam") then
+							if inst.Enabled and inst.Attachment0 and inst.Attachment1 then
+								local p0 = inst.Attachment0.WorldPosition
+								local p1 = inst.Attachment1.WorldPosition
+								if inHiveBounds(p0) or inHiveBounds(p1) then
+									local col = toColor3(inst.Color)
+									if col and not groupColor then groupColor = col end
+									if inHiveBounds(p0) then matchPosToCells(p0, 0, 0, groupCells) end
+									if inHiveBounds(p1) then matchPosToCells(p1, 0, 0, groupCells) end
+									local mid = (p0 + p1) * 0.5
+									if inHiveBounds(mid) then matchPosToCells(mid, 0, 0, groupCells) end
+								end
+							end
+						elseif inst:IsA("Highlight") then
+							if inst.Enabled and inst.Adornee then
+								local col = inst.OutlineColor
+								local ad = inst.Adornee
+								if ad:IsDescendantOf(cellsFolder) then
+									for ck, info in pairs(cellWorld) do
+										if ad == info.cell or ad:IsDescendantOf(info.cell) then
+											if not groupColor then groupColor = col end
+											groupCells[ck] = true
+										end
+									end
+								end
+							end
+						elseif inst:IsA("SelectionBox") then
+							if inst.Visible and inst.Adornee and inst.Adornee:IsDescendantOf(cellsFolder) then
+								local col = inst.Color3
+								for ck, info in pairs(cellWorld) do
+									if inst.Adornee == info.cell or inst.Adornee:IsDescendantOf(info.cell) then
+										if not groupColor then groupColor = col end
+										groupCells[ck] = true
+									end
+								end
+							end
+						end
+					end
+
+					inspectInst(container)
+					for _, desc in ipairs(container:GetDescendants()) do
+						inspectInst(desc)
+					end
+
+					if groupColor and next(groupCells) ~= nil then
+						-- If a Layer 1 combo already matched any of these cells, assign this exact live 3D color to it!
+						local linkedCombo = nil
+						for ck in pairs(groupCells) do
+							if cellCombos[ck] then
+								linkedCombo = cellCombos[ck]
+								break
+							end
+						end
+						if linkedCombo then
+							linkedCombo.color = groupColor
+							for ck in pairs(groupCells) do
+								local c, r = parseCellCoord(ck)
+								if c and r then
+									attachCell(linkedCombo, c, r)
+								end
+							end
+						else
+							local rawName = tostring(defaultName or container.Name or "")
+							local attrName = container:GetAttribute("ComboName") or container:GetAttribute("Combo") or container:GetAttribute("Name")
+							local def = defs[tostring(attrName or rawName)]
+							local cKey = (attrName and tostring(attrName)) or (def and def.name) or ("Border_" .. colorKeyStr(groupColor))
+							local prettyName = (attrName and tostring(attrName))
+								or (def and def.name)
+								or ((rawName ~= "" and rawName ~= "Part" and rawName ~= "Model" and rawName ~= "Folder" and rawName ~= "Border" and not string.match(rawName, "^Hive%d+$")) and rawName)
+								or ("Hive Combo #" .. tostring(#comboList + 1))
+							local cRec = ensureCombo(cKey, prettyName, groupColor)
+							for ck in pairs(groupCells) do
+								local c, r = parseCellCoord(ck)
+								if c and r then
+									attachCell(cRec, c, r)
+								end
+							end
+						end
+					end
+				end
+
+				local bordersFolder = workspace:FindFirstChild("HiveComboBorders")
+				if bordersFolder then
+					local function scanFolder(folder)
+						local children = folder:GetChildren()
+						local hasLooseParts = false
+						for _, ch in ipairs(children) do
+							if ch:IsA("Model") or ch:IsA("Folder") then
+								-- If this child is a hive-level wrapper (e.g. "Hive6"), recurse into its combo children
+								if ch.Name == hive.Name or string.match(ch.Name, "^Hive%d+$") then
+									if ch.Name == hive.Name then
+										scanFolder(ch)
+									end
+								else
+									processBorderContainer(ch, ch.Name)
+								end
+							elseif ch:IsA("BasePart") or ch:IsA("Beam") or ch:IsA("Highlight") or ch:IsA("SelectionBox") then
+								hasLooseParts = true
+							end
+						end
+						if hasLooseParts then
+							-- Group loose parts by exact Color3 so separate combos keep separate entries
+							local byCol = {}
+							for _, ch in ipairs(children) do
+								if ch:IsA("BasePart") and ch.Transparency < 0.98 and inHiveBounds(ch.Position) then
+									local ck = colorKeyStr(ch.Color)
+									if not byCol[ck] then byCol[ck] = { color = ch.Color, cells = {}, name = ch:GetAttribute("ComboName") or ch:GetAttribute("Combo") } end
+									local sz = ch.Size
+									matchPosToCells(ch.Position, sz.X * 0.5, sz.Y * 0.5, byCol[ck].cells)
+								elseif ch:IsA("Beam") and ch.Enabled and ch.Attachment0 and ch.Attachment1 then
+									local p0 = ch.Attachment0.WorldPosition
+									local p1 = ch.Attachment1.WorldPosition
+									if inHiveBounds(p0) or inHiveBounds(p1) then
+										local col = toColor3(ch.Color)
+										if col then
+											local ck = colorKeyStr(col)
+											if not byCol[ck] then byCol[ck] = { color = col, cells = {}, name = ch:GetAttribute("ComboName") or ch:GetAttribute("Combo") } end
+											if inHiveBounds(p0) then matchPosToCells(p0, 0, 0, byCol[ck].cells) end
+											if inHiveBounds(p1) then matchPosToCells(p1, 0, 0, byCol[ck].cells) end
+										end
+									end
+								end
+							end
+							for ck, grp in pairs(byCol) do
+								if next(grp.cells) ~= nil then
+									local linkedCombo = nil
+									for cellK in pairs(grp.cells) do
+										if cellCombos[cellK] then linkedCombo = cellCombos[cellK] break end
+									end
+									if linkedCombo then
+										linkedCombo.color = grp.color
+										for cellK in pairs(grp.cells) do
+											local c, r = parseCellCoord(cellK)
+											if c and r then attachCell(linkedCombo, c, r) end
+										end
+									else
+										local cRec = ensureCombo("Border_" .. ck, grp.name or ("Hive Combo #" .. tostring(#comboList + 1)), grp.color)
+										for cellK in pairs(grp.cells) do
+											local c, r = parseCellCoord(cellK)
+											if c and r then attachCell(cRec, c, r) end
+										end
+									end
+								end
+							end
+						end
+					end
+					scanFolder(bordersFolder)
+				end
+
+				-- Also check per-cell combo border children directly inside hive.Cells
+				for ck, info in pairs(cellWorld) do
+					for _, ch in ipairs(info.cell:GetChildren()) do
+						local nl = string.lower(ch.Name)
+						if (string.find(nl, "combo", 1, true) or string.find(nl, "border", 1, true)) and ch:IsA("BasePart") and ch.Transparency < 0.98 then
+							local col = ch.Color
+							local existing = cellCombos[ck]
+							if existing then
+								existing.color = col
+							else
+								local cKey = "CellBorder_" .. colorKeyStr(col)
+								local cRec = ensureCombo(cKey, ch:GetAttribute("ComboName") or ("Hive Combo #" .. tostring(#comboList + 1)), col)
+								attachCell(cRec, info.c, info.r)
+							end
+						end
+					end
+				end
+			end)
+
+			-- Layer 3: Assign calm fallback colors to any Layer 1 combos still missing a Color3
+			for _, rec in ipairs(comboList) do
+				if not rec.color then
+					rec.color = hashColor(rec.name)
+				end
+			end
+
+			if activeCount == 0 and #comboList > 0 then
+				activeCount = #comboList
+			end
+
+			return {
+				cellCombos = cellCombos,
+				combos = comboList,
+				activeCount = activeCount,
+				discoveredCount = discoveredCount,
+			}
+		end
+
+		local function addHexLayer(parent, cx, cy, radius, color, zIndex, transparency)
+			local w = math.round(radius)
+			local h = math.round(radius * 1.73205)
+			if w % 2 == 1 then w += 1 end
+			if h % 2 == 1 then h += 1 end
+			local parts = {}
+			for _, rot in ipairs({ 0, 60, -60 }) do
+				local f = Instance.new("Frame")
+				f.Name = "Hex"
+				f.AnchorPoint = Vector2.new(0.5, 0.5)
+				f.Position = UDim2.fromOffset(cx, cy)
+				f.Size = UDim2.fromOffset(w, h)
+				f.Rotation = rot
+				f.BackgroundColor3 = color
+				f.BackgroundTransparency = transparency or 0
+				f.BorderSizePixel = 0
+				f.ZIndex = zIndex
+				f.Parent = parent
+				table.insert(parts, f)
+			end
+			return parts
+		end
+
+		ui.HivePreview = function(configKey, fieldKey, inspectOnly)
+			local hive = state.hive or (localPlayer and localPlayer:FindFirstChild("Honeycomb") and localPlayer.Honeycomb.Value)
+			if not hive or not hive:FindFirstChild("Cells") then
+				ui.Notify("Hive Preview", "Claim a hive first to preview it.")
+				return
+			end
+
+			local existingModal = ScreenGui:FindFirstChild("Modal")
+			if existingModal then
+				existingModal:Destroy()
+			end
+
+			local beeSelection = (not inspectOnly and configKey) and cfg[configKey] or nil
+			local beeModels = ReplicatedStorage:FindFirstChild("BeeModels")
+			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+			local modalW = 316
+			local modalH = math.clamp(math.floor(vp.Y * 0.84), 380, 620)
+
+			local modal = Instance.new("Frame")
+			modal.Name = "Modal"
+			modal.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
+			modal.BorderSizePixel = 0
+			modal.AnchorPoint = Vector2.new(0.5, 0.5)
+			modal.Position = UDim2.new(0.5, 0, 0.5, 0)
+			modal.Size = UDim2.fromOffset(modalW, modalH)
+			modal.ZIndex = 40
+			modal.Parent = ScreenGui
+
+			local mCorner = Instance.new("UICorner")
+			mCorner.CornerRadius = UDim.new(0, 8)
+			mCorner.Parent = modal
+
+			local mStroke = Instance.new("UIStroke")
+			mStroke.Color = Color3.fromRGB(58, 63, 74)
+			mStroke.Thickness = 1
+			mStroke.Parent = modal
+
+			-- Header bar (draggable)
+			local header = Instance.new("Frame")
+			header.Name = "Header"
+			header.BackgroundColor3 = Color3.fromRGB(32, 35, 41)
+			header.BorderSizePixel = 0
+			header.Size = UDim2.new(1, 0, 0, 38)
+			header.ZIndex = 41
+			header.Parent = modal
+
+			local hCorner = Instance.new("UICorner")
+			hCorner.CornerRadius = UDim.new(0, 8)
+			hCorner.Parent = header
+
+			local hMask = Instance.new("Frame")
+			hMask.BackgroundColor3 = Color3.fromRGB(32, 35, 41)
+			hMask.BorderSizePixel = 0
+			hMask.Position = UDim2.new(0, 0, 1, -8)
+			hMask.Size = UDim2.new(1, 0, 0, 8)
+			hMask.ZIndex = 41
+			hMask.Parent = header
+
+			local titleLbl = Instance.new("TextLabel")
+			titleLbl.BackgroundTransparency = 1
+			titleLbl.Font = Enum.Font.GothamBold
+			titleLbl.Text = inspectOnly and "Hive Preview" or "Select Hive Slot"
+			titleLbl.TextColor3 = Color3.fromRGB(236, 240, 246)
+			titleLbl.TextSize = 13
+			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+			titleLbl.Position = UDim2.fromOffset(12, 3)
+			titleLbl.Size = UDim2.new(1, -84, 0, 17)
+			titleLbl.ZIndex = 42
+			titleLbl.Parent = header
+
+			local subLbl = Instance.new("TextLabel")
+			subLbl.BackgroundTransparency = 1
+			subLbl.Font = Enum.Font.GothamMedium
+			subLbl.Text = "Loading hive..."
+			subLbl.TextColor3 = Color3.fromRGB(160, 170, 186)
+			subLbl.TextSize = 10
+			subLbl.TextXAlignment = Enum.TextXAlignment.Left
+			subLbl.Position = UDim2.fromOffset(12, 20)
+			subLbl.Size = UDim2.new(1, -84, 0, 14)
+			subLbl.ZIndex = 42
+			subLbl.Parent = header
+
+			local refreshBtn = Instance.new("TextButton")
+			refreshBtn.AutoButtonColor = false
+			refreshBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 62)
+			refreshBtn.BorderSizePixel = 0
+			refreshBtn.Font = Enum.Font.GothamBold
+			refreshBtn.Text = "↻"
+			refreshBtn.TextColor3 = Color3.fromRGB(224, 230, 238)
+			refreshBtn.TextSize = 14
+			refreshBtn.Position = UDim2.new(1, -64, 0.5, -11)
+			refreshBtn.Size = UDim2.fromOffset(24, 22)
+			refreshBtn.ZIndex = 42
+			refreshBtn.Parent = header
+			local rfCorner = Instance.new("UICorner")
+			rfCorner.CornerRadius = UDim.new(0, 5)
+			rfCorner.Parent = refreshBtn
+
+			local closeBtn = Instance.new("TextButton")
+			closeBtn.AutoButtonColor = false
+			closeBtn.BackgroundColor3 = Color3.fromRGB(64, 52, 56)
+			closeBtn.BorderSizePixel = 0
+			closeBtn.Font = Enum.Font.GothamBold
+			closeBtn.Text = "✕"
+			closeBtn.TextColor3 = Color3.fromRGB(238, 226, 228)
+			closeBtn.TextSize = 12
+			closeBtn.Position = UDim2.new(1, -34, 0.5, -11)
+			closeBtn.Size = UDim2.fromOffset(24, 22)
+			closeBtn.ZIndex = 42
+			closeBtn.Parent = header
+			local clCorner = Instance.new("UICorner")
+			clCorner.CornerRadius = UDim.new(0, 5)
+			clCorner.Parent = closeBtn
+
+			closeBtn.MouseButton1Click:Connect(function()
+				modal:Destroy()
+			end)
+
+			-- Drag support on header (cleanly disconnected when modal closes)
+			do
+				local dragging = false
+				local dragStart, startPos
+				header.InputBegan:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+						dragging = true
+						dragStart = inp.Position
+						startPos = modal.Position
+					end
+				end)
+				local cChanged = UserInputService.InputChanged:Connect(function(inp)
+					if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+						local d = inp.Position - dragStart
+						modal.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+					end
+				end)
+				local cEnded = UserInputService.InputEnded:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+						dragging = false
+					end
+				end)
+				modal.Destroying:Connect(function()
+					dragging = false
+					if cChanged then cChanged:Disconnect() end
+					if cEnded then cEnded:Disconnect() end
+				end)
+			end
+
+			-- Hover / Info bar
+			local infoBar = Instance.new("TextLabel")
+			infoBar.Name = "InfoBar"
+			infoBar.BackgroundColor3 = Color3.fromRGB(29, 32, 38)
+			infoBar.BorderSizePixel = 0
+			infoBar.Font = Enum.Font.GothamMedium
+			infoBar.Text = inspectOnly and "Hover a bee to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot"
+			infoBar.TextColor3 = Color3.fromRGB(186, 196, 212)
+			infoBar.TextSize = 11
+			infoBar.TextTruncate = Enum.TextTruncate.AtEnd
+			infoBar.Position = UDim2.fromOffset(0, 38)
+			infoBar.Size = UDim2.new(1, 0, 0, 22)
+			infoBar.ZIndex = 41
+			infoBar.Parent = modal
+
+			-- Body scroll container
+			local scroll = Instance.new("ScrollingFrame")
+			scroll.Name = "Box"
+			scroll.BackgroundTransparency = 1
+			scroll.BorderSizePixel = 0
+			scroll.Position = UDim2.fromOffset(0, 62)
+			scroll.Size = UDim2.new(1, 0, 1, -66)
+			scroll.ScrollBarThickness = 5
+			scroll.ScrollBarImageColor3 = Color3.fromRGB(92, 98, 112)
+			scroll.ScrollingDirection = Enum.ScrollingDirection.Y
+			scroll.ZIndex = 41
+			scroll.Parent = modal
+
+			local function renderHive()
+				for _, ch in ipairs(scroll:GetChildren()) do
+					ch:Destroy()
+				end
+
+				local comboState = readHiveComboState(hive)
+				local honeycombCache = gameApi and gameApi.Cache and gameApi:Cache("Honeycomb") or nil
+
+				-- Hexagon honeycomb geometry (exact BSS stagger: columns 2 & 4 shifted UP by 0.5 row)
+				local R = 24
+				local colStep = 40
+				local rowStep = 46
+				local staggerY = 23
+				local gridW = 4 * colStep + R * 2
+				local originX = math.floor((modalW - 8 - gridW) * 0.5) + R
+
+				-- Determine highest unlocked/occupied row so the preview fits tightly without huge empty space
+				local maxRow = 5
+				local beeCount = 0
+				local unlockedCount = 0
+				local cellData = {}
+				for c = 1, 5 do
+					for r = 1, 10 do
+						local cell = hive.Cells:FindFirstChild("C" .. c .. "," .. r)
+						if cell then
+							local hasFace = cell:FindFirstChild("Faceplate") ~= nil
+							local isLocked = cell:FindFirstChild("CellLocked") and cell.CellLocked.Value == true
+							if hasFace or not isLocked then
+								unlockedCount += 1
+								if hasFace then beeCount += 1 end
+								if r > maxRow then maxRow = r end
+								cellData[c .. "," .. r] = { cell = cell, hasFace = hasFace, c = c, r = r }
+							end
+						end
+					end
+				end
+
+				local topPad = 38
+				local gridH = (maxRow - 1) * rowStep + 42 + staggerY
+				local baseBottomY = topPad + gridH
+
+				-- Subtle honeycomb frame silhouette behind the hive (matches BSS hive stand/arch)
+				local hiveFrame = Instance.new("Frame")
+				hiveFrame.Name = "HiveBackdrop"
+				hiveFrame.BackgroundColor3 = Color3.fromRGB(30, 32, 38)
+				hiveFrame.BorderSizePixel = 0
+				hiveFrame.Position = UDim2.fromOffset(originX - R - 14, topPad - 24)
+				hiveFrame.Size = UDim2.fromOffset(gridW + 28, gridH + 34)
+				hiveFrame.ZIndex = 41
+				hiveFrame.Parent = scroll
+				local hfCorner = Instance.new("UICorner")
+				hfCorner.CornerRadius = UDim.new(0, 14)
+				hfCorner.Parent = hiveFrame
+				local hfStroke = Instance.new("UIStroke")
+				hfStroke.Color = Color3.fromRGB(76, 66, 46)
+				hfStroke.Thickness = 1.5
+				hfStroke.Parent = hiveFrame
+
+				-- Hive base ledge bar at bottom (like in-game hive floor)
+				local baseBar = Instance.new("Frame")
+				baseBar.BackgroundColor3 = Color3.fromRGB(88, 72, 42)
+				baseBar.BorderSizePixel = 0
+				baseBar.Position = UDim2.fromOffset(originX - R - 18, baseBottomY + 8)
+				baseBar.Size = UDim2.fromOffset(gridW + 36, 5)
+				baseBar.ZIndex = 42
+				baseBar.Parent = scroll
+				local bbCorner = Instance.new("UICorner")
+				bbCorner.CornerRadius = UDim.new(0, 3)
+				bbCorner.Parent = baseBar
+
+				-- Track rendered cells so combo filter chips can highlight/dim cells cleanly
+				local cellVisuals = {}
+				local activeHighlightCombo = nil
+
+				for c = 1, 5 do
+					for r = 1, maxRow do
+						local ck = c .. "," .. r
+						local cd = cellData[ck]
+						if cd then
+							local cell = cd.cell
+							local cx = originX + (c - 1) * colStep
+							-- Row 1 at bottom, maxRow at top; even columns (2, 4) shifted UP by half a row!
+							local cy = topPad + staggerY + (maxRow - r) * rowStep - ((c % 2 == 0) and staggerY or 0) + 18
+
+							local comboRec = comboState.cellCombos[ck]
+							local isGifted = cd.hasFace and (cell:FindFirstChild("GiftedCell") ~= nil)
+							local isSelected = (beeSelection ~= nil) and (beeSelection[fieldKey] == ck)
+
+							if not cd.hasFace then
+								-- Empty unlocked slot (preserves authentic BSS hive silhouette)
+								local outerParts = addHexLayer(scroll, cx, cy, R, Color3.fromRGB(68, 60, 44), 42)
+								addHexLayer(scroll, cx, cy, R - 3, Color3.fromRGB(27, 29, 34), 43)
+								local hit = Instance.new("TextButton")
+								hit.AutoButtonColor = false
+								hit.BackgroundTransparency = 1
+								hit.Text = ""
+								hit.AnchorPoint = Vector2.new(0.5, 0.5)
+								hit.Position = UDim2.fromOffset(cx, cy)
+								hit.Size = UDim2.fromOffset(36, 32)
+								hit.ZIndex = 46
+								hit.Parent = scroll
+								hit.MouseEnter:Connect(function()
+									infoBar.Text = string.format("Slot [%d,%d] • Empty Unlocked Cell", c, r)
+								end)
+								cellVisuals[ck] = { combo = nil, dimTargets = outerParts }
+							else
+								local rawType = (cell:FindFirstChild("CellType") and cell.CellType.Value) or "BasicBee"
+								local beeBaseName = string.gsub(rawType, "Bee$", "")
+								local team = BEE_TEAMS[beeBaseName]
+								local backCol = (cell:FindFirstChild("Backplate") and cell.Backplate.Color) or Color3.fromRGB(58, 58, 64)
+
+								-- Outer hexagon border: Hive Combo border > Selected > Gifted > Default honey rim
+								local outerColor = (comboRec and comboRec.color)
+									or (isSelected and Color3.fromRGB(110, 178, 245))
+									or (isGifted and Color3.fromRGB(238, 198, 52))
+									or Color3.fromRGB(88, 76, 52)
+
+								local outerParts = addHexLayer(scroll, cx, cy, R, outerColor, 42)
+								local midParts = nil
+								local innerRadius = R - 4
+
+								-- Double ring when a cell has BOTH a Hive Combo border AND Gifted or Selected
+								if comboRec and (isSelected or isGifted) then
+									local midColor = isSelected and Color3.fromRGB(240, 246, 255) or Color3.fromRGB(244, 206, 58)
+									midParts = addHexLayer(scroll, cx, cy, R - 4, midColor, 43)
+									innerRadius = R - 6
+								end
+
+								local innerParts = addHexLayer(scroll, cx, cy, innerRadius, backCol, 44)
+
+								-- Bee face icon
+								local faceImg = ""
+								if beeModels then
+									local bm = beeModels:FindFirstChild(beeBaseName) or beeModels:FindFirstChild(rawType)
+									local ft = bm and bm:FindFirstChild("FaceTexture")
+									if ft and ft:IsA("Decal") then
+										faceImg = ft.Texture
+									end
+								end
+
+								local btn = Instance.new("ImageButton")
+								btn.Name = "Cell_" .. ck
+								btn.AutoButtonColor = false
+								btn.BackgroundTransparency = 1
+								btn.AnchorPoint = Vector2.new(0.5, 0.5)
+								btn.Position = UDim2.fromOffset(cx, cy)
+								btn.Size = UDim2.fromOffset(26, 26)
+								btn.Image = faceImg
+								if team ~= "Skip" then
+									btn.ImageColor3 = TEAM_COLORS[team or "None"]
+								end
+								btn.ZIndex = 45
+								btn.Parent = scroll
+
+								-- Level & Mutation color from live LevelPart
+								local lvlText, lvlColor, isRadioactive = "1", Color3.new(1, 1, 1), false
+								for _, child in ipairs(cell:GetChildren()) do
+									if child.Name == "LevelPart" and child:FindFirstChild("SurfaceGui") then
+										local tl = child.SurfaceGui:FindFirstChild("TextLabel")
+										if tl then
+											if tl.Text == "☢️" then
+												isRadioactive = true
+											else
+												lvlText = tl.Text
+												lvlColor = tl.TextColor3
+											end
+										end
+									end
+								end
+
+								local hasMutation = false
+								if honeycombCache then
+									local hcCol = honeycombCache["x" .. c]
+									local hcSlot = hcCol and hcCol["y" .. r]
+									if hcSlot and hcSlot.Mutas ~= nil and (type(hcSlot.Mutas) ~= "table" or next(hcSlot.Mutas) ~= nil) then
+										hasMutation = true
+									end
+								end
+
+								local lvlLbl = Instance.new("TextLabel")
+								lvlLbl.BackgroundTransparency = 1
+								lvlLbl.Font = Enum.Font.GothamBold
+								lvlLbl.Text = lvlText
+								lvlLbl.TextColor3 = lvlColor
+								lvlLbl.TextSize = 10
+								lvlLbl.TextStrokeTransparency = 0.15
+								lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
+								lvlLbl.TextYAlignment = Enum.TextYAlignment.Bottom
+								lvlLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+								lvlLbl.Position = UDim2.fromOffset(cx - 5, cy + 7)
+								lvlLbl.Size = UDim2.fromOffset(18, 14)
+								lvlLbl.ZIndex = 46
+								lvlLbl.Parent = scroll
+
+								if isGifted then
+									local starLbl = Instance.new("TextLabel")
+									starLbl.BackgroundTransparency = 1
+									starLbl.Font = Enum.Font.GothamBold
+									starLbl.Text = "★"
+									starLbl.TextColor3 = Color3.fromRGB(255, 226, 56)
+									starLbl.TextSize = 11
+									starLbl.TextStrokeTransparency = 0.2
+									starLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+									starLbl.Position = UDim2.fromOffset(cx - 8, cy - 8)
+									starLbl.Size = UDim2.fromOffset(12, 12)
+									starLbl.ZIndex = 46
+									starLbl.Parent = scroll
+								end
+
+								if isRadioactive or hasMutation then
+									local mutLbl = Instance.new("TextLabel")
+									mutLbl.BackgroundTransparency = 1
+									mutLbl.Font = Enum.Font.GothamBold
+									mutLbl.Text = isRadioactive and "☢" or "•"
+									mutLbl.TextColor3 = isRadioactive and Color3.fromRGB(145, 240, 120) or Color3.fromRGB(160, 232, 150)
+									mutLbl.TextSize = isRadioactive and 9 or 13
+									mutLbl.TextStrokeTransparency = 0.2
+									mutLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+									mutLbl.Position = UDim2.fromOffset(cx + 8, cy - 8)
+									mutLbl.Size = UDim2.fromOffset(12, 12)
+									mutLbl.ZIndex = 46
+									mutLbl.Parent = scroll
+								end
+
+								if isSelected then
+									local selLbl = Instance.new("TextLabel")
+									selLbl.BackgroundColor3 = Color3.fromRGB(42, 92, 148)
+									selLbl.BorderSizePixel = 0
+									selLbl.Font = Enum.Font.GothamBold
+									selLbl.Text = "SEL"
+									selLbl.TextColor3 = Color3.fromRGB(240, 248, 255)
+									selLbl.TextSize = 8
+									selLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+									selLbl.Position = UDim2.fromOffset(cx + 5, cy + 9)
+									selLbl.Size = UDim2.fromOffset(20, 11)
+									selLbl.ZIndex = 47
+									selLbl.Parent = scroll
+									local sc = Instance.new("UICorner")
+									sc.CornerRadius = UDim.new(0, 3)
+									sc.Parent = selLbl
+								end
+
+								local hoverDesc = string.format(
+									"[%d,%d] %s%s Bee (Lvl %s)%s%s",
+									c, r,
+									isGifted and "Gifted " or "",
+									beeBaseName,
+									tostring(lvlText),
+									hasMutation and " • Mut" or "",
+									comboRec and (" • Combo: " .. comboRec.name) or ""
+								)
+
+								btn.MouseEnter:Connect(function()
+									infoBar.Text = hoverDesc
+								end)
+
+								btn.MouseButton1Click:Connect(function()
+									if beeSelection and fieldKey then
+										beeSelection[fieldKey] = ck
+										saveConfig()
+										modal:Destroy()
+									else
+										infoBar.Text = hoverDesc
+									end
+								end)
+
+								local dimTargets = { btn }
+								for _, p in ipairs(outerParts) do table.insert(dimTargets, p) end
+								if midParts then
+									for _, p in ipairs(midParts) do table.insert(dimTargets, p) end
+								end
+								for _, p in ipairs(innerParts) do table.insert(dimTargets, p) end
+								cellVisuals[ck] = { combo = comboRec, dimTargets = dimTargets, btn = btn }
+							end
+						end
+					end
+				end
+
+				-- Update header summary
+				subLbl.Text = string.format(
+					"%d/%d Bees • %d Active Combos (%d Discovered)",
+					beeCount, unlockedCount, comboState.activeCount, comboState.discoveredCount
+				)
+
+				-- Active Hive Combos Legend below the hive
+				local legendY = baseBottomY + 22
+				if #comboState.combos > 0 then
+					local legTitle = Instance.new("TextLabel")
+					legTitle.BackgroundTransparency = 1
+					legTitle.Font = Enum.Font.GothamBold
+					legTitle.Text = "Active Hive Combos (click to highlight):"
+					legTitle.TextColor3 = Color3.fromRGB(178, 188, 204)
+					legTitle.TextSize = 11
+					legTitle.TextXAlignment = Enum.TextXAlignment.Left
+					legTitle.Position = UDim2.fromOffset(14, legendY)
+					legTitle.Size = UDim2.new(1, -28, 0, 16)
+					legTitle.ZIndex = 42
+					legTitle.Parent = scroll
+					legendY += 20
+
+					local function applyComboHighlight(targetCombo)
+						activeHighlightCombo = (activeHighlightCombo == targetCombo) and nil or targetCombo
+						for _, vis in pairs(cellVisuals) do
+							local dim = activeHighlightCombo ~= nil and vis.combo ~= activeHighlightCombo
+							for _, obj in ipairs(vis.dimTargets) do
+								if obj:IsA("ImageButton") then
+									obj.ImageTransparency = dim and 0.72 or 0
+								elseif obj:IsA("Frame") then
+									obj.BackgroundTransparency = dim and 0.75 or 0
+								end
+							end
+						end
+						if activeHighlightCombo then
+							infoBar.Text = string.format("Highlighting Combo: %s (%d cells) — click again to reset", activeHighlightCombo.name, #activeHighlightCombo.cells)
+						else
+							infoBar.Text = inspectOnly and "Hover a bee to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot"
+						end
+					end
+
+					for _, cRec in ipairs(comboState.combos) do
+						local chip = Instance.new("TextButton")
+						chip.AutoButtonColor = false
+						chip.BackgroundColor3 = Color3.fromRGB(33, 36, 43)
+						chip.BorderSizePixel = 0
+						chip.Text = ""
+						chip.Position = UDim2.fromOffset(14, legendY)
+						chip.Size = UDim2.new(1, -28, 0, 22)
+						chip.ZIndex = 42
+						chip.Parent = scroll
+
+						local cc = Instance.new("UICorner")
+						cc.CornerRadius = UDim.new(0, 5)
+						cc.Parent = chip
+
+						local cs = Instance.new("UIStroke")
+						cs.Color = cRec.color
+						cs.Thickness = 1.2
+						cs.Transparency = 0.25
+						cs.Parent = chip
+
+						local swatch = Instance.new("Frame")
+						swatch.BackgroundColor3 = cRec.color
+						swatch.BorderSizePixel = 0
+						swatch.Position = UDim2.fromOffset(7, 5)
+						swatch.Size = UDim2.fromOffset(12, 12)
+						swatch.ZIndex = 43
+						swatch.Parent = chip
+						local swc = Instance.new("UICorner")
+						swc.CornerRadius = UDim.new(0, 3)
+						swc.Parent = swatch
+
+						local cLbl = Instance.new("TextLabel")
+						cLbl.BackgroundTransparency = 1
+						cLbl.Font = Enum.Font.GothamMedium
+						cLbl.Text = string.format("%s (%d)", cRec.name, #cRec.cells)
+						cLbl.TextColor3 = Color3.fromRGB(224, 230, 240)
+						cLbl.TextSize = 11
+						cLbl.TextXAlignment = Enum.TextXAlignment.Left
+						cLbl.TextTruncate = Enum.TextTruncate.AtEnd
+						cLbl.Position = UDim2.fromOffset(25, 0)
+						cLbl.Size = UDim2.new(1, -32, 1, 0)
+						cLbl.ZIndex = 43
+						cLbl.Parent = chip
+
+						chip.MouseButton1Click:Connect(function()
+							applyComboHighlight(cRec)
+						end)
+
+						legendY += 26
+					end
+				else
+					local noComboLbl = Instance.new("TextLabel")
+					noComboLbl.BackgroundTransparency = 1
+					noComboLbl.Font = Enum.Font.GothamMedium
+					noComboLbl.Text = "No active Hive Combo borders detected on hive."
+					noComboLbl.TextColor3 = Color3.fromRGB(132, 142, 158)
+					noComboLbl.TextSize = 10
+					noComboLbl.Position = UDim2.fromOffset(14, legendY)
+					noComboLbl.Size = UDim2.new(1, -28, 0, 16)
+					noComboLbl.ZIndex = 42
+					noComboLbl.Parent = scroll
+					legendY += 20
+				end
+
+				scroll.CanvasSize = UDim2.fromOffset(0, legendY + 10)
+			end
+
+			refreshBtn.MouseButton1Click:Connect(renderHive)
+			renderHive()
+		end
 	end
 
 	controls = {
@@ -10421,39 +11363,37 @@ do
 	end
 
 	watchNpcBees = function(enable)
+		local wantFireflies = function()
+			return cfg.autofarm.farmfireflies
+				or (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and questData.stickerSynergy.needFireflies)
+		end
 		if not enable or connections:Get("npcbees") then
-			if not enable and not cfg.combat.killwindy and not cfg.autofarm.farmfireflies then
+			if not enable and not cfg.combat.killwindy and not wantFireflies() then
 				connections:Cancel("npcbees")
 				connections:Cancel("npcbees2")
 			end
 		else
 			connections:Add("npcbees", workspace.NPCBees.ChildAdded:Connect(function(child)
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = true
-					end
-				else
+				if child.Name == "Windy" and cfg.combat.killwindy then
 					tracked.windy[child] = true
+				elseif child.Name == "Firefly" and wantFireflies() then
+					tracked.fireflies[child] = true
 				end
 			end))
 
 			connections:Add("npcbees2", workspace.NPCBees.ChildRemoved:Connect(function(child)
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = nil
-					end
-				else
+				if child.Name == "Windy" then
 					tracked.windy[child] = nil
+				elseif child.Name == "Firefly" then
+					tracked.fireflies[child] = nil
 				end
 			end))
 
 			for _, child in ipairs(workspace.NPCBees:GetChildren()) do
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = true
-					end
-				else
+				if child.Name == "Windy" and cfg.combat.killwindy then
 					tracked.windy[child] = true
+				elseif child.Name == "Firefly" and wantFireflies() then
+					tracked.fireflies[child] = true
 				end
 			end
 		end
@@ -61925,6 +62865,19 @@ end
 				end
 			end
 
+			local activeStickerSlot = state.stickerPlanterSlot
+			if activeStickerSlot then
+				local planted = findPlanter(activeStickerSlot.name)
+				if not planted or planted.field ~= activeStickerSlot.field then
+					state.stickerPlanterSlot = nil
+				elseif planted.percent.Value == 1 then
+					state.stickerPlanterSlot = nil
+					harvestPlanter(planted)
+				else
+					busyPlanters[planted.name] = true
+				end
+			end
+
 			if cfg.planters.method == "Nectar" then
 				local nectar = cfg.planters.nectar
 
@@ -62361,19 +63314,90 @@ end
 							end
 						end
 					end
-					-- Optional Auto Quest Sticker Planter (only when user explicitly enables Allow Sticker Planter)
-					if cfg.autoquest.stickers and cfg.autoquest.stickerplanter and questData and questData.stickerSynergy and type(questData.stickerSynergy.planterReqs) == "table" and #questData.stickerSynergy.planterReqs > 0 then
-						if #tracked.planters < 3 and not findPlanter("Sticker Planter") and inventory.planters["Sticker Planter"] then
-							for _, req in ipairs(questData.stickerSynergy.planterReqs) do
-								local pickedPlanter, fieldName = nil, nil
-								if req.fields and #req.fields > 0 then
-									pickedPlanter, fieldName = pickPlanterField(req.fields, "Sticker Planter")
+				end
+
+				-- Auto Quest Sticker Planters (regular Planters or optional Sticker Planter; strictly capped at max 1 of 3 active slots)
+				if cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and type(questData.stickerSynergy.planterReqs) == "table" and #questData.stickerSynergy.planterReqs > 0 then
+					local activeStickerSlots = 0
+					if state.stickerPlanterSlot then
+						local sp = findPlanter(state.stickerPlanterSlot.name)
+						if sp and sp.field == state.stickerPlanterSlot.field then
+							activeStickerSlots = 1
+						else
+							state.stickerPlanterSlot = nil
+						end
+					end
+					if activeStickerSlots == 0 and findPlanter("Sticker Planter") then
+						activeStickerSlots = 1
+					end
+					if activeStickerSlots < 1 and #tracked.planters < 3 then
+						local allowedReg = (cfg.autoquest.allowedplanters and next(cfg.autoquest.allowedplanters) ~= nil) and cfg.autoquest.allowedplanters
+							or (cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters)
+						for _, req in ipairs(questData.stickerSynergy.planterReqs) do
+							if req.isStickerPlanter then
+								if cfg.autoquest.stickerplanter and not findPlanter("Sticker Planter") and inventory.planters and inventory.planters["Sticker Planter"] then
+									local pickedPlanter, fieldName = nil, nil
+									if req.fields and #req.fields > 0 then
+										pickedPlanter, fieldName = pickPlanterField(req.fields, "Sticker Planter")
+									end
+									if not pickedPlanter then
+										pickedPlanter, fieldName = pickPlanterField(nil, "Sticker Planter")
+									end
+									if pickedPlanter and fieldName then
+										if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
+											state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+										end
+										break
+									end
 								end
-								if not pickedPlanter then
-									pickedPlanter, fieldName = pickPlanterField(nil, "Sticker Planter")
+							else
+								-- Regular planter (never burns Sticker/Festive/Ticket planters)
+								local reqP = req.planter
+								local pickedPlanter, fieldName = nil, nil
+								if reqP then
+									if (not allowedReg or allowedReg[reqP]) and not findPlanter(reqP) and inventory.planters and inventory.planters[reqP] then
+										pickedPlanter, fieldName = pickPlanterField((req.fields and #req.fields > 0) and req.fields or nil, reqP)
+									end
+								else
+									-- Generic "from planters": pick best allowed owned regular planter (excluding consumables)
+									local candFields = (req.fields and #req.fields > 0) and req.fields or nil
+									local bestGrowth = -1
+									local fieldsToTry = {}
+									if candFields then
+										for _, cf in ipairs(candFields) do
+											if availableFields[cf] then table.insert(fieldsToTry, cf) end
+										end
+									else
+										for cf in pairs(availableFields) do
+											table.insert(fieldsToTry, cf)
+										end
+									end
+									for _, cf in ipairs(fieldsToTry) do
+										local occupied = false
+										for _, pl in ipairs(tracked.planters) do
+											if pl.field == cf then occupied = true break end
+										end
+										if not occupied then
+											for pName, pDef in pairs(planterInfo.planters) do
+												if pName ~= "Sticker Planter" and pName ~= "Festive Planter" and pName ~= "Ticket Planter"
+													and (not allowedReg or allowedReg[pName])
+													and not findPlanter(pName)
+													and inventory.planters and inventory.planters[pName] then
+													local g = (pDef.GrowthFields and pDef.GrowthFields[cf]) or 0
+													if g > bestGrowth then
+														bestGrowth = g
+														pickedPlanter = pName
+														fieldName = cf
+													end
+												end
+											end
+										end
+									end
 								end
 								if pickedPlanter and fieldName then
-									plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker))
+									if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
+										state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+									end
 									break
 								end
 							end
@@ -64255,11 +65279,12 @@ if BlenderCommand then
 				toyUse:Do("Gingerbread House")
 			end
 
-			if cfg.toys.wealthclock then
+			local sqSynToy = (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy) or nil
+			if cfg.toys.wealthclock or (sqSynToy and sqSynToy.needWealthClock) then
 				toyUse:Do("Wealth Clock")
 			end
 
-			if state.beesmas and cfg.beesmas.stockings then
+			if state.beesmas and (cfg.beesmas.stockings or (sqSynToy and sqSynToy.needStockings)) then
 				toyUse:Do("Stockings")
 			end
 
@@ -65392,7 +66417,7 @@ if BlenderCommand then
 				logger.log("Fireflies: Found in", field2.Name)
 				setField(field2.Name)
 
-				while not (not cfg.autofarm.farmfireflies or not ((Lighting.ClockTime >= 19 or not not (Lighting.ClockTime <= 5)) and os.clock() - now < 120)) do
+				while (cfg.autofarm.farmfireflies or (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and questData.stickerSynergy.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) and os.clock() - now < 120 do
 					if not RunService.Heartbeat:Wait() then
 						break
 					end
@@ -68556,21 +69581,45 @@ do
 		-- ============================================================================
 		-- Dynamic Sticker Quest Resolver (reads live ReplicatedStorage.Stickers.StickerTypes.DescSources)
 		--  * Supports "Obtain To Give" (single or multi-option stickers) and generic "Sticker" tasks
-		--  * Filters out Extremely Rare+ sources unless cfg.autoquest.stickerextremelyrare is enabled
-		--  * Gates Sticker Planter behind cfg.autoquest.stickerplanter (prevents disrupting Nectar / long stalls)
+		--  * Full Wiki & 265-sticker catalog rules:
+		--      - Rarity tiers 1..5 (blocks Extremely Rare / Unbelievably Rare / 1-in-250+ unless enabled)
+		--      - Regular Planters (all 11) + generic planter sources (respects Allowed Planters, 1-slot cap)
+		--      - Separate gate for consumable Sticker Planter (cfg.autoquest.stickerplanter, default OFF)
+		--      - Bee Mood (Liked/Disliked fields via live BeeTypes + Wiki fallback), Gifted & Mutated checks
+		--      - Direction A fallback: if required Bee is missing from Hive, tries other sources first;
+		--        only skips & logs once cleanly if no alternative source remains (never touches RJ/Hive)
+		--      - Passive World Events synergy: Fireflies, Sprouts, Puffshrooms, Meteors, Wealth Clock, Stockings
+		--      - Date-window & Nighttime filters; blocks consumable-burn / Hub-only / leaderboard / quest-reward sources
 		--  * Enforces per-sticker time limit (cfg.autoquest.stickermaxmins) to prevent infinite grinding
 		-- ============================================================================
 		local stickerQuests = {
 			typesCache = nil,
 			sortedNames = nil,
 			byId = nil,
+			beePrefsCache = nil,
 			cooldowns = {},
+			loggedMissing = {},
 			activeKey = nil,
 			activeStart = nil,
 		}
 
 		do
 			local DEFAULT_LEAF_FIELDS = { "Sunflower Field", "Mushroom Field", "Clover Field", "Strawberry Field", "Bamboo Field" }
+
+			local MONTHS = {
+				january = 1, jan = 1,
+				february = 2, feb = 2,
+				march = 3, mar = 3,
+				april = 4, apr = 4,
+				may = 5,
+				june = 6, jun = 6,
+				july = 7, jul = 7,
+				august = 8, aug = 8,
+				september = 9, sep = 9, sept = 9,
+				october = 10, oct = 10,
+				november = 11, nov = 11,
+				december = 12, dec = 12,
+			}
 
 			local UNFARMABLE_PATTERNS = {
 				"sticker printer",
@@ -68589,6 +69638,35 @@ do
 				"memory match",
 				"sticker stack",
 				"ticket tent",
+				"robo bear challenge",
+				"robo party",
+				"completing ",
+				"pack of ",
+				"standing beekeeper",
+				"radioactive",
+				"hive hub",
+				"red extract",
+				"blue extract",
+				"purple potion",
+				"star jelly",
+				"glitter",
+				"royal jelly",
+				"festive gifts",
+				"festive wreaths",
+			}
+
+			local REGULAR_PLANTERS = {
+				"The Planter Of Plenty",
+				"Heat-Treated Planter",
+				"Hydroponic Planter",
+				"Pesticide Planter",
+				"Red Clay Planter",
+				"Blue Clay Planter",
+				"Plastic Planter",
+				"Candy Planter",
+				"Tacky Planter",
+				"Petal Planter",
+				"Paper Planter",
 			}
 
 			local MOB_PATTERNS = {
@@ -68627,6 +69705,56 @@ do
 				"Scooper",
 			}
 
+			-- BSS Wiki fallback for Bee Liked / Disliked fields (used only if ReplicatedStorage.BeeTypes lacks them)
+			local WIKI_BEE_PREFS = {
+				basic = { liked = { "Sunflower Field", "Clover Field", "Mountain Top Field" }, disliked = { "Spider Field" } },
+				bomber = { liked = { "Dandelion Field", "Sunflower Field", "Pumpkin Patch" }, disliked = { "Blue Flower Field" } },
+				brave = { liked = { "Spider Field", "Cactus Field", "Pepper Patch" }, disliked = { "Dandelion Field" } },
+				bumble = { liked = { "Blue Flower Field", "Bamboo Field" }, disliked = { "Strawberry Field" } },
+				cool = { liked = { "Blue Flower Field", "Bamboo Field", "Pine Tree Forest" }, disliked = { "Strawberry Field" } },
+				hasty = { liked = { "Sunflower Field", "Cactus Field", "Pumpkin Patch" }, disliked = { "Stump Field" } },
+				looker = { liked = { "Clover Field", "Mountain Top Field", "Sunflower Field" }, disliked = { "Mushroom Field" } },
+				rad = { liked = { "Strawberry Field", "Rose Field", "Pepper Patch" }, disliked = { "Pine Tree Forest" } },
+				rascal = { liked = { "Rose Field", "Strawberry Field", "Pineapple Patch" }, disliked = { "Pine Tree Forest" } },
+				stubborn = { liked = { "Dandelion Field", "Strawberry Field" }, disliked = { "Rose Field" } },
+				bubble = { liked = { "Blue Flower Field", "Pine Tree Forest" }, disliked = { "Strawberry Field" } },
+				bucko = { liked = { "Blue Flower Field", "Bamboo Field", "Pine Tree Forest" }, disliked = { "Rose Field" } },
+				commander = { liked = { "Clover Field", "Spider Field", "Mountain Top Field" }, disliked = { "Dandelion Field" } },
+				demo = { liked = { "Dandelion Field", "Sunflower Field", "Pumpkin Patch" }, disliked = { "Blue Flower Field" } },
+				exhausted = { liked = { "Sunflower Field", "Dandelion Field", "Stump Field" }, disliked = { "Cactus Field" } },
+				fire = { liked = { "Mushroom Field", "Strawberry Field", "Pepper Patch" }, disliked = { "Pine Tree Forest" } },
+				frosty = { liked = { "Blue Flower Field", "Pine Tree Forest" }, disliked = { "Mushroom Field" } },
+				honey = { liked = { "Sunflower Field", "Clover Field", "Pineapple Patch" }, disliked = { "Spider Field" } },
+				rage = { liked = { "Rose Field", "Spider Field" }, disliked = { "Blue Flower Field" } },
+				riley = { liked = { "Mushroom Field", "Strawberry Field", "Rose Field" }, disliked = { "Pine Tree Forest" } },
+				shocked = { liked = { "Dandelion Field", "Spider Field", "Pineapple Patch" }, disliked = { "Mushroom Field" } },
+				baby = { liked = { "Dandelion Field", "Strawberry Field", "Clover Field" }, disliked = { "Spider Field" } },
+				carpenter = { liked = { "Pine Tree Forest", "Stump Field" }, disliked = { "Cactus Field" } },
+				demon = { liked = { "Mushroom Field", "Pepper Patch" }, disliked = { "Mountain Top Field" } },
+				diamond = { liked = { "Blue Flower Field", "Pine Tree Forest", "Clover Field" }, disliked = { "Pumpkin Patch" } },
+				lion = { liked = { "Pineapple Patch", "Sunflower Field" }, disliked = { "Blue Flower Field" } },
+				music = { liked = { "Clover Field", "Dandelion Field", "Pumpkin Patch" }, disliked = { "Cactus Field" } },
+				ninja = { liked = { "Bamboo Field", "Blue Flower Field" }, disliked = { "Mushroom Field" } },
+				shy = { liked = { "Strawberry Field", "Rose Field", "Pineapple Patch" }, disliked = { "Spider Field" } },
+				buoyant = { liked = { "Bamboo Field", "Coconut Field" }, disliked = { "Pepper Patch" } },
+				fuzzy = { liked = { "Dandelion Field", "Pineapple Patch" }, disliked = { "Mountain Top Field" } },
+				precise = { liked = { "Rose Field", "Mountain Top Field" }, disliked = { "Pine Tree Forest" } },
+				spicy = { liked = { "Pepper Patch", "Strawberry Field" }, disliked = { "Stump Field" } },
+				tadpole = { liked = { "Pine Tree Forest", "Blue Flower Field", "Stump Field" }, disliked = { "Cactus Field" } },
+				vector = { liked = { "Coconut Field", "Spider Field" }, disliked = { "Pineapple Patch" } },
+				bear = { liked = { "Pumpkin Patch", "Pine Tree Forest" }, disliked = { "Blue Flower Field" } },
+				cobalt = { liked = { "Blue Flower Field", "Pine Tree Forest", "Cactus Field" }, disliked = { "Strawberry Field" } },
+				crimson = { liked = { "Rose Field", "Strawberry Field", "Cactus Field" }, disliked = { "Blue Flower Field" } },
+				digital = { liked = { "Mountain Top Field", "Coconut Field", "Clover Field" }, disliked = { "Dandelion Field" } },
+				festive = { liked = { "Pine Tree Forest", "Strawberry Field", "Mountain Top Field" }, disliked = { "Spider Field" } },
+				gummy = { liked = { "Pineapple Patch", "Stump Field", "Mountain Top Field" }, disliked = { "Pumpkin Patch" } },
+				photon = { liked = { "Sunflower Field", "Pineapple Patch" }, disliked = { "Mushroom Field" } },
+				puppy = { liked = { "Clover Field", "Pumpkin Patch" }, disliked = { "Rose Field" } },
+				tabby = { liked = { "Clover Field", "Spider Field" }, disliked = { "Cactus Field" } },
+				vicious = { liked = { "Cactus Field", "Rose Field", "Spider Field" }, disliked = { "Dandelion Field" } },
+				windy = { liked = { "Dandelion Field", "Coconut Field", "Pineapple Patch" }, disliked = { "Strawberry Field" } },
+			}
+
 			local function loadTypes()
 				if stickerQuests.typesCache then
 					return stickerQuests.typesCache
@@ -68661,13 +69789,111 @@ do
 				return raw
 			end
 
+			local function extractFieldList(rawFieldTbl)
+				local out = {}
+				local seen = {}
+				if type(rawFieldTbl) ~= "table" then
+					return out
+				end
+				for k, v in pairs(rawFieldTbl) do
+					local fname = nil
+					if type(v) == "string" then
+						fname = v
+					elseif type(k) == "string" and v == true then
+						fname = k
+					end
+					if fname and not seen[fname] then
+						seen[fname] = true
+						table.insert(out, fname)
+					end
+				end
+				return out
+			end
+
+			local function loadBeePrefs()
+				if stickerQuests.beePrefsCache then
+					return stickerQuests.beePrefsCache
+				end
+				local prefs = {}
+				for k, v in pairs(WIKI_BEE_PREFS) do
+					prefs[k] = { liked = v.liked, disliked = v.disliked }
+				end
+				pcall(function()
+					local btMod = ReplicatedStorage:FindFirstChild("BeeTypes")
+					if not btMod then
+						return
+					end
+					local raw = secureCall(require, btMod)
+					if type(raw) == "table" and type(raw.GetTypes) == "function" then
+						raw = secureCall(raw.GetTypes)
+					end
+					if type(raw) ~= "table" then
+						return
+					end
+					for bKey, bDef in pairs(raw) do
+						if type(bDef) == "table" then
+							local norm = string.lower(string.gsub(tostring(bDef.Name or bKey), "%s*[Bb]ee$", ""))
+							norm = string.gsub(norm, "%s+", "")
+							local liked = extractFieldList(bDef.LikedFields or bDef.Likes)
+							local disliked = extractFieldList(bDef.DislikedFields or bDef.Dislikes)
+							if #liked > 0 or #disliked > 0 then
+								prefs[norm] = {
+									liked = (#liked > 0) and liked or (prefs[norm] and prefs[norm].liked) or {},
+									disliked = (#disliked > 0) and disliked or (prefs[norm] and prefs[norm].disliked) or {},
+								}
+							end
+						end
+					end
+				end)
+				stickerQuests.beePrefsCache = prefs
+				return prefs
+			end
+
+			local function isWithinDateWindow(srcText)
+				local low = string.lower(tostring(srcText or ""))
+				local m1s, d1s, m2s, d2s = string.match(low, "between%s+([%a]+)%s+(%d+)%s+and%s+([%a]+)%s+(%d+)")
+				if not m1s then
+					return true
+				end
+				local m1, d1 = MONTHS[m1s], tonumber(d1s)
+				local m2, d2 = MONTHS[m2s], tonumber(d2s)
+				if not (m1 and d1 and m2 and d2) then
+					return true
+				end
+				local dt = os.date("*t")
+				local cur = dt.month * 100 + dt.day
+				local sVal = m1 * 100 + d1
+				local eVal = m2 * 100 + d2
+				if sVal <= eVal then
+					return cur >= sVal and cur <= eVal
+				else
+					return cur >= sVal or cur <= eVal
+				end
+			end
+
 			function stickerQuests.parseRarity(srcText)
 				local s = string.lower(tostring(srcText or ""))
 				if string.find(s, "unfathomably rare", 1, true)
+					or string.find(s, "unbelievably rare", 1, true)
 					or string.find(s, "nearly impossible", 1, true)
 					or string.find(s, "almost impossible", 1, true) then
 					return 5, "Nearly Impossible"
-				elseif string.find(s, "extremely rare", 1, true) then
+				end
+				-- Explicit 1-in-N odds (e.g. "1 in 250 chance", "1 in 1,000 chance")
+				local denomStr = string.match(s, "1%s+in%s+([%d,]+)")
+				if denomStr then
+					local denom = tonumber((string.gsub(denomStr, ",", "")))
+					if denom then
+						if denom >= 500 then
+							return 5, "1 in " .. denomStr
+						elseif denom >= 200 then
+							return 4, "1 in " .. denomStr
+						elseif denom >= 50 then
+							return 3, "1 in " .. denomStr
+						end
+					end
+				end
+				if string.find(s, "extremely rare", 1, true) then
 					return 4, "Extremely Rare"
 				elseif string.find(s, "very rare", 1, true) then
 					return 3, "Very Rare"
@@ -68682,13 +69908,19 @@ do
 				if not aq or not aq.stickers then
 					return false
 				end
-				if kind == "Planter" then
+				if kind == "StickerPlanter" then
 					return aq.stickerplanter == true
 				end
 				local srcCfg = aq.stickersources
 				if type(srcCfg) ~= "table" or next(srcCfg) == nil then
 					-- Default safe sources ON when dropdown has not been explicitly customized
-					return kind == "Leaves" or kind == "Hidden" or kind == "Tools" or kind == "Mobs" or kind == "Bees"
+					return kind == "Leaves"
+						or kind == "Hidden"
+						or kind == "Tools"
+						or kind == "Mobs"
+						or kind == "Bees"
+						or kind == "RegularPlanter"
+						or kind == "WorldEvent"
 				end
 				local map = {
 					Leaves = "Leaves",
@@ -68696,6 +69928,8 @@ do
 					Tools = "Tools",
 					Mobs = "Mobs",
 					Bees = "Bees",
+					RegularPlanter = "Planters",
+					WorldEvent = "World Events",
 				}
 				local uiKey = map[kind]
 				return uiKey ~= nil and srcCfg[uiKey] == true
@@ -68747,7 +69981,7 @@ do
 				return false
 			end
 
-			local function playerHasBee(beeName, playerData)
+			local function playerHasBee(beeName, playerData, needGifted, needMutated)
 				if not beeName or not playerData or type(playerData.Honeycomb) ~= "table" then
 					return false
 				end
@@ -68758,7 +69992,11 @@ do
 							if type(slot) == "table" and type(slot.CellType) == "string" then
 								local cellL = string.lower(slot.CellType)
 								if cellL == target or cellL == target .. "bee" then
-									return true
+									local giftedOk = (not needGifted) or (slot.Gifted == true)
+									local mutaOk = (not needMutated) or (slot.Mutas ~= nil and (type(slot.Mutas) ~= "table" or next(slot.Mutas) ~= nil))
+									if giftedOk and mutaOk then
+										return true
+									end
 								end
 							end
 						end
@@ -68767,11 +70005,36 @@ do
 				return false
 			end
 
-			local function parseOneSource(srcText, stickerName, playerData)
+			local function getAllowedRegularPlanters()
+				local allowed = cfg and cfg.autoquest and cfg.autoquest.allowedplanters
+				if type(allowed) == "table" and next(allowed) ~= nil then
+					return allowed
+				end
+				local nectarAllowed = cfg and cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters
+				if type(nectarAllowed) == "table" and next(nectarAllowed) ~= nil then
+					return nectarAllowed
+				end
+				return nil
+			end
+
+			local function parseOneSource(srcText, stickerName, playerData, missingBeesOut)
 				if type(srcText) ~= "string" or srcText == "" then
 					return nil
 				end
 				local low = string.lower(srcText)
+
+				-- Skip out-of-season date-window sources (e.g. Star Signs "between May 21 and June 20")
+				if not isWithinDateWindow(srcText) then
+					return nil
+				end
+
+				-- Skip Nighttime-only sources during daytime
+				if string.find(low, "during nighttime", 1, true) or string.find(low, "at night", 1, true) then
+					local ct = Lighting and Lighting.ClockTime or 12
+					if not (ct >= 19 or ct <= 5) then
+						return nil
+					end
+				end
 
 				-- Skip sources requiring Hub Field exclusively
 				if string.find(low, "hub field", 1, true) and #extractFields(srcText) == 0 and not string.find(low, "any field", 1, true) then
@@ -68804,7 +70067,96 @@ do
 					return nil
 				end
 
-				-- 2) Leaves on specific fields
+				-- 2) Passive World Events (Wealth Clock / Stockings / Fireflies / Sprouts / Puffshrooms / Meteors)
+				-- Checked BEFORE Tools so "Using the Wealth Clock" is never misclassified as a collector tool
+				if string.find(low, "wealth clock", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "WealthClock",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Wealth Clock",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "stocking", 1, true) then
+					if state and state.beesmas and stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Stockings",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Stockings",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "firefl", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Fireflies",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Fireflies",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "sprout", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Sprouts",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Sprouts",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "puffshroom", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						local fields = extractFields(srcText)
+						return {
+							kind = "WorldEvent",
+							event = "Puffshrooms",
+							fields = fields,
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Puffshrooms",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "mythic meteor", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Meteors",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Mythic Meteors",
+						}
+					end
+					return nil
+				end
+
+				-- 3) Leaves on specific fields
 				if string.find(low, "gathering leaves", 1, true) or string.find(low, "from leaves", 1, true) or string.find(low, "leaves in ", 1, true) then
 					if stickerQuests.sourceAllowed("Leaves") then
 						local fields = extractFields(srcText)
@@ -68830,21 +70182,22 @@ do
 					return nil
 				end
 
-				-- 3) Sticker Planter (only when explicitly enabled by user to avoid long quest stalls / Nectar conflicts)
+				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter)
 				if string.find(low, "sticker planter", 1, true) then
-					if stickerQuests.sourceAllowed("Planter") then
+					if stickerQuests.sourceAllowed("StickerPlanter") then
 						local ownsPlanter = (inventory and inventory.planters and inventory.planters["Sticker Planter"])
 							or (playerData and playerData.Eggs and (playerData.Eggs.StickerPlanter or 0) > 0)
 						if ownsPlanter then
 							local fields = extractFields(srcText)
 							return {
 								kind = "Planter",
+								isStickerPlanter = true,
 								sticker = stickerName,
 								planter = "Sticker Planter",
 								fields = fields,
 								rarity = rarityTier,
 								rarityLabel = rarityLabel,
-								score = rarityTier * 10 + 8,
+								score = rarityTier * 10 + 9,
 								detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
 							}
 						end
@@ -68852,8 +70205,56 @@ do
 					return nil
 				end
 
-				-- 4) Specific Collector / Tool (including Sticker-Seeker, Petal Wand, Scythe, etc.)
-				if string.find(low, "using the ", 1, true) or string.find(low, "with the ", 1, true) or string.find(low, "sticker-seeker", 1, true) then
+				-- 4b) Never burn Ticket / Festive consumable planters automatically
+				if string.find(low, "festive planter", 1, true) or string.find(low, "ticket planter", 1, true) then
+					return nil
+				end
+
+				-- 4c) Regular Planters (all 11) + generic "from planters" / "any planter" / "harvesting a planter"
+				if string.find(low, "planter", 1, true) then
+					if stickerQuests.sourceAllowed("RegularPlanter") then
+						local matchedPlanter = nil
+						for _, pName in ipairs(REGULAR_PLANTERS) do
+							if string.find(low, string.lower(pName), 1, true) then
+								matchedPlanter = pName
+								break
+							end
+						end
+						local isGeneric = (matchedPlanter == nil) and (
+							string.find(low, "from planter", 1, true)
+							or string.find(low, "any planter", 1, true)
+							or string.find(low, "harvesting a planter", 1, true)
+							or string.find(low, "harvesting planter", 1, true)
+						)
+						if matchedPlanter or isGeneric then
+							local allowed = getAllowedRegularPlanters()
+							if matchedPlanter then
+								if allowed and not allowed[matchedPlanter] then
+									return nil
+								end
+								if inventory and inventory.planters and not inventory.planters[matchedPlanter] then
+									return nil
+								end
+							end
+							local fields = extractFields(srcText)
+							return {
+								kind = "Planter",
+								isStickerPlanter = false,
+								sticker = stickerName,
+								planter = matchedPlanter,
+								fields = fields,
+								rarity = rarityTier,
+								rarityLabel = rarityLabel,
+								score = rarityTier * 10 + 8,
+								detail = (matchedPlanter or "Planter") .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+							}
+						end
+					end
+					return nil
+				end
+
+				-- 5) Specific Collector / Tool (including Sticker-Seeker, Petal Wand, Scythe, etc.)
+				if string.find(low, "using the ", 1, true) or string.find(low, "with the ", 1, true) or string.find(low, "using ", 1, true) or string.find(low, "sticker-seeker", 1, true) then
 					if stickerQuests.sourceAllowed("Tools") then
 						local matchedTool = nil
 						for _, tName in ipairs(EXTRA_TOOLS) do
@@ -68879,7 +70280,7 @@ do
 					return nil
 				end
 
-				-- 5) Mobs / Bosses
+				-- 6) Mobs / Bosses
 				if stickerQuests.sourceAllowed("Mobs") then
 					for _, mp in ipairs(MOB_PATTERNS) do
 						if string.find(low, mp.pat, 1, true) then
@@ -68903,21 +70304,70 @@ do
 					end
 				end
 
-				-- 6) Specific Bee gathering / happy / sad in a field
+				-- 7) Specific Bee gathering / happy / upset / Gifted / Mutated (Direction A: fallback if missing)
 				if stickerQuests.sourceAllowed("Bees") then
 					local beeRaw = string.match(low, "([%a]+)%s+bee")
-					if beeRaw and beeRaw ~= "bear" and beeRaw ~= "gifted" and playerHasBee(beeRaw, playerData) then
-						local fields = extractPreferredFields(srcText)
+					if beeRaw and beeRaw ~= "bear" and beeRaw ~= "gifted" and beeRaw ~= "mutated" and beeRaw ~= "any" and beeRaw ~= "wild" then
+						local needGifted = string.find(low, "gifted " .. beeRaw .. " bee", 1, true) ~= nil
+							or string.find(low, "gifted ", 1, true) ~= nil
+						local needMutated = string.find(low, "mutated ", 1, true) ~= nil
 						local capBee = string.upper(string.sub(beeRaw, 1, 1)) .. string.sub(beeRaw, 2) .. " Bee"
+						local beeLabel = (needGifted and "Gifted " or "") .. (needMutated and "Mutated " or "") .. capBee
+
+						if not playerHasBee(beeRaw, playerData, needGifted, needMutated) then
+							if type(missingBeesOut) == "table" then
+								table.insert(missingBeesOut, { sticker = stickerName, bee = beeLabel })
+							end
+							return nil
+						end
+
+						local fields = extractPreferredFields(srcText)
+						local wantHappy = string.find(low, "very happy", 1, true) ~= nil or string.find(low, "while happy", 1, true) ~= nil
+						local wantUpset = string.find(low, "upset", 1, true) ~= nil or string.find(low, "unhappy", 1, true) ~= nil
+						local moodTag = nil
+
+						if wantHappy or wantUpset then
+							local prefs = loadBeePrefs()
+							local bPref = prefs[beeRaw]
+							local moodList = bPref and (wantHappy and bPref.liked or bPref.disliked) or nil
+							local validMood = {}
+							if type(moodList) == "table" then
+								for _, mf in ipairs(moodList) do
+									if availableFields and availableFields[mf] then
+										table.insert(validMood, mf)
+									end
+								end
+							end
+							if #fields == 0 then
+								fields = validMood
+							elseif #validMood > 0 then
+								-- Intersect explicit fields with mood fields when overlap exists
+								local mSet = {}
+								for _, mf in ipairs(validMood) do mSet[mf] = true end
+								local inter = {}
+								for _, ef in ipairs(fields) do
+									if mSet[ef] then table.insert(inter, ef) end
+								end
+								if #inter > 0 then
+									fields = inter
+								end
+							end
+							if #fields == 0 then
+								return nil
+							end
+							moodTag = wantHappy and "Happy" or "Upset"
+						end
+
 						return {
 							kind = "Bees",
 							sticker = stickerName,
-							bee = capBee,
+							bee = beeLabel,
+							mood = moodTag,
 							fields = fields,
 							rarity = rarityTier,
 							rarityLabel = rarityLabel,
 							score = rarityTier * 10 + 6,
-							detail = capBee .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+							detail = beeLabel .. (moodTag and (" [" .. moodTag .. "]") or "") .. (#fields > 0 and (" @ " .. fields[1]) or ""),
 						}
 					end
 				end
@@ -69037,6 +70487,7 @@ do
 
 				local types = loadTypes()
 				local candidates = {}
+				local missingBees = {}
 				local sNames = stickerQuests.extractNames(taskDef, desc)
 
 				if #sNames > 0 and types then
@@ -69052,7 +70503,7 @@ do
 							end
 							if type(def.DescSources) == "table" then
 								for _, srcText in ipairs(def.DescSources) do
-									local plan = parseOneSource(srcText, sName, playerData)
+									local plan = parseOneSource(srcText, sName, playerData, missingBees)
 									if plan then
 										table.insert(candidates, plan)
 									end
@@ -69061,18 +70512,27 @@ do
 						end
 					end
 				else
-					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker with Sticker-Seeker")
-					local plan = parseOneSource(desc, "Sticker", playerData)
+					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker from Planters")
+					local plan = parseOneSource(desc, "Sticker", playerData, missingBees)
 					if plan then
 						table.insert(candidates, plan)
 					end
 				end
 
+				-- Direction A: if NO valid source remains and a required bee was missing from Hive, log cleanly once and skip
 				if #candidates == 0 then
+					if #missingBees > 0 then
+						local mb = missingBees[1]
+						local logKey = tostring(title) .. "|" .. tostring(mb.sticker) .. "|" .. tostring(mb.bee)
+						if not stickerQuests.loggedMissing[logKey] then
+							stickerQuests.loggedMissing[logKey] = true
+							logger.log("Auto Quest: Skipped sticker '" .. tostring(mb.sticker) .. "' (needs " .. tostring(mb.bee) .. " in Hive, no alternative source)")
+						end
+					end
 					return nil
 				end
 
-				-- Record passive synergies (Hidden Stickers, Leaf fields, Sticker Planter) even while doing normal tasks
+				-- Record passive synergies (Hidden Stickers, Leaf fields, Planters, World Events) even while doing normal tasks
 				if synergy then
 					for _, c in ipairs(candidates) do
 						if c.kind == "Hidden" then
@@ -69085,17 +70545,32 @@ do
 							table.insert(synergy.planterReqs, {
 								title = title,
 								sticker = c.sticker,
-								planter = c.planter or "Sticker Planter",
+								planter = c.planter,
+								isStickerPlanter = c.isStickerPlanter == true,
 								fields = c.fields,
 							})
+						elseif c.kind == "WorldEvent" then
+							if c.event == "Fireflies" then
+								synergy.needFireflies = true
+							elseif c.event == "Sprouts" then
+								synergy.needSprouts = true
+							elseif c.event == "Puffshrooms" then
+								synergy.needPuffshrooms = true
+							elseif c.event == "Meteors" then
+								synergy.needMeteors = true
+							elseif c.event == "WealthClock" then
+								synergy.needWealthClock = true
+							elseif c.event == "Stockings" then
+								synergy.needStockings = true
+							end
 						end
 					end
 				end
 
-				-- Pick easiest actionable farming plan (exclude Planter-only since Planter runs passively in planterRewards)
+				-- Pick easiest actionable farming plan (Planter / Hidden / WorldEvent run passively without blocking farming)
 				local activeCandidates = {}
 				for _, c in ipairs(candidates) do
-					if c.kind ~= "Planter" and c.kind ~= "Hidden" then
+					if c.kind ~= "Planter" and c.kind ~= "Hidden" and c.kind ~= "WorldEvent" then
 						table.insert(activeCandidates, c)
 					end
 				end
@@ -69629,7 +71104,17 @@ do
 					end
 					questData.needLeaves = false
 					questData.leafFields = {}
-					questData.stickerSynergy = { needHidden = false, leafFields = {}, planterReqs = {} }
+					questData.stickerSynergy = {
+						needHidden = false,
+						leafFields = {},
+						planterReqs = {},
+						needFireflies = false,
+						needSprouts = false,
+						needPuffshrooms = false,
+						needMeteors = false,
+						needWealthClock = false,
+						needStockings = false,
+					}
 
 					-- Build runtime item icon table once from EggTypes so rare/event item tokens also resolve
 					if not questData.dynamicItemIcons then
@@ -69996,6 +71481,9 @@ do
 							questData.leafFields[lf] = true
 						end
 						watchFlowers(true)
+					end
+					if questData.stickerSynergy and questData.stickerSynergy.needFireflies then
+						watchNpcBees(true)
 					end
 
 					questData.time = os.clock()
@@ -75890,7 +77378,9 @@ do
 			state.beesmas26.runAnomaly()
 		end
 
-		if cfg.autofarm.farmmeteorshowers then
+		local sqSyn = (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy) or nil
+
+		if cfg.autofarm.farmmeteorshowers or (sqSyn and sqSyn.needMeteors) then
 			local object, v136 = findMeteor(true)
 			local now = os.clock()
 
@@ -75942,6 +77432,16 @@ do
 
 		if cfg.puffshrooms.enabled then
 			farmPuffshroom()
+		elseif sqSyn and sqSyn.needPuffshrooms then
+			local puffFolder = workspace:FindFirstChild("Happenings") and workspace.Happenings:FindFirstChild("Puffshrooms")
+			if puffFolder then
+				for _, ch in ipairs(puffFolder:GetChildren()) do
+					tracked.puffshrooms[ch] = true
+				end
+				if next(tracked.puffshrooms) ~= nil then
+					farmPuffshroom(true)
+				end
+			end
 		end
 
 		local autofarm = cfg.autofarm
@@ -75960,12 +77460,32 @@ do
 		end
 
 		if (not autofarm.autopopstar or not buffs["Pop Star Aura"] and not buffs["Tidal Surge"]) and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"]) and (not autofarm.autogummystar or not buffs["Gummy Star Aura"]) then
-			if not (not autofarm.farmfireflies or not (Lighting.ClockTime >= 19 or not not (Lighting.ClockTime <= 5))) then
+			if (autofarm.farmfireflies or (sqSyn and sqSyn.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) then
+				if sqSyn and sqSyn.needFireflies and not autofarm.farmfireflies then
+					watchNpcBees(true)
+					for _, child in ipairs(workspace.NPCBees:GetChildren()) do
+						if child.Name == "Firefly" then
+							tracked.fireflies[child] = true
+						end
+					end
+				end
 				nightMemoryMatch()
 			end
 
 			if cfg.sprouts.enabled then
 				farmSprouts()
+			elseif sqSyn and sqSyn.needSprouts then
+				local spFolder = workspace:FindFirstChild("Sprouts")
+				if spFolder then
+					for _, ch in ipairs(spFolder:GetChildren()) do
+						if ch.Name == "Sprout" then
+							tracked.sprouts[ch] = true
+						end
+					end
+					if next(tracked.sprouts) ~= nil then
+						farmSprouts()
+					end
+				end
 			end
 
 			local interrupt = toys.interrupt or state.conversions >= toys.conversions
@@ -75977,7 +77497,7 @@ do
 						remoteData:Handle()
 					end
 
-					if toys.wealthclock then
+					if toys.wealthclock or (sqSyn and sqSyn.needWealthClock) then
 						toyUse:Do("Wealth Clock")
 					end
 				end
@@ -79690,10 +81210,12 @@ which bees and get all 3 targets if
 					"Tools",
 					"Mobs",
 					"Bees",
+					"Planters",
+					"World Events",
 				}, nil, nil, "autoquest", "stickersources", {
 					Multiple = true,
 					Width = 250,
-					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Leave empty for all default safe sources)",
+					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters only, max 1 slot; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
 				})
 				stickerQuestFolder.AddSwitch("Allow Extremely Rare+", nil, "autoquest", "stickerextremelyrare", {
 					Tooltip = "OFF (recommended): skips Extremely Rare / Nearly Impossible\nsticker sources so Auto Quest never gets stuck for hours",
@@ -80938,6 +82460,9 @@ which bees and get all 3 targets if
 			do
 				local hive = cfg.hive
 				local Hive = toys.AddFolder("Hive", true)
+				Hive.AddButton("Hive Preview", function()
+					ui.HivePreview(nil, nil, true)
+				end, 110)
 				Hive.AddBeeModal("Select Position", "hive", "bee")
 
 				local beeTypes = {

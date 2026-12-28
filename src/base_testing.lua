@@ -3576,173 +3576,7 @@ do
 				UICorner7.Parent = TextButton3
 
 				TextButton3.MouseButton1Click:Connect(function()
-					local beeSelection = configKey and cfg[configKey]
-					local beeModels = ReplicatedStorage.BeeModels
-					local Modal = ScreenGui:FindFirstChild("Modal")
-
-					if Modal then
-						Modal:Destroy()
-					end
-
-					local Frame12 = Instance.new("Frame")
-					Frame12.Name = "Modal"
-					Frame12.BackgroundColor3 = Color3.fromRGB(27, 27, 29)
-					Frame12.BorderSizePixel = 0
-					Frame12.Position = UDim2.new(0.5, -125, 0.125, 0)
-					Frame12.Size = UDim2.new(0, 250, 0.75, 0)
-					Frame12.Parent = ScreenGui
-					local UICorner8 = Instance.new("UICorner")
-					UICorner8.Name = "UICorner"
-					UICorner8.CornerRadius = UDim.new(0, 4)
-					UICorner8.Parent = Frame12
-					local ScrollingFrame4 = Instance.new("ScrollingFrame")
-					ScrollingFrame4.Name = "Box"
-					ScrollingFrame4.AutomaticCanvasSize = Enum.AutomaticSize.Y
-					ScrollingFrame4.BackgroundTransparency = 1
-					ScrollingFrame4.BorderSizePixel = 0
-					ScrollingFrame4.CanvasSize = UDim2.new()
-					ScrollingFrame4.ScrollBarThickness = 6
-					ScrollingFrame4.ScrollingDirection = Enum.ScrollingDirection.Y
-					ScrollingFrame4.Size = UDim2.new(1, 0, 1, 0)
-					ScrollingFrame4.Parent = Frame12
-					local UIPadding4 = Instance.new("UIPadding")
-					UIPadding4.Name = "UIPadding"
-					UIPadding4.PaddingBottom = UDim.new(0, 5)
-					UIPadding4.Parent = ScrollingFrame4
-					local TextButton4 = Instance.new("TextButton")
-					TextButton4.Name = "Close"
-					TextButton4.AutoButtonColor = false
-					TextButton4.BackgroundColor3 = color_4
-					TextButton4.BorderSizePixel = 0
-					TextButton4.Font = Enum.Font.GothamBold
-					TextButton4.Text = "Close"
-					TextButton4.TextColor3 = Color3.new(1, 1, 1)
-					TextButton4.TextSize = 13
-					TextButton4.Position = UDim2.new(0.5, -40, 1, -30)
-					TextButton4.Size = UDim2.new(0, 80, 0, 20)
-					TextButton4.Parent = Frame12
-					local UICorner9 = Instance.new("UICorner")
-					UICorner9.Name = "UICorner"
-					UICorner9.CornerRadius = UDim.new(0, 4)
-					UICorner9.Parent = TextButton4
-
-					TextButton4.MouseButton1Click:Connect(function()
-						Frame12:Destroy()
-					end)
-
-					local teamColors = { None = Color3.fromRGB(27, 42, 53), Red = Color3.fromRGB(234, 75, 71), Blue = Color3.fromRGB(91, 159, 237) }
-
-					local beeTeams = {
-						Rascal = "Red",
-						Bumble = "Blue",
-						Cool = "Blue",
-						Rad = "Red",
-						Looker = "Skip",
-						Bubble = "Blue",
-						Rage = "Red",
-						Frosty = "Blue",
-						Bucko = "Blue",
-						Riley = "Red",
-						Fire = "Red",
-						Diamond = "Blue",
-						Shy = "Red",
-						Demon = "Red",
-						Ninja = "Blue",
-						Carpenter = "Skip",
-						Cobalt = "Blue",
-						Crimson = "Red",
-						Vicious = "Blue",
-						Festive = "Red",
-						Tadpole = "Blue",
-						Spicy = "Red",
-						Buoyant = "Blue",
-						Precise = "Red",
-					}
-
-					for i = 1, 5 do
-						for i2 = 1, 10 do
-							local cell = state.hive.Cells["C" .. i .. "," .. i2]
-
-							if cell:FindFirstChild("Faceplate") then
-								local team = beeTeams[string.gsub(cell.CellType.Value, "Bee", "")]
-								local ImageButton2 = Instance.new("ImageButton")
-								ImageButton2.Name = "Bee"
-								ImageButton2.AutoButtonColor = false
-								ImageButton2.BackgroundColor3 = cell.Backplate.Color
-								ImageButton2.BorderSizePixel = 0
-								ImageButton2.Image = beeModels[string.gsub(cell.CellType.Value, "Bee", "")].FaceTexture.Texture
-
-								if team ~= "Skip" then
-									ImageButton2.ImageColor3 = teamColors[team and team or "None"]
-								end
-
-								ImageButton2.Position = UDim2.new(0, 5 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-								ImageButton2.Size = UDim2.new(0, 30, 0, 30)
-								ImageButton2.Parent = ScrollingFrame4
-								local text2 = nil
-								local textColor3 = nil
-
-								for _, child in ipairs(cell:GetChildren()) do
-									if not (child.Name ~= "LevelPart" or child.SurfaceGui.TextLabel.Text == "☢️") then
-										local textLabel = child.SurfaceGui.TextLabel
-										text2 = textLabel.Text
-										textColor3 = textLabel.TextColor3
-										break
-									end
-								end
-
-								local TextLabel3 = Instance.new("TextLabel")
-								TextLabel3.Name = "Level"
-								TextLabel3.BackgroundTransparency = 1
-								TextLabel3.Font = Enum.Font.GothamBold
-								TextLabel3.Text = text2 or "1"
-								TextLabel3.TextColor3 = textColor3 or Color3.new(1, 1, 1)
-								TextLabel3.TextSize = 10
-								TextLabel3.TextStrokeTransparency = 0
-								TextLabel3.TextXAlignment = Enum.TextXAlignment.Left
-								TextLabel3.TextYAlignment = Enum.TextYAlignment.Bottom
-								TextLabel3.Position = UDim2.new(0, 6 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-								TextLabel3.Size = UDim2.new(0, 10, 0, 30)
-								TextLabel3.Parent = ScrollingFrame4
-
-								if cell:FindFirstChild("GiftedCell") then
-									local TextLabel4 = Instance.new("TextLabel")
-									TextLabel4.Name = "Gifted"
-									TextLabel4.BackgroundTransparency = 1
-									TextLabel4.Font = Enum.Font.GothamBold
-									TextLabel4.Text = "★"
-									TextLabel4.TextColor3 = Color3.fromRGB(255, 229, 0)
-									TextLabel4.TextSize = 15
-									TextLabel4.TextStrokeTransparency = 0
-									TextLabel4.Position = UDim2.new(0, 5 + (i - 1) * 35, 0, 310 - (i2 - 1) * 35)
-									TextLabel4.Size = UDim2.new(0, 10, 0, 30)
-									TextLabel4.Parent = ScrollingFrame4
-								end
-
-								if not (not beeSelection or beeSelection[v81] ~= i .. "," .. i2) then
-									local TextLabel4 = Instance.new("TextLabel")
-									TextLabel4.Name = "Selected"
-									TextLabel4.BackgroundTransparency = 1
-									TextLabel4.Font = Enum.Font.GothamBold
-									TextLabel4.Text = "Sel"
-									TextLabel4.TextColor3 = textColor3 or Color3.new(1, 1, 1)
-									TextLabel4.TextSize = 10
-									TextLabel4.TextStrokeTransparency = 0
-									TextLabel4.TextXAlignment = Enum.TextXAlignment.Right
-									TextLabel4.TextYAlignment = Enum.TextYAlignment.Bottom
-									TextLabel4.Position = UDim2.new(0, 24 + (i - 1) * 35, 0, 320 - (i2 - 1) * 35)
-									TextLabel4.Size = UDim2.new(0, 10, 0, 30)
-									TextLabel4.Parent = ScrollingFrame4
-								end
-
-								ImageButton2.MouseButton1Click:Connect(function()
-									beeSelection[v81] = i .. "," .. i2
-									saveConfig()
-									Frame12:Destroy()
-								end)
-							end
-						end
-					end
+					ui.HivePreview(configKey, v81, false)
 				end)
 
 				table.insert(fieldClones, { text, clone })
@@ -5220,6 +5054,8 @@ do
 		end)
 	end
 
+	-- @include src/ui/hive_preview.lua
+
 	controls = {
 		home = ui.AddTab("Home", "rbxassetid://10723415903", nil, true),
 		farming = ui.AddTab("Farming", "rbxassetid://10723407389", true),
@@ -6500,39 +6336,37 @@ do
 	end
 
 	watchNpcBees = function(enable)
+		local wantFireflies = function()
+			return cfg.autofarm.farmfireflies
+				or (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and questData.stickerSynergy.needFireflies)
+		end
 		if not enable or connections:Get("npcbees") then
-			if not enable and not cfg.combat.killwindy and not cfg.autofarm.farmfireflies then
+			if not enable and not cfg.combat.killwindy and not wantFireflies() then
 				connections:Cancel("npcbees")
 				connections:Cancel("npcbees2")
 			end
 		else
 			connections:Add("npcbees", workspace.NPCBees.ChildAdded:Connect(function(child)
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = true
-					end
-				else
+				if child.Name == "Windy" and cfg.combat.killwindy then
 					tracked.windy[child] = true
+				elseif child.Name == "Firefly" and wantFireflies() then
+					tracked.fireflies[child] = true
 				end
 			end))
 
 			connections:Add("npcbees2", workspace.NPCBees.ChildRemoved:Connect(function(child)
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = nil
-					end
-				else
+				if child.Name == "Windy" then
 					tracked.windy[child] = nil
+				elseif child.Name == "Firefly" then
+					tracked.fireflies[child] = nil
 				end
 			end))
 
 			for _, child in ipairs(workspace.NPCBees:GetChildren()) do
-				if child.Name ~= "Windy" or not cfg.combat.killwindy then
-					if not (child.Name ~= "Firefly" or not cfg.autofarm.farmfireflies) then
-						tracked.fireflies[child] = true
-					end
-				else
+				if child.Name == "Windy" and cfg.combat.killwindy then
 					tracked.windy[child] = true
+				elseif child.Name == "Firefly" and wantFireflies() then
+					tracked.fireflies[child] = true
 				end
 			end
 		end
@@ -13960,7 +13794,9 @@ end
 			state.beesmas26.runAnomaly()
 		end
 
-		if cfg.autofarm.farmmeteorshowers then
+		local sqSyn = (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy) or nil
+
+		if cfg.autofarm.farmmeteorshowers or (sqSyn and sqSyn.needMeteors) then
 			local object, v136 = findMeteor(true)
 			local now = os.clock()
 
@@ -14012,6 +13848,16 @@ end
 
 		if cfg.puffshrooms.enabled then
 			farmPuffshroom()
+		elseif sqSyn and sqSyn.needPuffshrooms then
+			local puffFolder = workspace:FindFirstChild("Happenings") and workspace.Happenings:FindFirstChild("Puffshrooms")
+			if puffFolder then
+				for _, ch in ipairs(puffFolder:GetChildren()) do
+					tracked.puffshrooms[ch] = true
+				end
+				if next(tracked.puffshrooms) ~= nil then
+					farmPuffshroom(true)
+				end
+			end
 		end
 
 		local autofarm = cfg.autofarm
@@ -14030,12 +13876,32 @@ end
 		end
 
 		if (not autofarm.autopopstar or not buffs["Pop Star Aura"] and not buffs["Tidal Surge"]) and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"]) and (not autofarm.autogummystar or not buffs["Gummy Star Aura"]) then
-			if not (not autofarm.farmfireflies or not (Lighting.ClockTime >= 19 or not not (Lighting.ClockTime <= 5))) then
+			if (autofarm.farmfireflies or (sqSyn and sqSyn.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) then
+				if sqSyn and sqSyn.needFireflies and not autofarm.farmfireflies then
+					watchNpcBees(true)
+					for _, child in ipairs(workspace.NPCBees:GetChildren()) do
+						if child.Name == "Firefly" then
+							tracked.fireflies[child] = true
+						end
+					end
+				end
 				nightMemoryMatch()
 			end
 
 			if cfg.sprouts.enabled then
 				farmSprouts()
+			elseif sqSyn and sqSyn.needSprouts then
+				local spFolder = workspace:FindFirstChild("Sprouts")
+				if spFolder then
+					for _, ch in ipairs(spFolder:GetChildren()) do
+						if ch.Name == "Sprout" then
+							tracked.sprouts[ch] = true
+						end
+					end
+					if next(tracked.sprouts) ~= nil then
+						farmSprouts()
+					end
+				end
 			end
 
 			local interrupt = toys.interrupt or state.conversions >= toys.conversions
@@ -14047,7 +13913,7 @@ end
 						remoteData:Handle()
 					end
 
-					if toys.wealthclock then
+					if toys.wealthclock or (sqSyn and sqSyn.needWealthClock) then
 						toyUse:Do("Wealth Clock")
 					end
 				end
@@ -16042,10 +15908,12 @@ which bees and get all 3 targets if
 					"Tools",
 					"Mobs",
 					"Bees",
+					"Planters",
+					"World Events",
 				}, nil, nil, "autoquest", "stickersources", {
 					Multiple = true,
 					Width = 250,
-					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Leave empty for all default safe sources)",
+					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters only, max 1 slot; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
 				})
 				stickerQuestFolder.AddSwitch("Allow Extremely Rare+", nil, "autoquest", "stickerextremelyrare", {
 					Tooltip = "OFF (recommended): skips Extremely Rare / Nearly Impossible\nsticker sources so Auto Quest never gets stuck for hours",
@@ -17290,6 +17158,9 @@ which bees and get all 3 targets if
 			do
 				local hive = cfg.hive
 				local Hive = toys.AddFolder("Hive", true)
+				Hive.AddButton("Hive Preview", function()
+					ui.HivePreview(nil, nil, true)
+				end, 110)
 				Hive.AddBeeModal("Select Position", "hive", "bee")
 
 				local beeTypes = {

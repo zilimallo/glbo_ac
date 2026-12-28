@@ -1,21 +1,45 @@
 		-- ============================================================================
 		-- Dynamic Sticker Quest Resolver (reads live ReplicatedStorage.Stickers.StickerTypes.DescSources)
 		--  * Supports "Obtain To Give" (single or multi-option stickers) and generic "Sticker" tasks
-		--  * Filters out Extremely Rare+ sources unless cfg.autoquest.stickerextremelyrare is enabled
-		--  * Gates Sticker Planter behind cfg.autoquest.stickerplanter (prevents disrupting Nectar / long stalls)
+		--  * Full Wiki & 265-sticker catalog rules:
+		--      - Rarity tiers 1..5 (blocks Extremely Rare / Unbelievably Rare / 1-in-250+ unless enabled)
+		--      - Regular Planters (all 11) + generic planter sources (respects Allowed Planters, 1-slot cap)
+		--      - Separate gate for consumable Sticker Planter (cfg.autoquest.stickerplanter, default OFF)
+		--      - Bee Mood (Liked/Disliked fields via live BeeTypes + Wiki fallback), Gifted & Mutated checks
+		--      - Direction A fallback: if required Bee is missing from Hive, tries other sources first;
+		--        only skips & logs once cleanly if no alternative source remains (never touches RJ/Hive)
+		--      - Passive World Events synergy: Fireflies, Sprouts, Puffshrooms, Meteors, Wealth Clock, Stockings
+		--      - Date-window & Nighttime filters; blocks consumable-burn / Hub-only / leaderboard / quest-reward sources
 		--  * Enforces per-sticker time limit (cfg.autoquest.stickermaxmins) to prevent infinite grinding
 		-- ============================================================================
 		local stickerQuests = {
 			typesCache = nil,
 			sortedNames = nil,
 			byId = nil,
+			beePrefsCache = nil,
 			cooldowns = {},
+			loggedMissing = {},
 			activeKey = nil,
 			activeStart = nil,
 		}
 
 		do
 			local DEFAULT_LEAF_FIELDS = { "Sunflower Field", "Mushroom Field", "Clover Field", "Strawberry Field", "Bamboo Field" }
+
+			local MONTHS = {
+				january = 1, jan = 1,
+				february = 2, feb = 2,
+				march = 3, mar = 3,
+				april = 4, apr = 4,
+				may = 5,
+				june = 6, jun = 6,
+				july = 7, jul = 7,
+				august = 8, aug = 8,
+				september = 9, sep = 9, sept = 9,
+				october = 10, oct = 10,
+				november = 11, nov = 11,
+				december = 12, dec = 12,
+			}
 
 			local UNFARMABLE_PATTERNS = {
 				"sticker printer",
@@ -34,6 +58,35 @@
 				"memory match",
 				"sticker stack",
 				"ticket tent",
+				"robo bear challenge",
+				"robo party",
+				"completing ",
+				"pack of ",
+				"standing beekeeper",
+				"radioactive",
+				"hive hub",
+				"red extract",
+				"blue extract",
+				"purple potion",
+				"star jelly",
+				"glitter",
+				"royal jelly",
+				"festive gifts",
+				"festive wreaths",
+			}
+
+			local REGULAR_PLANTERS = {
+				"The Planter Of Plenty",
+				"Heat-Treated Planter",
+				"Hydroponic Planter",
+				"Pesticide Planter",
+				"Red Clay Planter",
+				"Blue Clay Planter",
+				"Plastic Planter",
+				"Candy Planter",
+				"Tacky Planter",
+				"Petal Planter",
+				"Paper Planter",
 			}
 
 			local MOB_PATTERNS = {
@@ -72,6 +125,56 @@
 				"Scooper",
 			}
 
+			-- BSS Wiki fallback for Bee Liked / Disliked fields (used only if ReplicatedStorage.BeeTypes lacks them)
+			local WIKI_BEE_PREFS = {
+				basic = { liked = { "Sunflower Field", "Clover Field", "Mountain Top Field" }, disliked = { "Spider Field" } },
+				bomber = { liked = { "Dandelion Field", "Sunflower Field", "Pumpkin Patch" }, disliked = { "Blue Flower Field" } },
+				brave = { liked = { "Spider Field", "Cactus Field", "Pepper Patch" }, disliked = { "Dandelion Field" } },
+				bumble = { liked = { "Blue Flower Field", "Bamboo Field" }, disliked = { "Strawberry Field" } },
+				cool = { liked = { "Blue Flower Field", "Bamboo Field", "Pine Tree Forest" }, disliked = { "Strawberry Field" } },
+				hasty = { liked = { "Sunflower Field", "Cactus Field", "Pumpkin Patch" }, disliked = { "Stump Field" } },
+				looker = { liked = { "Clover Field", "Mountain Top Field", "Sunflower Field" }, disliked = { "Mushroom Field" } },
+				rad = { liked = { "Strawberry Field", "Rose Field", "Pepper Patch" }, disliked = { "Pine Tree Forest" } },
+				rascal = { liked = { "Rose Field", "Strawberry Field", "Pineapple Patch" }, disliked = { "Pine Tree Forest" } },
+				stubborn = { liked = { "Dandelion Field", "Strawberry Field" }, disliked = { "Rose Field" } },
+				bubble = { liked = { "Blue Flower Field", "Pine Tree Forest" }, disliked = { "Strawberry Field" } },
+				bucko = { liked = { "Blue Flower Field", "Bamboo Field", "Pine Tree Forest" }, disliked = { "Rose Field" } },
+				commander = { liked = { "Clover Field", "Spider Field", "Mountain Top Field" }, disliked = { "Dandelion Field" } },
+				demo = { liked = { "Dandelion Field", "Sunflower Field", "Pumpkin Patch" }, disliked = { "Blue Flower Field" } },
+				exhausted = { liked = { "Sunflower Field", "Dandelion Field", "Stump Field" }, disliked = { "Cactus Field" } },
+				fire = { liked = { "Mushroom Field", "Strawberry Field", "Pepper Patch" }, disliked = { "Pine Tree Forest" } },
+				frosty = { liked = { "Blue Flower Field", "Pine Tree Forest" }, disliked = { "Mushroom Field" } },
+				honey = { liked = { "Sunflower Field", "Clover Field", "Pineapple Patch" }, disliked = { "Spider Field" } },
+				rage = { liked = { "Rose Field", "Spider Field" }, disliked = { "Blue Flower Field" } },
+				riley = { liked = { "Mushroom Field", "Strawberry Field", "Rose Field" }, disliked = { "Pine Tree Forest" } },
+				shocked = { liked = { "Dandelion Field", "Spider Field", "Pineapple Patch" }, disliked = { "Mushroom Field" } },
+				baby = { liked = { "Dandelion Field", "Strawberry Field", "Clover Field" }, disliked = { "Spider Field" } },
+				carpenter = { liked = { "Pine Tree Forest", "Stump Field" }, disliked = { "Cactus Field" } },
+				demon = { liked = { "Mushroom Field", "Pepper Patch" }, disliked = { "Mountain Top Field" } },
+				diamond = { liked = { "Blue Flower Field", "Pine Tree Forest", "Clover Field" }, disliked = { "Pumpkin Patch" } },
+				lion = { liked = { "Pineapple Patch", "Sunflower Field" }, disliked = { "Blue Flower Field" } },
+				music = { liked = { "Clover Field", "Dandelion Field", "Pumpkin Patch" }, disliked = { "Cactus Field" } },
+				ninja = { liked = { "Bamboo Field", "Blue Flower Field" }, disliked = { "Mushroom Field" } },
+				shy = { liked = { "Strawberry Field", "Rose Field", "Pineapple Patch" }, disliked = { "Spider Field" } },
+				buoyant = { liked = { "Bamboo Field", "Coconut Field" }, disliked = { "Pepper Patch" } },
+				fuzzy = { liked = { "Dandelion Field", "Pineapple Patch" }, disliked = { "Mountain Top Field" } },
+				precise = { liked = { "Rose Field", "Mountain Top Field" }, disliked = { "Pine Tree Forest" } },
+				spicy = { liked = { "Pepper Patch", "Strawberry Field" }, disliked = { "Stump Field" } },
+				tadpole = { liked = { "Pine Tree Forest", "Blue Flower Field", "Stump Field" }, disliked = { "Cactus Field" } },
+				vector = { liked = { "Coconut Field", "Spider Field" }, disliked = { "Pineapple Patch" } },
+				bear = { liked = { "Pumpkin Patch", "Pine Tree Forest" }, disliked = { "Blue Flower Field" } },
+				cobalt = { liked = { "Blue Flower Field", "Pine Tree Forest", "Cactus Field" }, disliked = { "Strawberry Field" } },
+				crimson = { liked = { "Rose Field", "Strawberry Field", "Cactus Field" }, disliked = { "Blue Flower Field" } },
+				digital = { liked = { "Mountain Top Field", "Coconut Field", "Clover Field" }, disliked = { "Dandelion Field" } },
+				festive = { liked = { "Pine Tree Forest", "Strawberry Field", "Mountain Top Field" }, disliked = { "Spider Field" } },
+				gummy = { liked = { "Pineapple Patch", "Stump Field", "Mountain Top Field" }, disliked = { "Pumpkin Patch" } },
+				photon = { liked = { "Sunflower Field", "Pineapple Patch" }, disliked = { "Mushroom Field" } },
+				puppy = { liked = { "Clover Field", "Pumpkin Patch" }, disliked = { "Rose Field" } },
+				tabby = { liked = { "Clover Field", "Spider Field" }, disliked = { "Cactus Field" } },
+				vicious = { liked = { "Cactus Field", "Rose Field", "Spider Field" }, disliked = { "Dandelion Field" } },
+				windy = { liked = { "Dandelion Field", "Coconut Field", "Pineapple Patch" }, disliked = { "Strawberry Field" } },
+			}
+
 			local function loadTypes()
 				if stickerQuests.typesCache then
 					return stickerQuests.typesCache
@@ -106,13 +209,111 @@
 				return raw
 			end
 
+			local function extractFieldList(rawFieldTbl)
+				local out = {}
+				local seen = {}
+				if type(rawFieldTbl) ~= "table" then
+					return out
+				end
+				for k, v in pairs(rawFieldTbl) do
+					local fname = nil
+					if type(v) == "string" then
+						fname = v
+					elseif type(k) == "string" and v == true then
+						fname = k
+					end
+					if fname and not seen[fname] then
+						seen[fname] = true
+						table.insert(out, fname)
+					end
+				end
+				return out
+			end
+
+			local function loadBeePrefs()
+				if stickerQuests.beePrefsCache then
+					return stickerQuests.beePrefsCache
+				end
+				local prefs = {}
+				for k, v in pairs(WIKI_BEE_PREFS) do
+					prefs[k] = { liked = v.liked, disliked = v.disliked }
+				end
+				pcall(function()
+					local btMod = ReplicatedStorage:FindFirstChild("BeeTypes")
+					if not btMod then
+						return
+					end
+					local raw = secureCall(require, btMod)
+					if type(raw) == "table" and type(raw.GetTypes) == "function" then
+						raw = secureCall(raw.GetTypes)
+					end
+					if type(raw) ~= "table" then
+						return
+					end
+					for bKey, bDef in pairs(raw) do
+						if type(bDef) == "table" then
+							local norm = string.lower(string.gsub(tostring(bDef.Name or bKey), "%s*[Bb]ee$", ""))
+							norm = string.gsub(norm, "%s+", "")
+							local liked = extractFieldList(bDef.LikedFields or bDef.Likes)
+							local disliked = extractFieldList(bDef.DislikedFields or bDef.Dislikes)
+							if #liked > 0 or #disliked > 0 then
+								prefs[norm] = {
+									liked = (#liked > 0) and liked or (prefs[norm] and prefs[norm].liked) or {},
+									disliked = (#disliked > 0) and disliked or (prefs[norm] and prefs[norm].disliked) or {},
+								}
+							end
+						end
+					end
+				end)
+				stickerQuests.beePrefsCache = prefs
+				return prefs
+			end
+
+			local function isWithinDateWindow(srcText)
+				local low = string.lower(tostring(srcText or ""))
+				local m1s, d1s, m2s, d2s = string.match(low, "between%s+([%a]+)%s+(%d+)%s+and%s+([%a]+)%s+(%d+)")
+				if not m1s then
+					return true
+				end
+				local m1, d1 = MONTHS[m1s], tonumber(d1s)
+				local m2, d2 = MONTHS[m2s], tonumber(d2s)
+				if not (m1 and d1 and m2 and d2) then
+					return true
+				end
+				local dt = os.date("*t")
+				local cur = dt.month * 100 + dt.day
+				local sVal = m1 * 100 + d1
+				local eVal = m2 * 100 + d2
+				if sVal <= eVal then
+					return cur >= sVal and cur <= eVal
+				else
+					return cur >= sVal or cur <= eVal
+				end
+			end
+
 			function stickerQuests.parseRarity(srcText)
 				local s = string.lower(tostring(srcText or ""))
 				if string.find(s, "unfathomably rare", 1, true)
+					or string.find(s, "unbelievably rare", 1, true)
 					or string.find(s, "nearly impossible", 1, true)
 					or string.find(s, "almost impossible", 1, true) then
 					return 5, "Nearly Impossible"
-				elseif string.find(s, "extremely rare", 1, true) then
+				end
+				-- Explicit 1-in-N odds (e.g. "1 in 250 chance", "1 in 1,000 chance")
+				local denomStr = string.match(s, "1%s+in%s+([%d,]+)")
+				if denomStr then
+					local denom = tonumber((string.gsub(denomStr, ",", "")))
+					if denom then
+						if denom >= 500 then
+							return 5, "1 in " .. denomStr
+						elseif denom >= 200 then
+							return 4, "1 in " .. denomStr
+						elseif denom >= 50 then
+							return 3, "1 in " .. denomStr
+						end
+					end
+				end
+				if string.find(s, "extremely rare", 1, true) then
 					return 4, "Extremely Rare"
 				elseif string.find(s, "very rare", 1, true) then
 					return 3, "Very Rare"
@@ -127,13 +328,19 @@
 				if not aq or not aq.stickers then
 					return false
 				end
-				if kind == "Planter" then
+				if kind == "StickerPlanter" then
 					return aq.stickerplanter == true
 				end
 				local srcCfg = aq.stickersources
 				if type(srcCfg) ~= "table" or next(srcCfg) == nil then
 					-- Default safe sources ON when dropdown has not been explicitly customized
-					return kind == "Leaves" or kind == "Hidden" or kind == "Tools" or kind == "Mobs" or kind == "Bees"
+					return kind == "Leaves"
+						or kind == "Hidden"
+						or kind == "Tools"
+						or kind == "Mobs"
+						or kind == "Bees"
+						or kind == "RegularPlanter"
+						or kind == "WorldEvent"
 				end
 				local map = {
 					Leaves = "Leaves",
@@ -141,6 +348,8 @@
 					Tools = "Tools",
 					Mobs = "Mobs",
 					Bees = "Bees",
+					RegularPlanter = "Planters",
+					WorldEvent = "World Events",
 				}
 				local uiKey = map[kind]
 				return uiKey ~= nil and srcCfg[uiKey] == true
@@ -192,7 +401,7 @@
 				return false
 			end
 
-			local function playerHasBee(beeName, playerData)
+			local function playerHasBee(beeName, playerData, needGifted, needMutated)
 				if not beeName or not playerData or type(playerData.Honeycomb) ~= "table" then
 					return false
 				end
@@ -203,7 +412,11 @@
 							if type(slot) == "table" and type(slot.CellType) == "string" then
 								local cellL = string.lower(slot.CellType)
 								if cellL == target or cellL == target .. "bee" then
-									return true
+									local giftedOk = (not needGifted) or (slot.Gifted == true)
+									local mutaOk = (not needMutated) or (slot.Mutas ~= nil and (type(slot.Mutas) ~= "table" or next(slot.Mutas) ~= nil))
+									if giftedOk and mutaOk then
+										return true
+									end
 								end
 							end
 						end
@@ -212,11 +425,36 @@
 				return false
 			end
 
-			local function parseOneSource(srcText, stickerName, playerData)
+			local function getAllowedRegularPlanters()
+				local allowed = cfg and cfg.autoquest and cfg.autoquest.allowedplanters
+				if type(allowed) == "table" and next(allowed) ~= nil then
+					return allowed
+				end
+				local nectarAllowed = cfg and cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters
+				if type(nectarAllowed) == "table" and next(nectarAllowed) ~= nil then
+					return nectarAllowed
+				end
+				return nil
+			end
+
+			local function parseOneSource(srcText, stickerName, playerData, missingBeesOut)
 				if type(srcText) ~= "string" or srcText == "" then
 					return nil
 				end
 				local low = string.lower(srcText)
+
+				-- Skip out-of-season date-window sources (e.g. Star Signs "between May 21 and June 20")
+				if not isWithinDateWindow(srcText) then
+					return nil
+				end
+
+				-- Skip Nighttime-only sources during daytime
+				if string.find(low, "during nighttime", 1, true) or string.find(low, "at night", 1, true) then
+					local ct = Lighting and Lighting.ClockTime or 12
+					if not (ct >= 19 or ct <= 5) then
+						return nil
+					end
+				end
 
 				-- Skip sources requiring Hub Field exclusively
 				if string.find(low, "hub field", 1, true) and #extractFields(srcText) == 0 and not string.find(low, "any field", 1, true) then
@@ -249,7 +487,96 @@
 					return nil
 				end
 
-				-- 2) Leaves on specific fields
+				-- 2) Passive World Events (Wealth Clock / Stockings / Fireflies / Sprouts / Puffshrooms / Meteors)
+				-- Checked BEFORE Tools so "Using the Wealth Clock" is never misclassified as a collector tool
+				if string.find(low, "wealth clock", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "WealthClock",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Wealth Clock",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "stocking", 1, true) then
+					if state and state.beesmas and stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Stockings",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Stockings",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "firefl", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Fireflies",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Fireflies",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "sprout", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Sprouts",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Sprouts",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "puffshroom", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						local fields = extractFields(srcText)
+						return {
+							kind = "WorldEvent",
+							event = "Puffshrooms",
+							fields = fields,
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Puffshrooms",
+						}
+					end
+					return nil
+				end
+				if string.find(low, "mythic meteor", 1, true) then
+					if stickerQuests.sourceAllowed("WorldEvent") then
+						return {
+							kind = "WorldEvent",
+							event = "Meteors",
+							sticker = stickerName,
+							rarity = rarityTier,
+							rarityLabel = rarityLabel,
+							score = rarityTier * 10 + 7,
+							detail = "Mythic Meteors",
+						}
+					end
+					return nil
+				end
+
+				-- 3) Leaves on specific fields
 				if string.find(low, "gathering leaves", 1, true) or string.find(low, "from leaves", 1, true) or string.find(low, "leaves in ", 1, true) then
 					if stickerQuests.sourceAllowed("Leaves") then
 						local fields = extractFields(srcText)
@@ -275,21 +602,22 @@
 					return nil
 				end
 
-				-- 3) Sticker Planter (only when explicitly enabled by user to avoid long quest stalls / Nectar conflicts)
+				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter)
 				if string.find(low, "sticker planter", 1, true) then
-					if stickerQuests.sourceAllowed("Planter") then
+					if stickerQuests.sourceAllowed("StickerPlanter") then
 						local ownsPlanter = (inventory and inventory.planters and inventory.planters["Sticker Planter"])
 							or (playerData and playerData.Eggs and (playerData.Eggs.StickerPlanter or 0) > 0)
 						if ownsPlanter then
 							local fields = extractFields(srcText)
 							return {
 								kind = "Planter",
+								isStickerPlanter = true,
 								sticker = stickerName,
 								planter = "Sticker Planter",
 								fields = fields,
 								rarity = rarityTier,
 								rarityLabel = rarityLabel,
-								score = rarityTier * 10 + 8,
+								score = rarityTier * 10 + 9,
 								detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
 							}
 						end
@@ -297,8 +625,56 @@
 					return nil
 				end
 
-				-- 4) Specific Collector / Tool (including Sticker-Seeker, Petal Wand, Scythe, etc.)
-				if string.find(low, "using the ", 1, true) or string.find(low, "with the ", 1, true) or string.find(low, "sticker-seeker", 1, true) then
+				-- 4b) Never burn Ticket / Festive consumable planters automatically
+				if string.find(low, "festive planter", 1, true) or string.find(low, "ticket planter", 1, true) then
+					return nil
+				end
+
+				-- 4c) Regular Planters (all 11) + generic "from planters" / "any planter" / "harvesting a planter"
+				if string.find(low, "planter", 1, true) then
+					if stickerQuests.sourceAllowed("RegularPlanter") then
+						local matchedPlanter = nil
+						for _, pName in ipairs(REGULAR_PLANTERS) do
+							if string.find(low, string.lower(pName), 1, true) then
+								matchedPlanter = pName
+								break
+							end
+						end
+						local isGeneric = (matchedPlanter == nil) and (
+							string.find(low, "from planter", 1, true)
+							or string.find(low, "any planter", 1, true)
+							or string.find(low, "harvesting a planter", 1, true)
+							or string.find(low, "harvesting planter", 1, true)
+						)
+						if matchedPlanter or isGeneric then
+							local allowed = getAllowedRegularPlanters()
+							if matchedPlanter then
+								if allowed and not allowed[matchedPlanter] then
+									return nil
+								end
+								if inventory and inventory.planters and not inventory.planters[matchedPlanter] then
+									return nil
+								end
+							end
+							local fields = extractFields(srcText)
+							return {
+								kind = "Planter",
+								isStickerPlanter = false,
+								sticker = stickerName,
+								planter = matchedPlanter,
+								fields = fields,
+								rarity = rarityTier,
+								rarityLabel = rarityLabel,
+								score = rarityTier * 10 + 8,
+								detail = (matchedPlanter or "Planter") .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+							}
+						end
+					end
+					return nil
+				end
+
+				-- 5) Specific Collector / Tool (including Sticker-Seeker, Petal Wand, Scythe, etc.)
+				if string.find(low, "using the ", 1, true) or string.find(low, "with the ", 1, true) or string.find(low, "using ", 1, true) or string.find(low, "sticker-seeker", 1, true) then
 					if stickerQuests.sourceAllowed("Tools") then
 						local matchedTool = nil
 						for _, tName in ipairs(EXTRA_TOOLS) do
@@ -324,7 +700,7 @@
 					return nil
 				end
 
-				-- 5) Mobs / Bosses
+				-- 6) Mobs / Bosses
 				if stickerQuests.sourceAllowed("Mobs") then
 					for _, mp in ipairs(MOB_PATTERNS) do
 						if string.find(low, mp.pat, 1, true) then
@@ -348,21 +724,70 @@
 					end
 				end
 
-				-- 6) Specific Bee gathering / happy / sad in a field
+				-- 7) Specific Bee gathering / happy / upset / Gifted / Mutated (Direction A: fallback if missing)
 				if stickerQuests.sourceAllowed("Bees") then
 					local beeRaw = string.match(low, "([%a]+)%s+bee")
-					if beeRaw and beeRaw ~= "bear" and beeRaw ~= "gifted" and playerHasBee(beeRaw, playerData) then
-						local fields = extractPreferredFields(srcText)
+					if beeRaw and beeRaw ~= "bear" and beeRaw ~= "gifted" and beeRaw ~= "mutated" and beeRaw ~= "any" and beeRaw ~= "wild" then
+						local needGifted = string.find(low, "gifted " .. beeRaw .. " bee", 1, true) ~= nil
+							or string.find(low, "gifted ", 1, true) ~= nil
+						local needMutated = string.find(low, "mutated ", 1, true) ~= nil
 						local capBee = string.upper(string.sub(beeRaw, 1, 1)) .. string.sub(beeRaw, 2) .. " Bee"
+						local beeLabel = (needGifted and "Gifted " or "") .. (needMutated and "Mutated " or "") .. capBee
+
+						if not playerHasBee(beeRaw, playerData, needGifted, needMutated) then
+							if type(missingBeesOut) == "table" then
+								table.insert(missingBeesOut, { sticker = stickerName, bee = beeLabel })
+							end
+							return nil
+						end
+
+						local fields = extractPreferredFields(srcText)
+						local wantHappy = string.find(low, "very happy", 1, true) ~= nil or string.find(low, "while happy", 1, true) ~= nil
+						local wantUpset = string.find(low, "upset", 1, true) ~= nil or string.find(low, "unhappy", 1, true) ~= nil
+						local moodTag = nil
+
+						if wantHappy or wantUpset then
+							local prefs = loadBeePrefs()
+							local bPref = prefs[beeRaw]
+							local moodList = bPref and (wantHappy and bPref.liked or bPref.disliked) or nil
+							local validMood = {}
+							if type(moodList) == "table" then
+								for _, mf in ipairs(moodList) do
+									if availableFields and availableFields[mf] then
+										table.insert(validMood, mf)
+									end
+								end
+							end
+							if #fields == 0 then
+								fields = validMood
+							elseif #validMood > 0 then
+								-- Intersect explicit fields with mood fields when overlap exists
+								local mSet = {}
+								for _, mf in ipairs(validMood) do mSet[mf] = true end
+								local inter = {}
+								for _, ef in ipairs(fields) do
+									if mSet[ef] then table.insert(inter, ef) end
+								end
+								if #inter > 0 then
+									fields = inter
+								end
+							end
+							if #fields == 0 then
+								return nil
+							end
+							moodTag = wantHappy and "Happy" or "Upset"
+						end
+
 						return {
 							kind = "Bees",
 							sticker = stickerName,
-							bee = capBee,
+							bee = beeLabel,
+							mood = moodTag,
 							fields = fields,
 							rarity = rarityTier,
 							rarityLabel = rarityLabel,
 							score = rarityTier * 10 + 6,
-							detail = capBee .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+							detail = beeLabel .. (moodTag and (" [" .. moodTag .. "]") or "") .. (#fields > 0 and (" @ " .. fields[1]) or ""),
 						}
 					end
 				end
@@ -482,6 +907,7 @@
 
 				local types = loadTypes()
 				local candidates = {}
+				local missingBees = {}
 				local sNames = stickerQuests.extractNames(taskDef, desc)
 
 				if #sNames > 0 and types then
@@ -497,7 +923,7 @@
 							end
 							if type(def.DescSources) == "table" then
 								for _, srcText in ipairs(def.DescSources) do
-									local plan = parseOneSource(srcText, sName, playerData)
+									local plan = parseOneSource(srcText, sName, playerData, missingBees)
 									if plan then
 										table.insert(candidates, plan)
 									end
@@ -506,18 +932,27 @@
 						end
 					end
 				else
-					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker with Sticker-Seeker")
-					local plan = parseOneSource(desc, "Sticker", playerData)
+					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker from Planters")
+					local plan = parseOneSource(desc, "Sticker", playerData, missingBees)
 					if plan then
 						table.insert(candidates, plan)
 					end
 				end
 
+				-- Direction A: if NO valid source remains and a required bee was missing from Hive, log cleanly once and skip
 				if #candidates == 0 then
+					if #missingBees > 0 then
+						local mb = missingBees[1]
+						local logKey = tostring(title) .. "|" .. tostring(mb.sticker) .. "|" .. tostring(mb.bee)
+						if not stickerQuests.loggedMissing[logKey] then
+							stickerQuests.loggedMissing[logKey] = true
+							logger.log("Auto Quest: Skipped sticker '" .. tostring(mb.sticker) .. "' (needs " .. tostring(mb.bee) .. " in Hive, no alternative source)")
+						end
+					end
 					return nil
 				end
 
-				-- Record passive synergies (Hidden Stickers, Leaf fields, Sticker Planter) even while doing normal tasks
+				-- Record passive synergies (Hidden Stickers, Leaf fields, Planters, World Events) even while doing normal tasks
 				if synergy then
 					for _, c in ipairs(candidates) do
 						if c.kind == "Hidden" then
@@ -530,17 +965,32 @@
 							table.insert(synergy.planterReqs, {
 								title = title,
 								sticker = c.sticker,
-								planter = c.planter or "Sticker Planter",
+								planter = c.planter,
+								isStickerPlanter = c.isStickerPlanter == true,
 								fields = c.fields,
 							})
+						elseif c.kind == "WorldEvent" then
+							if c.event == "Fireflies" then
+								synergy.needFireflies = true
+							elseif c.event == "Sprouts" then
+								synergy.needSprouts = true
+							elseif c.event == "Puffshrooms" then
+								synergy.needPuffshrooms = true
+							elseif c.event == "Meteors" then
+								synergy.needMeteors = true
+							elseif c.event == "WealthClock" then
+								synergy.needWealthClock = true
+							elseif c.event == "Stockings" then
+								synergy.needStockings = true
+							end
 						end
 					end
 				end
 
-				-- Pick easiest actionable farming plan (exclude Planter-only since Planter runs passively in planterRewards)
+				-- Pick easiest actionable farming plan (Planter / Hidden / WorldEvent run passively without blocking farming)
 				local activeCandidates = {}
 				for _, c in ipairs(candidates) do
-					if c.kind ~= "Planter" and c.kind ~= "Hidden" then
+					if c.kind ~= "Planter" and c.kind ~= "Hidden" and c.kind ~= "WorldEvent" then
 						table.insert(activeCandidates, c)
 					end
 				end

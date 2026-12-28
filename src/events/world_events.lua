@@ -46,7 +46,7 @@
 				logger.log("Fireflies: Found in", field2.Name)
 				setField(field2.Name)
 
-				while not (not cfg.autofarm.farmfireflies or not ((Lighting.ClockTime >= 19 or not not (Lighting.ClockTime <= 5)) and os.clock() - now < 120)) do
+				while (cfg.autofarm.farmfireflies or (cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and questData.stickerSynergy.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) and os.clock() - now < 120 do
 					if not RunService.Heartbeat:Wait() then
 						break
 					end
