@@ -1048,9 +1048,110 @@ do
 		token = "Normal",
 	}
 
+	local function getTokenName(entry, info)
+		if not entry then
+			return "-"
+		end
+		if entry.Buff then
+			return entry.Buff
+		end
+		local iconId = entry.Icon and string.match(entry.Icon, "%d+") or ""
+		if iconId ~= "" and tokenPriority and tokenPriority.names and tokenPriority.names[iconId] then
+			return tokenPriority.names[iconId]
+		end
+		if entry.Rainbow then
+			return "Rainbow"
+		end
+		local cat = info and info.cat1 or nil
+		if cat and CAT_LABELS[cat] then
+			return CAT_LABELS[cat]
+		end
+		return iconId ~= "" and ("#" .. iconId) or "Token"
+	end
+
+	tokenSys.getTokenName = getTokenName
+
 	local function getTokenLabel(entry, info)
-		local tokenName = entry.QuestBoost and (entry.Buff and ("Quest " .. entry.Buff) or "Quest") or entry.Buff or CAT_LABELS[info.cat1] or info.cat1 or "Normal"
-		return "Token > " .. tostring(tokenName)
+		local name = getTokenName(entry, info)
+		if entry.QuestBoost then
+			return "Token > Q:" .. tostring(name)
+		end
+		local cat = info and info.cat1 or nil
+		if cat == "tokenlink" then
+			return "Token > Link"
+		elseif cat == "priotoken" or cat == "priotokenloot" then
+			return "Token > Prio:" .. tostring(name)
+		end
+		return "Token > " .. tostring(name)
+	end
+
+	-- Live debug summary of active/nearby Priority Tokens on the current field (for Activity HUD)
+	function tokenSys.getPriorityDebug(fieldName)
+		local now = os.clock()
+		local cur = tokenSys.currentTarget
+		if cur and cur.entry and cur.info and tokenSys.map[cur.entry.ID] == cur.info then
+			local cat = cur.info.cat1
+			if cur.entry.QuestBoost or cat == "tokenlink" or cat == "priotoken" or cat == "priotokenloot" or cur.entry.Rainbow then
+				local tag = cur.entry.QuestBoost and "Q:" or (cat == "tokenlink" and "" or "")
+				return tag .. getTokenName(cur.entry, cur.info) .. " *"
+			end
+		end
+
+		local ft = tokenSys.field[fieldName or currentFieldName or "none"]
+		if not ft then
+			return "-"
+		end
+		local found = {}
+		local seen = {}
+		local total = 0
+		local function addBucket(bucket, prefix)
+			if not bucket then return end
+			for _, entry in pairs(bucket) do
+				local info = entry.ID and tokenSys.map[entry.ID]
+				if info and info.End > now and (not entry.retryAfter or now >= entry.retryAfter) then
+					total += 1
+					local label = (prefix or "") .. getTokenName(entry, info)
+					if not seen[label] then
+						seen[label] = true
+						if #found < 3 then
+							table.insert(found, label)
+						end
+					end
+				end
+			end
+		end
+		addBucket(ft.tokenlink, "")
+		addBucket(ft.priotokenloot, "")
+		addBucket(ft.priotoken, "")
+
+		-- Also list quest-boosted tokens on field if active
+		if tokenPriority and tokenPriority.quest and next(tokenPriority.quest) ~= nil then
+			local qMap = tokenPriority.quest
+			for _, bName in ipairs({ "bufftoken", "treattoken", "token" }) do
+				for _, entry in pairs(ft[bName]) do
+					local info = entry.ID and tokenSys.map[entry.ID]
+					if info and info.End > now then
+						local iconId = entry.Icon and string.match(entry.Icon, "%d+") or ""
+						if qMap[iconId] then
+							total += 1
+							local label = "Q:" .. getTokenName(entry, info)
+							if not seen[label] then
+								seen[label] = true
+								if #found < 3 then
+									table.insert(found, label)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+
+		if #found == 0 then
+			return "-"
+		end
+		local extra = total - #found
+		return table.concat(found, ", ") .. (extra > 0 and (" +" .. extra) or "")
 	end
 
 	-- Measure progress towards this token and seamlessly chain consecutive tokens inside PreRender with zero brake gaps.
@@ -1067,6 +1168,7 @@ do
 		local best = math.huge
 		local steerState = tokenSys.newSteerState()
 		local diagnosticLabel = getTokenLabel(entry, info)
+		tokenSys.currentTarget = { entry = entry, info = info }
 
 		local function tryChainNext(now, rPos)
 			if not canChain then
@@ -1098,13 +1200,14 @@ do
 				lastProgress = now
 				best = math.huge
 				diagnosticLabel = getTokenLabel(entry, info)
+				tokenSys.currentTarget = { entry = entry, info = info }
 				return true
 			end
 			return false
 		end
 
 		while true do
-			if not tracked or not state or humanoid.Health <= 0 then return end
+			if not tracked or not state or humanoid.Health <= 0 then tokenSys.currentTarget = nil return end
 			local now = os.clock()
 			local rPos = root.Position
 
@@ -1112,6 +1215,7 @@ do
 				if tryChainNext(now, rPos) then
 					-- Immediately steer toward chained token in the exact same PreRender frame (zero micro-brake!)
 				else
+					tokenSys.currentTarget = nil
 					return true
 				end
 			end
@@ -1119,6 +1223,7 @@ do
 			local sfAnom = state.beesmas26 and ((state.beesmas26.activeAnomalies and state.beesmas26.activeAnomalies.Sunflower) or (state.beesmas26.activeAnomaly and state.beesmas26.activeAnomaly.kind == "Sunflower" and state.beesmas26.activeAnomaly))
 			if sfAnom and (now - (sfAnom.lastBurn or 0)) < 0.25 then
 				humanoid:Move(Vector3.zero, false)
+				tokenSys.currentTarget = nil
 				return false
 			end
 
@@ -1136,6 +1241,7 @@ do
 					d = math.sqrt(dx * dx + dz * dz)
 					logger.observe(diagnosticLabel, 0.5, entry.Position)
 				else
+					tokenSys.currentTarget = nil
 					return true
 				end
 			end
@@ -1153,6 +1259,7 @@ do
 					tokenSys.nextStallLog = now + 3
 					logger.hudPush("Info", string.format("Token stalled at %.1f studs, retry in %ds", d, entry.retryDelay))
 				end
+				tokenSys.currentTarget = nil
 				return false, "token-stalled"
 			end
 

@@ -139,11 +139,49 @@
 		copyStroke.Thickness = 1
 		copyStroke.Parent = copyBtn
 
-		-- Structured calm overview cards + header Bag pill & mini pollen bar (built in closure to stay well under Luau local limit)
+		-- Debug-focused chrome: customizable 1-or-2-line collapsed bar + dense 3-line debug summary (packed in closure for Luau local limit)
 		local function buildHudOverview()
 			local o = {}
 
-			-- Header compact Bag % badge (visible in both collapsed & expanded bar)
+			o.barDefs = {
+				{ key = "MoveState", label = "Bar: Move State (Glider/Cannon/Walk)", def = true,  row = 1 },
+				{ key = "Action",    label = "Bar: Current Action",                  def = true,  row = 1 },
+				{ key = "Bag",       label = "Bar: Bag %",                           def = true,  row = 1 },
+				{ key = "XYZ",       label = "Bar: Coords XYZ",                      def = true,  row = 1 },
+				{ key = "PrioToken", label = "Bar: Priority Token",                  def = true,  row = 2 },
+				{ key = "Quest",     label = "Bar: Active Quest",                    def = true,  row = 2 },
+				{ key = "Field",     label = "Bar: Field Name",                      def = false, row = 2 },
+				{ key = "SpeedFPS",  label = "Bar: Speed & FPS",                     def = false, row = 2 },
+				{ key = "Stalls",    label = "Bar: Stall Count",                     def = false, row = 2 },
+				{ key = "HoneyHr",   label = "Bar: Honey / hr",                      def = false, row = 2 },
+			}
+			o.barDefaults = {}
+			for _, d in ipairs(o.barDefs) do
+				o.barDefaults[d.key] = d.def
+			end
+			o.barEnabled = function(key)
+				local t = cfg and cfg.misc and cfg.misc.hudBarFields
+				if type(t) == "table" and t[key] ~= nil then
+					return t[key] == true
+				end
+				return o.barDefaults[key] == true
+			end
+			o.hasRow2 = function()
+				for _, d in ipairs(o.barDefs) do
+					if d.row == 2 and o.barEnabled(d.key) then
+						return true
+					end
+				end
+				return false
+			end
+			o.getCollapsedH = function()
+				return o.hasRow2() and 46 or 28
+			end
+
+			-- Row 1 right badges (dynamically positioned based on enabled Bar fields)
+			statusDot.Position = UDim2.new(0, 10, 0, 9)
+			minBtn.Position = UDim2.new(1, -26, 0, 4)
+
 			local bagPill = Instance.new("TextLabel")
 			bagPill.Name = "BagPill"
 			bagPill.BackgroundColor3 = Color3.fromRGB(40, 48, 60)
@@ -153,7 +191,7 @@
 			bagPill.Text = "0%"
 			bagPill.TextColor3 = Color3.fromRGB(168, 202, 226)
 			bagPill.TextSize = 10
-			bagPill.Position = UDim2.new(1, -152, 0.5, -8)
+			bagPill.Position = UDim2.new(1, -152, 0, 5)
 			bagPill.Size = UDim2.new(0, 34, 0, 16)
 			bagPill.ZIndex = 22
 			bagPill.Parent = hudBar
@@ -161,6 +199,28 @@
 			bpCorner.CornerRadius = UDim.new(0, 4)
 			bpCorner.Parent = bagPill
 			o.bagPill = bagPill
+
+			xyzBadge.Position = UDim2.new(1, -114, 0, 0)
+			xyzBadge.Size = UDim2.new(0, 82, 0, 26)
+			hudTitle.Position = UDim2.new(0, 24, 0, 0)
+			hudTitle.Size = UDim2.new(1, -182, 0, 26)
+
+			-- Row 2 customizable compact debug strip (visible only when collapsed & >= 1 row-2 bar field enabled)
+			local subBar = Instance.new("TextLabel")
+			subBar.Name = "SubBar"
+			subBar.BackgroundTransparency = 1
+			subBar.Font = Enum.Font.GothamMedium
+			subBar.Text = ""
+			subBar.TextColor3 = Color3.fromRGB(166, 198, 186)
+			subBar.TextSize = 10
+			subBar.TextXAlignment = Enum.TextXAlignment.Left
+			subBar.TextTruncate = Enum.TextTruncate.AtEnd
+			subBar.Position = UDim2.new(0, 10, 0, 25)
+			subBar.Size = UDim2.new(1, -20, 0, 18)
+			subBar.Visible = false
+			subBar.ZIndex = 22
+			subBar.Parent = hudBar
+			o.subBar = subBar
 
 			-- Slim 2px pollen bar along bottom of header
 			local hdrTrack = Instance.new("Frame")
@@ -181,51 +241,65 @@
 			hdrFill.Parent = hdrTrack
 			o.hdrFill = hdrFill
 
-			-- Overview container inside hudBody
-			local wrap = Instance.new("Frame")
-			wrap.Name = "Overview"
-			wrap.BackgroundTransparency = 1
-			wrap.Position = UDim2.new(0, 0, 0, 0)
-			wrap.Size = UDim2.new(1, 0, 0, 96)
-			wrap.ZIndex = 22
-			wrap.Parent = hudBody
-			o.container = wrap
-
-			local function makeCard(pos, size)
-				local card = Instance.new("Frame")
-				card.BackgroundColor3 = Color3.fromRGB(28, 32, 40)
-				card.BackgroundTransparency = 0.08
-				card.BorderSizePixel = 0
-				card.Position = pos
-				card.Size = size
-				card.ZIndex = 22
-				card.Parent = wrap
-				local c = Instance.new("UICorner")
-				c.CornerRadius = UDim.new(0, 6)
-				c.Parent = card
-				local s = Instance.new("UIStroke")
-				s.Color = Color3.fromRGB(50, 58, 72)
-				s.Transparency = 0.45
-				s.Thickness = 1
-				s.Parent = card
-				return card
+			o.layoutHeader = function(isCollapsed)
+				local showXyz = (not isCollapsed) or o.barEnabled("XYZ")
+				local showBag = (not isCollapsed) or o.barEnabled("Bag")
+				xyzBadge.Visible = showXyz
+				bagPill.Visible = showBag
+				local rightUsed = 32
+				if showXyz then
+					xyzBadge.Position = UDim2.new(1, -(rightUsed + 82), 0, 0)
+					rightUsed += 86
+				end
+				if showBag then
+					bagPill.Position = UDim2.new(1, -(rightUsed + 34), 0, 5)
+					rightUsed += 38
+				end
+				hudTitle.Size = UDim2.new(1, -(24 + rightUsed + 4), 0, 26)
+				local useRow2 = isCollapsed and o.hasRow2()
+				subBar.Visible = useRow2
+				hudBar.Size = UDim2.new(1, 0, 0, useRow2 and 46 or 28)
 			end
 
-			-- Hero Action + Field + Pollen Bar Card
-			local hero = makeCard(UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 52))
-			local hAct = Instance.new("TextLabel")
-			hAct.BackgroundTransparency = 1
-			hAct.Font = Enum.Font.GothamSemibold
-			hAct.Text = "Idle"
-			hAct.TextColor3 = Color3.fromRGB(224, 232, 242)
-			hAct.TextSize = 12
-			hAct.TextXAlignment = Enum.TextXAlignment.Left
-			hAct.TextTruncate = Enum.TextTruncate.AtEnd
-			hAct.Position = UDim2.new(0, 9, 0, 6)
-			hAct.Size = UDim2.new(1, -78, 0, 16)
-			hAct.ZIndex = 23
-			hAct.Parent = hero
-			o.heroAction = hAct
+			-- Compact flat 3-line Debug Summary box (56px total — leaves max vertical space for debug logs/telemetry)
+			local wrap = Instance.new("Frame")
+			wrap.Name = "DebugSummary"
+			wrap.BackgroundColor3 = Color3.fromRGB(27, 31, 38)
+			wrap.BackgroundTransparency = 0.08
+			wrap.BorderSizePixel = 0
+			wrap.Position = UDim2.new(0, 0, 0, 0)
+			wrap.Size = UDim2.new(1, 0, 0, 56)
+			wrap.ZIndex = 22
+			wrap.Parent = hudBody
+			local wc = Instance.new("UICorner")
+			wc.CornerRadius = UDim.new(0, 5)
+			wc.Parent = wrap
+			local ws = Instance.new("UIStroke")
+			ws.Color = Color3.fromRGB(50, 58, 72)
+			ws.Transparency = 0.45
+			ws.Thickness = 1
+			ws.Parent = wrap
+			o.container = wrap
+
+			local function makeSumLine(y, h, font, sz, col, rightMargin)
+				local l = Instance.new("TextLabel")
+				l.BackgroundTransparency = 1
+				l.Font = font
+				l.Text = ""
+				l.TextColor3 = col
+				l.TextSize = sz
+				l.TextXAlignment = Enum.TextXAlignment.Left
+				l.TextTruncate = Enum.TextTruncate.AtEnd
+				l.Position = UDim2.new(0, 8, 0, y)
+				l.Size = UDim2.new(1, -(16 + (rightMargin or 0)), 0, h)
+				l.ZIndex = 23
+				l.Parent = wrap
+				return l
+			end
+
+			o.line1 = makeSumLine(3, 16, Enum.Font.GothamSemibold, 11, Color3.fromRGB(224, 232, 242), 54)
+			o.line2 = makeSumLine(20, 16, Enum.Font.GothamMedium, 10, Color3.fromRGB(160, 204, 186), 0)
+			o.line3 = makeSumLine(37, 15, Enum.Font.Gotham, 10, Color3.fromRGB(164, 178, 196), 0)
 
 			local stateBadge = Instance.new("TextLabel")
 			stateBadge.BackgroundColor3 = Color3.fromRGB(34, 52, 45)
@@ -234,102 +308,60 @@
 			stateBadge.Text = "IDLE"
 			stateBadge.TextColor3 = Color3.fromRGB(168, 178, 192)
 			stateBadge.TextSize = 9
-			stateBadge.Position = UDim2.new(1, -64, 0, 6)
-			stateBadge.Size = UDim2.new(0, 56, 0, 16)
+			stateBadge.Position = UDim2.new(1, -56, 0, 4)
+			stateBadge.Size = UDim2.new(0, 48, 0, 15)
 			stateBadge.ZIndex = 23
-			stateBadge.Parent = hero
+			stateBadge.Parent = wrap
 			local sbCorner = Instance.new("UICorner")
 			sbCorner.CornerRadius = UDim.new(0, 4)
 			sbCorner.Parent = stateBadge
 			o.stateBadge = stateBadge
 
-			local hField = Instance.new("TextLabel")
-			hField.BackgroundTransparency = 1
-			hField.Font = Enum.Font.GothamMedium
-			hField.Text = "Field: -"
-			hField.TextColor3 = Color3.fromRGB(154, 186, 212)
-			hField.TextSize = 11
-			hField.TextXAlignment = Enum.TextXAlignment.Left
-			hField.TextTruncate = Enum.TextTruncate.AtEnd
-			hField.Position = UDim2.new(0, 9, 0, 24)
-			hField.Size = UDim2.new(0.55, -10, 0, 15)
-			hField.ZIndex = 23
-			hField.Parent = hero
-			o.heroField = hField
-
-			local hBag = Instance.new("TextLabel")
-			hBag.BackgroundTransparency = 1
-			hBag.Font = Enum.Font.Gotham
-			hBag.Text = "Bag 0%"
-			hBag.TextColor3 = Color3.fromRGB(178, 188, 202)
-			hBag.TextSize = 10
-			hBag.TextXAlignment = Enum.TextXAlignment.Right
-			hBag.TextTruncate = Enum.TextTruncate.AtEnd
-			hBag.Position = UDim2.new(0.45, 0, 0, 24)
-			hBag.Size = UDim2.new(0.55, -9, 0, 15)
-			hBag.ZIndex = 23
-			hBag.Parent = hero
-			o.heroBag = hBag
-
-			local bTrack = Instance.new("Frame")
-			bTrack.BackgroundColor3 = Color3.fromRGB(40, 46, 58)
-			bTrack.BorderSizePixel = 0
-			bTrack.Position = UDim2.new(0, 9, 1, -8)
-			bTrack.Size = UDim2.new(1, -18, 0, 4)
-			bTrack.ZIndex = 23
-			bTrack.Parent = hero
-			local btCorner = Instance.new("UICorner")
-			btCorner.CornerRadius = UDim.new(1, 0)
-			btCorner.Parent = bTrack
-			local bFill = Instance.new("Frame")
-			bFill.BackgroundColor3 = Color3.fromRGB(118, 168, 210)
-			bFill.BorderSizePixel = 0
-			bFill.Size = UDim2.new(0, 0, 1, 0)
-			bFill.ZIndex = 24
-			bFill.Parent = bTrack
-			local bfCorner = Instance.new("UICorner")
-			bfCorner.CornerRadius = UDim.new(1, 0)
-			bfCorner.Parent = bFill
-			o.bagFill = bFill
-
-			-- 3-Column Metrics Strip (Speed/FPS | Honey/hr | Position/Mode)
-			local function makeStatTile(colIdx, caption)
-				local xScale = colIdx / 3
-				local padL = colIdx == 0 and 0 or 3
-				local padR = colIdx == 2 and 0 or 3
-				local tile = makeCard(
-					UDim2.new(xScale, padL, 0, 57),
-					UDim2.new(1 / 3, -(padL + padR), 0, 36)
-				)
-				local cap = Instance.new("TextLabel")
-				cap.BackgroundTransparency = 1
-				cap.Font = Enum.Font.GothamMedium
-				cap.Text = caption
-				cap.TextColor3 = Color3.fromRGB(132, 144, 162)
-				cap.TextSize = 9
-				cap.TextXAlignment = Enum.TextXAlignment.Left
-				cap.Position = UDim2.new(0, 7, 0, 3)
-				cap.Size = UDim2.new(1, -14, 0, 12)
-				cap.ZIndex = 23
-				cap.Parent = tile
-				local val = Instance.new("TextLabel")
-				val.BackgroundTransparency = 1
-				val.Font = Enum.Font.GothamSemibold
-				val.Text = "-"
-				val.TextColor3 = Color3.fromRGB(210, 220, 232)
-				val.TextSize = 11
-				val.TextXAlignment = Enum.TextXAlignment.Left
-				val.TextTruncate = Enum.TextTruncate.AtEnd
-				val.Position = UDim2.new(0, 7, 0, 16)
-				val.Size = UDim2.new(1, -14, 0, 16)
-				val.ZIndex = 23
-				val.Parent = tile
-				return cap, val
+			o.getMoveState = function(hum, root, actionText, speed, idle)
+				if not hum or not root or hum.Health <= 0 then
+					return "Dead"
+				end
+				if state and state.gliderNav and state.gliderNav.hasActiveGlider and state.gliderNav.hasActiveGlider() then
+					return "Glider"
+				end
+				if string.sub(actionText, 1, 9) == "Cannon > " or (state and state.navStep and string.find(state.navStep, "Cannon", 1, true)) then
+					return "Cannon"
+				end
+				local st = hum:GetState()
+				local vy = root.AssemblyLinearVelocity.Y
+				if st == Enum.HumanoidStateType.Jumping or (st == Enum.HumanoidStateType.Freefall and vy > 6) then
+					return "Jump"
+				elseif st == Enum.HumanoidStateType.Freefall then
+					return "Fall"
+				elseif st == Enum.HumanoidStateType.Climbing then
+					return "Climb"
+				elseif st == Enum.HumanoidStateType.Swimming then
+					return "Swim"
+				elseif speed >= 1.2 then
+					return string.format("Walk %.0f", speed)
+				elseif idle >= 0.8 then
+					return string.format("Idle %.1fs", idle)
+				end
+				return "Idle"
 			end
 
-			o.speedCap, o.speedVal = makeStatTile(0, "SPEED  /  FPS")
-			o.honeyCap, o.honeyVal = makeStatTile(1, "HONEY / HR")
-			o.posCap, o.posVal = makeStatTile(2, "COORDS")
+			o.barToggles = {}
+			o.makeSectionHeader = function(parent, text, order)
+				local lbl = Instance.new("TextLabel")
+				lbl.BackgroundTransparency = 1
+				lbl.Font = Enum.Font.GothamBold
+				lbl.Text = text
+				lbl.TextColor3 = Color3.fromRGB(142, 168, 198)
+				lbl.TextSize = 10
+				lbl.TextXAlignment = Enum.TextXAlignment.Left
+				lbl.Size = UDim2.new(1, -7, 0, 18)
+				lbl.LayoutOrder = order
+				lbl.ZIndex = 23
+				lbl.Parent = parent
+				return lbl
+			end
+
+			o.layoutHeader(false)
 			return o
 		end
 
@@ -369,7 +401,7 @@
 		divider.Parent = hudBody
 
 		local logSlots = {}
-		for i = 1, 3 do
+		for i = 1, 5 do
 			logSlots[i] = makeHudLine(192 + (i - 1) * 16, 15, Enum.Font.Gotham, 11, Color3.fromRGB(204, 211, 220), "")
 		end
 
@@ -384,8 +416,8 @@
 
 		local function renderHudLogs()
 			local total = #hudHistory
-			local startIdx = math.max(1, total - 2)
-			for slot = 1, 3 do
+			local startIdx = math.max(1, total - 4)
+			for slot = 1, 5 do
 				local entry = hudHistory[startIdx + slot - 1]
 				if entry then
 					logSlots[slot].Text = entry.text
@@ -442,21 +474,33 @@
 		end
 
 		local hudSizeTween = nil
+		local function applyHudSize(instant)
+			uiCards.layoutHeader(hudCollapsed)
+			local targetH = hudCollapsed and uiCards.getCollapsedH() or HUD_H
+			if hudSizeTween then
+				pcall(function() hudSizeTween:Cancel() end)
+			end
+			if instant then
+				hudFrame.Size = UDim2.new(0, HUD_W, 0, targetH)
+			else
+				hudSizeTween = TweenService:Create(
+					hudFrame,
+					TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+					{ Size = UDim2.new(0, HUD_W, 0, targetH) }
+				)
+				hudSizeTween:Play()
+			end
+		end
+
 		minBtn.MouseButton1Click:Connect(function()
 			hudCollapsed = not hudCollapsed
 			minBtn.Text = hudCollapsed and "+" or "-"
 			hudBody.Visible = not hudCollapsed
-			hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Activity HUD") or "Activity HUD"
-			if not hudCollapsed then renderHudLogs() end
-			if hudSizeTween then
-				pcall(function() hudSizeTween:Cancel() end)
+			if not hudCollapsed then
+				hudTitle.Text = "Activity Debug"
+				renderHudLogs()
 			end
-			hudSizeTween = TweenService:Create(
-				hudFrame,
-				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = UDim2.new(0, HUD_W, 0, hudCollapsed and HUD_COLLAPSED_H or HUD_H) }
-			)
-			hudSizeTween:Play()
+			applyHudSize(false)
 		end)
 		local rows={}
 		local function row(name,label)
@@ -508,8 +552,8 @@
 			return pane
 		end
 		local view,settings=scroll(),scroll()
-		view.Position=UDim2.new(0,0,0,98)
-		view.Size=UDim2.new(1,0,1,-142)
+		view.Position=UDim2.new(0,0,0,60)
+		view.Size=UDim2.new(1,0,1,-104)
 		settings.Position=UDim2.new(0,0,0,0)
 		settings.Size=UDim2.new(1,0,1,-44)
 		settings.Visible=false
@@ -533,10 +577,12 @@
 		fileLbl.Position=UDim2.new(0,0,1,-41)
 		fileLbl.Size=UDim2.new(1,0,0,15)
 		-- Activity log clipboard controls. Keep preferences separate from saved file boundaries.
+		uiCards.makeSectionHeader(settings, "--- COLLAPSED BAR FIELDS ---", -30)
+		uiCards.makeSectionHeader(settings, "--- DEBUG SECTIONS & LOG ---", -5)
 		rec.limitButton = hudButton(settings, "Copy limit")
-		rec.limitButton.LayoutOrder = -2
+		rec.limitButton.LayoutOrder = -4
 		rec.restartButton = hudButton(settings, "Restart copy from beginning")
-		rec.restartButton.LayoutOrder = -1
+		rec.restartButton.LayoutOrder = -3
 		-- Old MiB settings are not safe for the mobile clipboard.
 		rec.limits = {64, 32, 16, 128}
 		function rec.limit()
@@ -572,7 +618,7 @@
 		local function refreshGroups()
 			rec.refreshCopy()
 			for _,r in ipairs(rows) do
-				-- Activity, Movement, and Field & bag are rendered in the top overview cards (keep raw labels updated for logs/copy)
+				-- Activity, Movement, and Field & bag are shown in the compact 3-line debug summary above (raw labels stay updated for Rec/Copy)
 				if r.label == actionLbl or r.label == motionLbl or r.label == metaLbl then
 					r.label.Visible = false
 				else
@@ -583,6 +629,31 @@
 				btn.Text=(enabled(name) and "[ON]   " or "[OFF]  ")..name
 				btn.TextColor3=enabled(name) and Color3.fromRGB(146,208,176) or Color3.fromRGB(162,172,188)
 			end
+			for _, d in ipairs(uiCards.barDefs) do
+				local b = uiCards.barToggles[d.key]
+				if b then
+					local on = uiCards.barEnabled(d.key)
+					b.Text = (on and "[ON]   " or "[OFF]  ") .. d.label
+					b.TextColor3 = on and Color3.fromRGB(146, 208, 176) or Color3.fromRGB(162, 172, 188)
+				end
+			end
+			uiCards.layoutHeader(hudCollapsed)
+			if hudCollapsed then
+				applyHudSize(true)
+			end
+		end
+		for idx, d in ipairs(uiCards.barDefs) do
+			local btn = hudButton(settings, d.label)
+			btn.LayoutOrder = -30 + idx
+			uiCards.barToggles[d.key] = btn
+			btn.Activated:Connect(function()
+				if type(cfg.misc.hudBarFields) ~= "table" then
+					cfg.misc.hudBarFields = {}
+				end
+				cfg.misc.hudBarFields[d.key] = not uiCards.barEnabled(d.key)
+				refreshGroups()
+				if not pcall(saveConfig) then fileLbl.Text = "Bar config not saved" end
+			end)
 		end
 		for i,name in ipairs(sections) do
 			local btn=hudButton(settings,name)
@@ -1713,7 +1784,7 @@
 			local key=obj
 			if kind=="Token" and obj then
 				local info=tokenSys.map[obj.ID]
-				tag=tostring(obj.Buff or (info and info.cat1) or "Token")
+				tag=tostring((tokenSys.getTokenName and tokenSys.getTokenName(obj, info)) or obj.Buff or (info and info.cat1) or "Token")
 			end
 			local changed=key~=trace.key or kind~=trace.kind
 			if changed and key then
@@ -1841,69 +1912,81 @@
 				local bagCol = pct >= 0.96 and Color3.fromRGB(214, 130, 132)
 					or pct >= 0.80 and Color3.fromRGB(218, 182, 114)
 					or Color3.fromRGB(118, 168, 210)
-				hudTitle.Text = hudCollapsed and (enabled("Activity") and hudAction or "Activity HUD") or "Activity HUD"
+				local moveState = uiCards.getMoveState(hum, root, hudAction, motion.speed, motion.idle)
+				local prioText = (tokenSys and tokenSys.getPriorityDebug) and tokenSys.getPriorityDebug(motion.field ~= "-" and motion.field or currentFieldName) or "-"
+				local questText = (cfg and cfg.autoquest and cfg.autoquest.enabled and state and state.activeQuestText) or "-"
+				local fieldShort = (motion.field and motion.field ~= "-") and string.gsub(string.gsub(string.gsub(motion.field, " Field", ""), " Patch", ""), " Forest", "") or "Roam"
+
+				-- Collapsed bar Row 1 (customizable)
+				if hudCollapsed then
+					local r1 = {}
+					if uiCards.barEnabled("MoveState") then
+						table.insert(r1, "[" .. moveState .. "]")
+					end
+					if uiCards.barEnabled("Action") then
+						table.insert(r1, hudAction)
+					end
+					hudTitle.Text = #r1 > 0 and table.concat(r1, " ") or "Activity Debug"
+
+					-- Collapsed bar Row 2 (customizable secondary debug strip)
+					if uiCards.hasRow2() then
+						local r2 = {}
+						if uiCards.barEnabled("PrioToken") then
+							table.insert(r2, "Prio: " .. prioText)
+						end
+						if uiCards.barEnabled("Quest") then
+							table.insert(r2, "Q: " .. questText)
+						end
+						if uiCards.barEnabled("Field") then
+							table.insert(r2, "F: " .. fieldShort)
+						end
+						if uiCards.barEnabled("SpeedFPS") then
+							table.insert(r2, string.format("%.0fst/s %dfps", motion.speed, motion.fps))
+						end
+						if uiCards.barEnabled("Stalls") then
+							table.insert(r2, "Stall:" .. tostring(motion.stalls))
+						end
+						if uiCards.barEnabled("HoneyHr") then
+							local honeyObj = cs and cs:FindFirstChild("Honey")
+							local upSec = state and state.start and math.max(1, now - state.start) or 1
+							if honeyObj and state and state.honeyatstart then
+								table.insert(r2, "+" .. formatNumber(math.max(0, honeyObj.Value - state.honeyatstart) / upSec * 3600) .. "/h")
+							end
+						end
+						uiCards.subBar.Text = table.concat(r2, "  |  ")
+					end
+				else
+					hudTitle.Text = "Activity Debug"
+				end
+
 				xyzBadge.Text = xyz
 				uiCards.bagPill.Text = bag
 				uiCards.bagPill.TextColor3 = bagCol
 				uiCards.hdrFill.Size = UDim2.new(pct, 0, 1, 0)
 				uiCards.hdrFill.BackgroundColor3 = bagCol
-				actionLbl.Text = hudAction
+				actionLbl.Text = "[" .. moveState .. "] " .. hudAction
 				motionLbl.Text, metaLbl.Text = metrics, meta
 
-				-- Update calm structured overview cards
-				uiCards.heroAction.Text = hudAction
+				-- Compact 3-line expanded debug summary
 				local isRunningNow = (not (state and state.stop)) and (cfg and cfg.autofarm and cfg.autofarm.enabled or (threads and threads:Get("Autofarm") ~= nil))
 				if rec.active then
 					uiCards.stateBadge.Text = "REC"
 					uiCards.stateBadge.BackgroundColor3 = Color3.fromRGB(64, 36, 40)
 					uiCards.stateBadge.TextColor3 = Color3.fromRGB(228, 146, 150)
 				elseif isRunningNow then
-					uiCards.stateBadge.Text = "RUNNING"
+					uiCards.stateBadge.Text = "RUN"
 					uiCards.stateBadge.BackgroundColor3 = Color3.fromRGB(33, 52, 44)
 					uiCards.stateBadge.TextColor3 = Color3.fromRGB(142, 204, 170)
 				else
-					uiCards.stateBadge.Text = "PAUSED"
+					uiCards.stateBadge.Text = "PAUSE"
 					uiCards.stateBadge.BackgroundColor3 = Color3.fromRGB(40, 45, 54)
 					uiCards.stateBadge.TextColor3 = Color3.fromRGB(164, 174, 190)
 				end
 
-				local travelTag = (state and state.gliderNav and state.gliderNav.hasActiveGlider and state.gliderNav.hasActiveGlider()) and "Glider"
-					or (string.sub(hudAction, 1, 9) == "Cannon > " and "Cannon")
-					or (motion.speed >= 1 and "Walk" or "Idle")
-				uiCards.heroField.Text = (motion.field and motion.field ~= "-" and motion.field or "Roaming") .. "  ·  " .. travelTag
-				if pol and cap and cap.Value > 0 then
-					uiCards.heroBag.Text = formatNumber(pol.Value) .. " / " .. formatNumber(cap.Value) .. " (" .. bag .. ")"
-				else
-					uiCards.heroBag.Text = "Bag " .. bag
-				end
-				uiCards.bagFill.Size = UDim2.new(pct, 0, 1, 0)
-				uiCards.bagFill.BackgroundColor3 = bagCol
-
-				uiCards.speedVal.Text = string.format("%.0f st/s · %d FPS", motion.speed, motion.fps)
-				if motion.idle >= 1.2 then
-					uiCards.speedCap.Text = string.format("STILL %.1fs · STALL %d", motion.idle, motion.stalls)
-					uiCards.speedCap.TextColor3 = Color3.fromRGB(218, 182, 114)
-				elseif motion.stalls > 0 then
-					uiCards.speedCap.Text = string.format("SPEED/FPS · STALL %d", motion.stalls)
-					uiCards.speedCap.TextColor3 = Color3.fromRGB(162, 172, 186)
-				else
-					uiCards.speedCap.Text = "SPEED  /  FPS"
-					uiCards.speedCap.TextColor3 = Color3.fromRGB(132, 144, 162)
-				end
-
-				local honeyObj = cs and cs:FindFirstChild("Honey")
-				local upSec = state and state.start and math.max(1, now - state.start) or 1
-				if honeyObj and state and state.honeyatstart then
-					local gained = math.max(0, honeyObj.Value - state.honeyatstart)
-					uiCards.honeyVal.Text = "+" .. formatNumber(gained / upSec * 3600) .. "/h"
-					uiCards.honeyCap.Text = "HONEY/HR · " .. formatTime(upSec)
-				else
-					uiCards.honeyVal.Text = "-"
-					uiCards.honeyCap.Text = "HONEY / HR"
-				end
-
-				uiCards.posVal.Text = xyz
-				uiCards.posCap.Text = "COORDS · " .. string.upper(travelTag)
+				uiCards.line1.Text = "[" .. moveState .. "]  " .. hudAction
+				uiCards.line2.Text = "Prio: " .. prioText .. "   |   Q: " .. questText
+				local bagDetail = (pol and cap and cap.Value > 0) and (formatNumber(pol.Value) .. "/" .. formatNumber(cap.Value) .. " " .. bag) or bag
+				uiCards.line3.Text = string.format("%s  |  Bag %s  |  %.0fst/s %dfps Still %.1fs Stall %d", fieldShort, bagDetail, motion.speed, motion.fps, motion.idle, motion.stalls)
 
 				local isNavNow = string.sub(hudAction, 1, 7) == "Move > "
 					or string.sub(hudAction, 1, 8) == "Glide > "

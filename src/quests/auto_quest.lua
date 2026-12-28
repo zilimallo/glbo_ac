@@ -334,6 +334,15 @@
 
 				local text = table.concat(v133, "")
 
+				if state and string.sub(text, 1, 12) == "Auto Quest: " then
+					local clean = string.sub(text, 13)
+					-- Ignore transient tool-restore logs so the real active quest stays visible on HUD
+					if not string.find(clean, "(Default Tool)", 1, true) and not string.find(clean, "(Last Tool)", 1, true) then
+						state.activeQuestText = clean
+						state.activeQuestAt = os.clock()
+					end
+				end
+
 				if not v132.text or v132.text ~= text then
 					v132.text = text
 					v132.texttime = os.clock()
@@ -466,6 +475,10 @@
 			end
 
 			if not cfg.autoquest.enabled then
+				if state then
+					state.activeQuestText = nil
+					state.activeQuestAt = nil
+				end
 				if tokenPriority and tokenPriority.quest then
 					table.clear(tokenPriority.quest)
 				end
@@ -1915,5 +1928,8 @@
 					setField(autoquest.bestwhitefield)
 					return
 				end
+			end
+			if state and state.activeQuestAt and (os.clock() - state.activeQuestAt) > 20 then
+				state.activeQuestText = nil
 			end
 		end
