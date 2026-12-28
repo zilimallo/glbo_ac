@@ -1245,12 +1245,16 @@
 		end
 	end
 
-	handlers.BluePortal = function()
+	handlers.BluePortal = function(waypoint, to, path, stepIdx)
 		useToyAt("Blue Portal", "Enter the Portal")
+		waitForLanding()
+		return stepIdx, waypoint
 	end
 
-	handlers.RedPortal = function()
+	handlers.RedPortal = function(waypoint, to, path, stepIdx)
 		useToyAt("Red Portal", "Enter the Portal")
+		waitForLanding()
+		return stepIdx, waypoint
 	end
 
 	handlers.BlueCannon = function(waypoint, to, path, stepIdx)

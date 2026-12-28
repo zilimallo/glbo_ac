@@ -285,7 +285,14 @@ local function findPath(from, to, useCannon, nodes, links, noGlide, legacyNight)
 					end
 					newCost = baseCost + gDxz * (walkSpd / glideTool.speed) + 18
 				elseif link.label == "RedPortal" or link.label == "BluePortal" then
-					newCost = baseCost + 1.35 * walkSpd
+					if not useCannon then
+						continue
+					end
+					local gateName = link.label == "BluePortal" and "Blue HQ Gate" or "Red HQ Gate"
+					if state.isGateUnlocked and not state.isGateUnlocked(gateName) then
+						continue
+					end
+					newCost = baseCost + 1.45 * walkSpd
 				elseif LAUNCHER_EDGE_SPECS[link.label] then
 					local spec = LAUNCHER_EDGE_SPECS[link.label]
 					if not useCannon or (spec[3] and not glideTool) then
@@ -400,6 +407,10 @@ useToyAt = function(toyName, expectedPrompt, retried)
 	end
 
 	if not (distanceTo(platPos) < 11) then
+		if distanceTo(platPos) > 45 then
+			logger.warn("Launcher/Portal too far:", toyName, math.floor(distanceTo(platPos)), "studs")
+			error("return", 0)
+		end
 		if not retried then
 			walkTo(platPos, true, 6)
 			useToyAt(toyName, expectedPrompt, true)

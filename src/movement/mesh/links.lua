@@ -51,7 +51,7 @@
 			[1737] = "SL_Pineapple",
 			[2426] = "SL_Spider",
 		},
-		[2726] = { [1916] = "RedPortal" },
+		[1916] = { [2726] = "RedPortal" },
 		[2801] = {
 			[1792] = "Treat Dispenser",
 			[2743] = "20BeeGate",
@@ -121,7 +121,7 @@
 			[2489] = "YC_StarHall",
 			[2673] = "YC_Sunflower",
 		},
-		[2725] = { [382] = "BluePortal" },
+		[382] = { [2725] = "BluePortal" },
 	}
 
 	pathLinks = {
