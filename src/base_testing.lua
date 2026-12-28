@@ -29287,16 +29287,23 @@ do
 						local tagL = string.lower(tagStr)
 						local itemL = string.lower(itemStr)
 						local descL = string.lower(desc or "")
+						local allL = tagL .. " " .. itemL .. " " .. srcStr .. " " .. descL
 
-						-- Skip non-field sources handled elsewhere (Planters, Stickers, Dispensers, etc.)
-						if srcStr == "planter" or srcStr == "dispenser" or srcStr == "memory match" or srcStr == "sticker" or srcStr == "shop" or srcStr == "blender" or srcStr == "wind shrine" or srcStr == "hive" or srcStr == "rosebud" then
-							return nil
-						end
-						if string.find(tagL, "planter", 1, true) or string.find(tagL, "sticker", 1, true) or string.find(tagL, "ant", 1, true) then
-							return nil
-						end
-						if string.find(descL, "from planter", 1, true) or string.find(descL, "sticker", 1, true) or string.find(descL, "rosebud", 1, true) then
-							return nil
+						-- Skip non-field / boss / mob / event sources handled by dedicated systems
+						local skipSources = {
+							"planter", "dispenser", "memory match", "sticker", "shop", "blender",
+							"wind shrine", "hive", "rosebud", "windy", "stick bug", "stick nymph",
+							"mondo", "snowbear", "puffshroom", "sprout", "vicious", "commando",
+							"coconut crab", "king beetle", "tunnel bear", "stump snail", "werewolf",
+							"spider", "mantis", "scorpion", "ladybug", "rhino", "aphid",
+							"firefl", "meteor", "stocking", "samovar", "wreath", "candles",
+							"lid art", "feast", "ant", "robo", "cog", "anomaly", "bramble",
+							"bamboo shoot", "sparkle", "festive", "jelly bean", "cloud vial",
+						}
+						for _, bad in ipairs(skipSources) do
+							if string.find(allL, bad, 1, true) then
+								return nil
+							end
 						end
 
 						local isLeaf = taskDef.Type == "Collect Leaves"
@@ -29339,23 +29346,13 @@ do
 							fruitFields = { "Coconut Field" }
 						end
 
-						-- Runtime EggTypes lookup for any remaining item name
-						if not label and questData.dynamicItemIcons then
-							local dynId = (itemL ~= "" and questData.dynamicItemIcons[itemL]) or (tagL ~= "" and questData.dynamicItemIcons[tagL]) or nil
+						-- Runtime EggTypes lookup for known item tokens only (never mob/boss tags)
+						if not label and questData.dynamicItemIcons and itemL ~= "" then
+							local dynId = questData.dynamicItemIcons[itemL]
 							if dynId then
-								label = itemStr ~= "" and itemStr or tagStr
+								label = itemStr
 								ids[dynId] = true
 							end
-						end
-
-						-- Generic ability token fallback when task is Collect Tokens with an unrecognized ability tag
-						if not label and taskDef.Type == "Collect Tokens" and tagStr ~= "" and not isLeaf then
-							label = tagStr .. " Tokens"
-							ids["__ABILITY__"] = true
-						end
-
-						if not isLeaf and not label and not (taskDef.Zone and availableFields[taskDef.Zone]) then
-							return nil
 						end
 
 						local zone = (taskDef.Zone and availableFields[taskDef.Zone]) and taskDef.Zone or nil
@@ -29364,6 +29361,11 @@ do
 							if matchedField then
 								zone = matchedField
 							end
+						end
+
+						-- Only accept verified Ability/Item/Fruit/Honey/Leaf or explicit field-zone token tasks
+						if not isLeaf and not label and not zone then
+							return nil
 						end
 
 						return {
@@ -30197,7 +30199,7 @@ do
 										or (shopName == "MasterRoomShop" and state.bees >= 15 and state.isGateUnlocked and state.isGateUnlocked("Master Room Gate"))) then
 										local shopPos = locations[shopName == "MasterRoomShop" and "Ace" or shopName]
 										if shopPos or shopName == "GummyBearShop" then
-											questData:Status("Auto Quest: Equipping", v134.Tool)
+											questData:Status("Auto Quest: Equipping", v134.Tool, "(" .. tostring(v134.Title) .. ")")
 											local ok = nil
 
 											for i = 1, 4 do
@@ -30221,7 +30223,21 @@ do
 											gameApi:CacheUpdate()
 
 											if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
-												autoquest.oldtool = prevCollector
+												-- Never lock a low-tier quest tool (e.g. Clippers/Scissors/Scooper) as oldtool if player owns an endgame tool
+												local savePrev = prevCollector
+												local prevIdx = table.find(questData.tools, prevCollector)
+												if prevIdx and prevIdx <= 14 then
+													local ownedCols = gameApi:Cache().Collectors
+													if type(ownedCols) == "table" then
+														for ti = #questData.tools, 16, -1 do
+															if table.find(ownedCols, questData.tools[ti]) then
+																savePrev = questData.tools[ti]
+																break
+															end
+														end
+													end
+												end
+												autoquest.oldtool = savePrev
 												saveConfig()
 											end
 
@@ -30302,6 +30318,18 @@ do
 							end
 						elseif autoquest.oldtool then
 							restoreTool = autoquest.oldtool
+							local oldIdx = table.find(questData.tools, restoreTool)
+							if oldIdx and oldIdx <= 14 then
+								local ownedCols = gameApi:Cache().Collectors
+								if type(ownedCols) == "table" then
+									for ti = #questData.tools, 16, -1 do
+										if table.find(ownedCols, questData.tools[ti]) then
+											restoreTool = questData.tools[ti]
+											break
+										end
+									end
+								end
+							end
 						end
 					end
 
