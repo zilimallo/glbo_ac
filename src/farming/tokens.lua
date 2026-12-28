@@ -493,6 +493,33 @@ do
 			return bestEntry
 		end
 
+		-- 1.5) quest priority tokens (Ability / Item / Fruit / Honey boosted by active quests)
+		if not ignorePrio and not loot and tokenPriority and tokenPriority.quest and next(tokenPriority.quest) ~= nil then
+			local qMap = tokenPriority.quest
+			local anyAbility = qMap["__ABILITY__"] == true
+			local qEntry, qDist
+			for _, fieldTable in ipairs(fields) do
+				for _, bucketName in ipairs({ "priotoken", "priotokenloot", "bufftoken", "treattoken", "token" }) do
+					for _, entry in pairs(fieldTable[bucketName]) do
+						local iconId = entry.Icon and string.match(entry.Icon, "%d+") or ""
+						local isMatch = qMap[iconId]
+							or (anyAbility and not TREAT_ICONS[entry.Icon] and (bucketName == "bufftoken" or bucketName == "priotoken" or bucketName == "token"))
+						if isMatch and usable(entry, strictRange) then
+							if scan then mark(entry, true) end
+							local d = flatDistanceSq(entry.Position, root)
+							if not qEntry or d < qDist then
+								qEntry, qDist = entry, d
+							end
+						end
+					end
+				end
+			end
+			if qEntry then
+				qEntry.QuestBoost = true
+				return qEntry
+			end
+		end
+
 		-- 2) priority tokens: buffs about to run out, then sprout/rainbow, then autofarm tokens
 		if not ignorePrio then
 			if scan then scan.stage="priority" end
@@ -552,7 +579,8 @@ do
 		-- 3) nearest regular token
 		if scan then scan.stage="regular" end
 		local fallbackEntry, fallbackDist
-		local includeTreats = opts.loot2 or not (loot or autofarm.ignorehoneytokens)
+		local qNeedsTreatOrHoney = tokenPriority and tokenPriority.quest and (tokenPriority.quest["1472135114"] or tokenPriority.quest["1952683491"] or tokenPriority.quest["2028574353"])
+		local includeTreats = opts.loot2 or qNeedsTreatOrHoney or not (loot or autofarm.ignorehoneytokens)
 
 		local function consider(entry, checkOverlap)
 			if usable(entry, true) then
@@ -820,7 +848,7 @@ do
 			bufftoken = "Buff",
 			token = "Normal",
 		}
-		local tokenName = entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
+		local tokenName = entry.QuestBoost and (entry.Buff and ("Quest " .. entry.Buff) or "Quest") or entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
 		local diagnosticLabel = "Token > " .. tostring(tokenName)
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end

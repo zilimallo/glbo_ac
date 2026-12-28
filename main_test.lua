@@ -202,9 +202,7 @@ local cfg = {
 		defaulttool = "None",
 		oldtool = false,
 		planters = false,
-		stickerpots = false,
-		stickerchain = false,
-		stickerchick = false,
+		tokens = true,
 		allowedplanters = false,
 		feedbees = false,
 		levelbees = false,
@@ -9673,7 +9671,7 @@ do
 
 	watchFlowers = function(enable)
 		if not enable or connections:Get("flowers") then
-			if not enable and not cfg.autofarm.farmleaves and not cfg.autoquest.ants then
+			if not enable and not cfg.autofarm.farmleaves and not cfg.autoquest.ants and not (questData and questData.needLeaves) then
 				connections:Cancel("flowers")
 				connections:Cancel("flowers2")
 			end
@@ -11138,6 +11136,33 @@ do
 			return bestEntry
 		end
 
+		-- 1.5) quest priority tokens (Ability / Item / Fruit / Honey boosted by active quests)
+		if not ignorePrio and not loot and tokenPriority and tokenPriority.quest and next(tokenPriority.quest) ~= nil then
+			local qMap = tokenPriority.quest
+			local anyAbility = qMap["__ABILITY__"] == true
+			local qEntry, qDist
+			for _, fieldTable in ipairs(fields) do
+				for _, bucketName in ipairs({ "priotoken", "priotokenloot", "bufftoken", "treattoken", "token" }) do
+					for _, entry in pairs(fieldTable[bucketName]) do
+						local iconId = entry.Icon and string.match(entry.Icon, "%d+") or ""
+						local isMatch = qMap[iconId]
+							or (anyAbility and not TREAT_ICONS[entry.Icon] and (bucketName == "bufftoken" or bucketName == "priotoken" or bucketName == "token"))
+						if isMatch and usable(entry, strictRange) then
+							if scan then mark(entry, true) end
+							local d = flatDistanceSq(entry.Position, root)
+							if not qEntry or d < qDist then
+								qEntry, qDist = entry, d
+							end
+						end
+					end
+				end
+			end
+			if qEntry then
+				qEntry.QuestBoost = true
+				return qEntry
+			end
+		end
+
 		-- 2) priority tokens: buffs about to run out, then sprout/rainbow, then autofarm tokens
 		if not ignorePrio then
 			if scan then scan.stage="priority" end
@@ -11197,7 +11222,8 @@ do
 		-- 3) nearest regular token
 		if scan then scan.stage="regular" end
 		local fallbackEntry, fallbackDist
-		local includeTreats = opts.loot2 or not (loot or autofarm.ignorehoneytokens)
+		local qNeedsTreatOrHoney = tokenPriority and tokenPriority.quest and (tokenPriority.quest["1472135114"] or tokenPriority.quest["1952683491"] or tokenPriority.quest["2028574353"])
+		local includeTreats = opts.loot2 or qNeedsTreatOrHoney or not (loot or autofarm.ignorehoneytokens)
 
 		local function consider(entry, checkOverlap)
 			if usable(entry, true) then
@@ -11465,7 +11491,7 @@ do
 			bufftoken = "Buff",
 			token = "Normal",
 		}
-		local tokenName = entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
+		local tokenName = entry.QuestBoost and (entry.Buff and ("Quest " .. entry.Buff) or "Quest") or entry.Buff or catLabelMap[info.cat1] or info.cat1 or "Normal"
 		local diagnosticLabel = "Token > " .. tostring(tokenName)
 		while true do
 			if not tracked or not state or humanoid.Health <= 0 then return end
@@ -52883,57 +52909,6 @@ end
 	end
 
 	do
-		-- Sticker Style: use the game's progress, including randomized hand-in tasks.
-		function planterInfo.stickerGoals()
-			local c = cfg.autoquest
-			if not (c.enabled and c.dapperbear and (c.stickerpots or c.stickerchick)) then
-				return false, false, false
-			end
-			local pots, chick, reserve, uncertain = false, false, false, false
-			local ok = pcall(function()
-				local cache = gameApi:Cache()
-				for _, active in pairs(cache.Quests.Active) do
-					if active.Name ~= "Sticker Style" then continue end
-					local quest = secureCall(gameApi.Quests.Get, nil, active.Name)
-					if not quest then uncertain = true break end
-					if quest.NPC ~= "Dapper Bear" or quest.Hidden then continue end
-					local progress = secureCall(gameApi.Quests.Progress, nil, quest.Name, cache)
-					for key, taskDef in pairs(quest.Tasks) do
-						local desc = taskDef.Description
-						if type(desc) == "function" then desc = secureCall(desc, cache) end
-						if type(desc) ~= "string" then continue end
-						desc = desc:lower():gsub("<.->",""):gsub("%s+", " ")
-						local row = progress and progress[key]
-						local missing = row and type(row[1]) == "number" and row[1] < 1
-						if c.stickerpots and desc:find("stickers? from planters?") then
-							if not row or type(row[1]) ~= "number" then uncertain = true end
-							if missing then pots = true end
-						end
-						if c.stickerchick and desc:find("small blue chick",1,true) then
-							reserve = true
-							if missing then chick = true end
-						end
-					end
-					break
-				end
-			end)
-			-- Missing progress is not evidence that a hand-in is complete.
-			if not ok or uncertain then return false, false, c.stickerchick == true, true end
-			return pots, chick, reserve
-		end
-
-		function planterInfo.questStickerProtected(name)
-			if name ~= "Small Blue Chick" then return false end
-			local _, _, reserve = planterInfo.stickerGoals()
-			return reserve
-		end
-
-		function planterInfo.questEggProtected(egg)
-			if egg ~= "Gold Egg" and egg ~= "Gifted Gold Egg" then return false end
-			local pots, chick, reserve, uncertain = planterInfo.stickerGoals()
-			return pots or chick or reserve or uncertain
-		end
-
 		local function stickerPrinter(name)
 			if not getTimer(name) then
 				local printerTime = gameApi:Cache({ "SystemTimes", "StickerPrinter" })
@@ -52962,7 +52937,6 @@ end
 
 			for k in pairs(cfg.toys.printereggs) do
 				if inventoryItems[k] then
-					if planterInfo.questEggProtected(k) then continue end
 					eggType = k
 					break
 				end
@@ -52975,7 +52949,6 @@ end
 			reportStatus(3)
 			logger.log("Doing Sticker Printer (" .. eggType .. ")")
 			goTo(workspace.Toys[name].Platform.Position, name)
-			if planterInfo.questEggProtected(eggType) then return end
 			gameApi:Event("StickerPrinterActivate", eggType)
 			task.wait(0.5)
 			setTimer(name, os.time() + 3608)
@@ -53028,7 +53001,7 @@ end
 							if typeName then
 								if not string.find(typeName, "Star Sign") then
 									if not string.find(typeName, "Cub Skin") then
-										if cfg.toys.stackselect[typeName] and not planterInfo.questStickerProtected(typeName) then
+										if cfg.toys.stackselect[typeName] then
 											stickerName = typeName
 											stickerFile = file
 											break
@@ -53046,8 +53019,6 @@ end
 						logger.log("Doing Sticker Stacker (" .. stickerName .. ")")
 						goTo(workspace.Toys[label].Platform.Position, label)
 						toyUse.time[label] = os.clock()
-						-- The quest may have changed during travel.
-						if planterInfo.questStickerProtected(stickerName) then return end
 						gameApi:Event("StickerStackActivate", stickerFile)
 					end
 
@@ -53079,7 +53050,6 @@ end
 					local name = secureCall(sticker.GetTypeName, sticker)
 					if not name or not cfg.toys.discardselect[name] then continue end
 					if name:find("Star Sign", 1, true) or name:find("Cub Skin", 1, true) then continue end
-					if planterInfo.questStickerProtected(name) then continue end
 					logger.log("Discarding", name)
 					gameApi:Event("StickerDiscard", sticker)
 					task.wait(0.25)
@@ -53399,6 +53369,7 @@ end
 			lobs = { ["__ITEM__"] = true, ["2000457501"] = true, ["1104415222"] = true, ["6077288982"] = true },
 			lobPriority = { ["__ITEM__"] = true },
 			lobKnown = {},
+			quest = {},
 			sprout = {
 				["1471848094"] = true,
 				["1471849394"] = true,
@@ -53516,6 +53487,20 @@ end
 					local pickedToken, pickedFallback = tokenSys.pick(opts, flameOverride)
 					if pickedToken then
 						return "Token", pickedToken
+					end
+					if not opts.loot and opts.leavesquest then
+						local bestLeaf, bestLeafDist = nil, nil
+						for k in pairs(tracked.leaves) do
+							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								local dL = distanceTo(k.Position, true)
+								if not bestLeafDist or dL < bestLeafDist then
+									bestLeaf, bestLeafDist = k, dL
+								end
+							end
+						end
+						if bestLeaf then
+							return "Leaf", bestLeaf
+						end
 					end
 					if pickedFallback and (not fallbackToken or pickedFallback.d < fallbackToken.d) then
 						fallbackToken = pickedFallback
@@ -53821,7 +53806,7 @@ end
 						return "Token", fallbackToken.v
 					end
 
-					if not opts.loot and autofarm.farmleaves then
+					if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 						for k in pairs(tracked.leaves) do
 							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								leafDistance = distanceTo(k.Position, true)
@@ -54156,7 +54141,7 @@ end
 							return "Token", fallbackToken.v
 						end
 
-						if not opts.loot and autofarm.farmleaves then
+						if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 							for k in pairs(tracked.leaves) do
 								if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									leafDistance = distanceTo(k.Position, true)
@@ -54209,6 +54194,20 @@ end
 					local pickedToken, pickedFallback = tokenSys.pick(opts, flameOverride)
 					if pickedToken then
 						return "Token", pickedToken
+					end
+					if not opts.loot and opts.leavesquest then
+						local bestLeaf, bestLeafDist = nil, nil
+						for k in pairs(tracked.leaves) do
+							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								local dL = distanceTo(k.Position, true)
+								if not bestLeafDist or dL < bestLeafDist then
+									bestLeaf, bestLeafDist = k, dL
+								end
+							end
+						end
+						if bestLeaf then
+							return "Leaf", bestLeaf
+						end
 					end
 					if pickedFallback and (not fallbackToken or pickedFallback.d < fallbackToken.d) then
 						fallbackToken = pickedFallback
@@ -54514,7 +54513,7 @@ end
 						return "Token", fallbackToken.v
 					end
 
-					if not opts.loot and autofarm.farmleaves then
+					if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 						for k in pairs(tracked.leaves) do
 							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								leafDistance = distanceTo(k.Position, true)
@@ -54835,6 +54834,20 @@ end
 					if pickedToken then
 						return "Token", pickedToken
 					end
+					if not opts.loot and opts.leavesquest then
+						local bestLeaf, bestLeafDist = nil, nil
+						for k in pairs(tracked.leaves) do
+							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								local dL = distanceTo(k.Position, true)
+								if not bestLeafDist or dL < bestLeafDist then
+									bestLeaf, bestLeafDist = k, dL
+								end
+							end
+						end
+						if bestLeaf then
+							return "Leaf", bestLeaf
+						end
+					end
 					if pickedFallback and (not fallbackToken or pickedFallback.d < fallbackToken.d) then
 						fallbackToken = pickedFallback
 					end
@@ -55139,7 +55152,7 @@ end
 						return "Token", fallbackToken.v
 					end
 
-					if not opts.loot and autofarm.farmleaves then
+					if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 						for k in pairs(tracked.leaves) do
 							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								leafDistance = distanceTo(k.Position, true)
@@ -55178,6 +55191,20 @@ end
 					if pickedToken then
 						return "Token", pickedToken
 					end
+					if not opts.loot and opts.leavesquest then
+						local bestLeaf, bestLeafDist = nil, nil
+						for k in pairs(tracked.leaves) do
+							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
+								local dL = distanceTo(k.Position, true)
+								if not bestLeafDist or dL < bestLeafDist then
+									bestLeaf, bestLeafDist = k, dL
+								end
+							end
+						end
+						if bestLeaf then
+							return "Leaf", bestLeaf
+						end
+					end
 					if pickedFallback and (not fallbackToken or pickedFallback.d < fallbackToken.d) then
 						fallbackToken = pickedFallback
 					end
@@ -55482,7 +55509,7 @@ end
 						return "Token", fallbackToken.v
 					end
 
-					if not opts.loot and autofarm.farmleaves then
+					if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 						for k in pairs(tracked.leaves) do
 							if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 								leafDistance = distanceTo(k.Position, true)
@@ -55813,7 +55840,7 @@ end
 					return "Token", fallbackToken.v
 				end
 
-				if not opts.loot and autofarm.farmleaves then
+				if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 					for k in pairs(tracked.leaves) do
 						if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							leafDistance = distanceTo(k.Position, true)
@@ -56427,7 +56454,7 @@ end
 								return "Token", fallbackToken.v
 							end
 
-							if not opts.loot and autofarm.farmleaves then
+							if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 								for k in pairs(tracked.leaves) do
 									if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										leafDistance = distanceTo(k.Position, true)
@@ -56770,7 +56797,7 @@ end
 								return "Token", fallbackToken.v
 							end
 
-							if not opts.loot and autofarm.farmleaves then
+							if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 								for k in pairs(tracked.leaves) do
 									if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 										leafDistance = distanceTo(k.Position, true)
@@ -57101,7 +57128,7 @@ end
 							return "Token", fallbackToken.v
 						end
 
-						if not opts.loot and autofarm.farmleaves then
+						if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 							for k in pairs(tracked.leaves) do
 								if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 									leafDistance = distanceTo(k.Position, true)
@@ -57725,7 +57752,7 @@ end
 					return "Token", fallbackToken.v
 				end
 
-				if not opts.loot and autofarm.farmleaves then
+				if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 					for k in pairs(tracked.leaves) do
 						if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							leafDistance = distanceTo(k.Position, true)
@@ -58068,7 +58095,7 @@ end
 					return "Token", fallbackToken.v
 				end
 
-				if not opts.loot and autofarm.farmleaves then
+				if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 					for k in pairs(tracked.leaves) do
 						if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 							leafDistance = distanceTo(k.Position, true)
@@ -58391,7 +58418,7 @@ end
 				return "Token", fallbackToken.v
 			end
 
-			if not opts.loot and autofarm.farmleaves then
+			if not opts.loot and (autofarm.farmleaves or opts.leavesquest) then
 				for k in pairs(tracked.leaves) do
 					if (not opts.range or (opts.origin - k.Position).magnitude < opts.range) and not ((not opts.ignorefield or getFieldAt(k.Position)) and not (not opts.ignorefield and getFieldAt(k.Position) == currentField) or not (not opts.avoid or not isPathClear(k.Position, opts.avoid))) then
 						leafDistance = distanceTo(k.Position, true)
@@ -60006,84 +60033,7 @@ end
 			return bestPlanter, bestField
 		end
 
-		-- One planter action per pass. Never change the user's cycle, nectar or combat settings.
-		function planterInfo.stickerTurn()
-			local c = cfg.autoquest
-			if cfg.planters.method == "Manual" or not c.stickerpots then
-				planterInfo.stickerWait = nil
-				return false
-			end
-			local needed, _, _, uncertain = planterInfo.stickerGoals()
-			if not needed and not uncertain then
-				planterInfo.stickerWait = nil
-				return false
-			end
-			-- While this objective is pending, all three slots belong to Sticker Style.
-			local function waiting(reason)
-				if planterInfo.stickerWait ~= reason then
-					planterInfo.stickerWait = reason
-					logger.log("Sticker Style", reason)
-				end
-				return true
-			end
-			if uncertain then return waiting("Waiting for quest progress") end
-			local allowed = c.allowedplanters
-			local restricted = type(allowed) == "table" and next(allowed) ~= nil
-			local chain = {"Clover Field","Coconut Field","Stump Field","Pepper Patch","Mountain Top Field"}
-			local step = tonumber(planterInfo.timers.stickerStep) or 1
-			local target = c.stickerchain and chain[step]
-			local choices = {
-				{"Tacky Planter",target or "Clover Field"},
-				{"Heat-Treated Planter","Pumpkin Patch"},
-				{"Candy Planter","Pineapple Patch"},
-				{"Petal Planter","Strawberry Field"},
-				{"Blue Clay Planter","Mountain Top Field"},
-				{"Hydroponic Planter","Sunflower Field"},
-			}
-			local occupied, eligible = {}, {}
-			for _, p in ipairs(tracked.planters) do occupied[p.field] = true end
-			for _, pair in ipairs(choices) do
-				local pot, field = pair[1], pair[2]
-				if (not restricted or allowed[pot]) and availableFields[field] then
-					eligible[pot] = field
-				end
-			end
-			local growing = false
-			for _, p in ipairs(tracked.planters) do
-				if not eligible[p.name] or eligible[p.name] ~= p.field then continue end
-				if p.percent.Value < 1 then growing = true continue end
-				planterInfo.stickerWait = nil
-				local advance = p.name == "Tacky Planter" and p.field == target
-				harvestPlanter(p)
-				if advance and not findPlanter(p.name) then
-					planterInfo.timers.stickerStep = step + 1
-					local saved = pcall(function()
-						writefile("atlasplanters-" .. localPlayer.Name .. ".json", HttpService:JSONEncode(planterInfo.timers))
-					end)
-					if not saved then logger.warn("Sticker chain progress saved in memory only") end
-				end
-				return true
-			end
-			if #tracked.planters >= 3 then
-				return waiting(growing and "Waiting for 100% growth" or "Slots occupied by other planters")
-			end
-			local owned = inventory.planters or inventory:Fetch()
-			if not owned then return waiting("Waiting for planter inventory") end
-			for _, pair in ipairs(choices) do
-				local pot, field = pair[1], pair[2]
-				local amount = owned[pot]
-				if eligible[pot] == field and not findPlanter(pot) and not occupied[field]
-					and (amount == true or (tonumber(amount) or 0) > 0) then
-					planterInfo.stickerWait = nil
-					plantMonthly(pot, field, "Sticker Style")
-					return true
-				end
-			end
-			return waiting(growing and "Waiting for 100% growth" or "No eligible planter or field available")
-		end
-
 		planterRewards = function()
-			if planterInfo.stickerTurn() then return end
 			local busyPlanters = {}
 			local lastcycle = nil
 
@@ -65310,10 +65260,10 @@ do
 		end
 	end
 
-	local function killMondo(v126, v127, questChick)
+	local function killMondo(v126, v127)
 		local mondo = tracked.mondo
 
-		if not mondo and (cfg.combat.mondoprep or questChick) then
+		if not mondo and cfg.combat.mondoprep then
 			local text = workspace.Clock.SurfaceGui.TextLabel.Text
 			local minutesText, secondsText = string.match(text, "(%d+):(%d+)")
 
@@ -65483,7 +65433,7 @@ do
 			return
 		end
 
-		if not (cfg.combat.lootmondo or questChick) then
+		if not cfg.combat.lootmondo then
 			if not v126 then
 				local stats = discord.stats
 				stats["Total Boss Kills"] = stats["Total Boss Kills"] + 1
@@ -66545,9 +66495,8 @@ do
 				doAntChallenge()
 			end
 
-			local _, questChick = planterInfo.stickerGoals()
-			if not (not (combat.killmondochick or questChick) or not (bees >= 25)) then
-				killMondo(nil, nil, questChick)
+			if not (not combat.killmondochick or not (bees >= 25)) then
+				killMondo()
 			end
 
 			if combat.killvicious then
@@ -67448,7 +67397,13 @@ do
 				end
 			end
 
-			if cfg.autoquest.enabled then
+			if not cfg.autoquest.enabled then
+				if tokenPriority and tokenPriority.quest then
+					table.clear(tokenPriority.quest)
+				end
+				questData.needLeaves = false
+				questData.leafFields = nil
+			else
 				local data = {}
 				local data2 = {}
 				local autoquest = cfg.autoquest
@@ -67460,6 +67415,189 @@ do
 				end
 
 				if ok14 then
+					if tokenPriority and tokenPriority.quest then
+						table.clear(tokenPriority.quest)
+					end
+					questData.needLeaves = false
+					questData.leafFields = {}
+
+					-- Build runtime item icon table once from EggTypes so rare/event item tokens also resolve
+					if not questData.dynamicItemIcons then
+						questData.dynamicItemIcons = {}
+						local okEggs, eggDefs = pcall(secureCall, gameApi.EggTypes)
+						if okEggs and type(eggDefs) == "table" then
+							for kEgg, eggDef in pairs(eggDefs) do
+								if type(eggDef) == "table" and eggDef.Icon then
+									local id = string.match(tostring(eggDef.Icon), "%d+")
+									if id then
+										questData.dynamicItemIcons[string.lower(tostring(kEgg))] = id
+										if type(eggDef.Name) == "string" then
+											questData.dynamicItemIcons[string.lower(eggDef.Name)] = id
+										end
+									end
+								end
+							end
+						end
+					end
+
+					local questTokenRules = {
+						{ pat = "blue boost", label = "Blue Boost", ids = { "1442863423" } },
+						{ pat = "red boost", label = "Red Boost", ids = { "1442859163" } },
+						{ pat = "honey mark", label = "Honey Mark", ids = { "2499514197" } },
+						{ pat = "pollen mark", label = "Pollen Mark", ids = { "2499540966" } },
+						{ pat = "festive mark", label = "Festive Mark", ids = { "6077288982" } },
+						{ pat = "mark surge", label = "Mark Surge", ids = { "4528379338" } },
+						{ pat = "festive gift", label = "Festive Gift", ids = { "1874564120" } },
+						{ pat = "token link", label = "Token Link", ids = { "1629547638" } },
+						{ pat = "baby love", label = "Baby Love", ids = { "1472256444" } },
+						{ pat = "bear morph", label = "Bear Morph", ids = { "1472425802", "1472580249", "1472532912", "1472491940", "1837410537", "2032949183", "1489734171", "2652364563", "2652424740" } },
+						{ pat = "inflate balloon", label = "Inflate Balloon", ids = { "8083436978" } },
+						{ pat = "surprise party", label = "Surprise Party", ids = { "8083943936" } },
+						{ pat = "fuzz bomb", label = "Fuzz Bombs", ids = { "4889322534" } },
+						{ pat = "pollen haze", label = "Pollen Haze", ids = { "4889470194" } },
+						{ pat = "target practice", label = "Target Practice", ids = { "8173559749" } },
+						{ pat = "precision", label = "Precision", ids = { "8173559749" } },
+						{ pat = "flame fuel", label = "Flame Fuel", ids = { "4528208186" } },
+						{ pat = "summon frog", label = "Summon Frog", ids = { "4528414666" } },
+						{ pat = "triangulate", label = "Triangulate", ids = { "4519523935" } },
+						{ pat = "inferno", label = "Inferno", ids = { "4519549299" } },
+						{ pat = "tornado", label = "Tornado", ids = { "3582519526" } },
+						{ pat = "inspire", label = "Inspire", ids = { "2000457501" } },
+						{ pat = "melody", label = "Melody", ids = { "253828517" } },
+						{ pat = "focus", label = "Focus", ids = { "1629649299" } },
+						{ pat = "haste", label = "Haste", ids = { "65867881" } },
+						{ pat = "buzz bomb", label = "Buzz Bomb", ids = { "1442725244", "__ABILITY__" } },
+						{ pat = "red bomb", label = "Red Bomb", ids = { "1442764904", "__ABILITY__" } },
+						{ pat = "blue bomb", label = "Blue Bomb", ids = { "__ABILITY__" } },
+						{ pat = "bomb", label = "Bomb", ids = { "1442725244", "__ABILITY__" } },
+						{ pat = "boost", label = "Boost", ids = { "1442863423", "1442859163" } },
+						{ pat = "mark", label = "Mark", ids = { "2499514197", "2499540966", "6077288982" } },
+						{ pat = "sunflower seed", label = "Sunflower Seeds", ids = { "1952682401" }, fields = { "Sunflower Field" } },
+						{ pat = "strawberr", label = "Strawberries", ids = { "1952679735", "1952740625" }, fields = { "Strawberry Field", "Rose Field", "Pepper Patch", "Mushroom Field" } },
+						{ pat = "blueberr", label = "Blueberries", ids = { "1952680613", "2028453802" }, fields = { "Pine Tree Forest", "Bamboo Field", "Blue Flower Field", "Stump Field" } },
+						{ pat = "pineapple", label = "Pineapples", ids = { "1952681305", "1952796032" }, fields = { "Pineapple Patch" } },
+						{ pat = "bitterberr", label = "Bitterberries", ids = { "4483236276", "6087985073" } },
+						{ pat = "neonberr", label = "Neonberries", ids = { "4483267595", "6087992633" } },
+						{ pat = "gingerbread", label = "Gingerbread Bear", ids = { "6077173317" } },
+						{ pat = "snowflake", label = "Snowflakes", ids = { "6087969886" } },
+						{ pat = "royal jell", label = "Royal Jelly", ids = { "1471882621" } },
+						{ pat = "moon charm", label = "Moon Charms", ids = { "2306224708" } },
+						{ pat = "red extract", label = "Red Extract", ids = { "2495935291" } },
+						{ pat = "blue extract", label = "Blue Extract", ids = { "2495936060" } },
+						{ pat = "tropical drink", label = "Tropical Drink", ids = { "3835877932" } },
+						{ pat = "magic bean", label = "Magic Bean", ids = { "2529092020" } },
+						{ pat = "cloud vial", label = "Cloud Vial", ids = { "3030569073" } },
+						{ pat = "field dice", label = "Field Dice", ids = { "2863468407" } },
+						{ pat = "jelly bean", label = "Jelly Beans", ids = { "3080740120" } },
+						{ pat = "star jelly", label = "Star Jelly", ids = { "2319943273" } },
+						{ pat = "gumdrop", label = "Gumdrops", ids = { "1838129169" } },
+						{ pat = "stinger", label = "Stinger", ids = { "2314214749" } },
+						{ pat = "ticket", label = "Tickets", ids = { "1674871631" } },
+						{ pat = "enzyme", label = "Enzymes", ids = { "2584584968" } },
+						{ pat = "glitter", label = "Glitter", ids = { "2542899798" } },
+						{ pat = "glue", label = "Glue", ids = { "2504978518" } },
+						{ pat = "oil", label = "Oil", ids = { "2545746569" } },
+						{ pat = "treat", label = "Treats", ids = { "2028574353" } },
+						{ pat = "fruit", label = "Fruits", ids = { "1952679735", "1952740625", "1952680613", "2028453802", "1952681305", "1952796032", "1952682401" }, fields = { "Strawberry Field", "Pineapple Patch", "Bamboo Field", "Sunflower Field" } },
+						{ pat = "honey token", label = "Honey Tokens", ids = { "1472135114", "1952683491" } },
+						{ pat = "ability token", label = "Ability Tokens", ids = { "__ABILITY__" } },
+					}
+
+					local function resolveQuestTokenInfo(taskDef, desc)
+						local tagStr = type(taskDef.Tag) == "string" and taskDef.Tag or ""
+						local itemStr = type(taskDef.Item) == "string" and taskDef.Item or ""
+						local srcStr = type(taskDef.Source) == "string" and string.lower(taskDef.Source) or ""
+						local tagL = string.lower(tagStr)
+						local itemL = string.lower(itemStr)
+						local descL = string.lower(desc or "")
+
+						-- Skip non-field sources handled elsewhere (Planters, Stickers, Dispensers, etc.)
+						if srcStr == "planter" or srcStr == "dispenser" or srcStr == "memory match" or srcStr == "sticker" or srcStr == "shop" or srcStr == "blender" or srcStr == "wind shrine" or srcStr == "hive" or srcStr == "rosebud" then
+							return nil
+						end
+						if string.find(tagL, "planter", 1, true) or string.find(tagL, "sticker", 1, true) or string.find(tagL, "ant", 1, true) then
+							return nil
+						end
+						if string.find(descL, "from planter", 1, true) or string.find(descL, "sticker", 1, true) or string.find(descL, "rosebud", 1, true) then
+							return nil
+						end
+
+						local isLeaf = taskDef.Type == "Collect Leaves"
+							or tagL == "leaf" or tagL == "leaves"
+							or string.find(descL, "from leaves", 1, true) ~= nil
+							or string.find(descL, "leaf token", 1, true) ~= nil
+							or string.find(descL, "leaves in ", 1, true) ~= nil
+							or string.find(descL, "pop %d+ leaves") ~= nil
+
+						local ids = {}
+						local label = nil
+						local fruitFields = nil
+						local haystack = tagL .. " " .. itemL .. " " .. descL
+
+						for _, rule in ipairs(questTokenRules) do
+							if string.find(haystack, rule.pat, 1, true) then
+								label = rule.label
+								for _, id in ipairs(rule.ids) do
+									ids[id] = true
+								end
+								if rule.fields then
+									fruitFields = rule.fields
+								end
+								break
+							end
+						end
+
+						-- Honey check by explicit tag/item (avoid false match on "Honey Bee" or "Honey Mark")
+						if not label and (tagL == "honey" or itemL == "honey") then
+							label = "Honey Tokens"
+							ids["1472135114"] = true
+							ids["1952683491"] = true
+						end
+
+						-- Coconut item check (avoid false match on "Coconut Field" / "Coconut Crab")
+						if not label and (itemL == "coconut" or tagL == "coconut" or (string.find(descL, "coconut", 1, true) and not string.find(descL, "coconut field", 1, true) and not string.find(descL, "coconut crab", 1, true))) then
+							label = "Coconuts"
+							ids["1952681863"] = true
+							ids["3012679515"] = true
+							fruitFields = { "Coconut Field" }
+						end
+
+						-- Runtime EggTypes lookup for any remaining item name
+						if not label and questData.dynamicItemIcons then
+							local dynId = (itemL ~= "" and questData.dynamicItemIcons[itemL]) or (tagL ~= "" and questData.dynamicItemIcons[tagL]) or nil
+							if dynId then
+								label = itemStr ~= "" and itemStr or tagStr
+								ids[dynId] = true
+							end
+						end
+
+						-- Generic ability token fallback when task is Collect Tokens with an unrecognized ability tag
+						if not label and taskDef.Type == "Collect Tokens" and tagStr ~= "" and not isLeaf then
+							label = tagStr .. " Tokens"
+							ids["__ABILITY__"] = true
+						end
+
+						if not isLeaf and not label and not (taskDef.Zone and availableFields[taskDef.Zone]) then
+							return nil
+						end
+
+						local zone = (taskDef.Zone and availableFields[taskDef.Zone]) and taskDef.Zone or nil
+						if not zone and isLeaf then
+							local matchedField = findMatch(availableFields, desc, true)
+							if matchedField then
+								zone = matchedField
+							end
+						end
+
+						return {
+							ids = ids,
+							label = label or (isLeaf and "Leaf Tokens" or "Tokens"),
+							isLeaf = isLeaf,
+							zone = zone,
+							fruitFields = fruitFields,
+						}
+					end
+
 					local v134 = gameApi:Cache()
 
 					for _, v135 in ipairs(v134.Quests.Active) do
@@ -67492,6 +67630,8 @@ do
 												v140.Type = "Duped"
 											elseif not (v139.Type ~= "Collect Tokens" or not autoquest.ragetokens or v139.Tag ~= "Rage") then
 												v140.Type = "Rage"
+											elseif autoquest.tokens ~= false and (v139.Type == "Collect Tokens" or v139.Type == "Collect Items" or v139.Type == "Collect Leaves") then
+												v140.Type = "Token"
 											elseif not (v139.Type ~= "Match Pairs" or not autoquest.memorymatch) then
 												v140.Type = "Match"
 											elseif not (type(v139.Type) ~= "string" or not string.find(v139.Type, "Puffshrooms") or not autoquest.puffshrooms) then
@@ -67511,6 +67651,7 @@ do
 											elseif v139.Type ~= "Use Items" or not autoquest.feedbees or v139.Item == "RoyalJelly" then
 												if not (v139.Type ~= "Have Bees" or not autoquest.levelbees or not v139.Level) then
 													v140.Type = "Level"
+													v140.Level = v139.Level
 												end
 											else
 												v140.Type = "Items"
@@ -67531,6 +67672,28 @@ do
 													if not (v140.Type ~= "Farm" or not autoquest.ants or not (not not (state.bees >= 15) and v139.Zone == "Ant Field")) then
 														v140.Type = "Ant"
 														table.insert(data2, v140)
+													elseif v140.Type == "Token" then
+														local tInfo = resolveQuestTokenInfo(v139, description)
+														if tInfo then
+															if tokenPriority and tokenPriority.quest then
+																for id in pairs(tInfo.ids) do
+																	tokenPriority.quest[id] = true
+																end
+															end
+															if tInfo.isLeaf then
+																questData.needLeaves = true
+																questData.leafFields[tInfo.zone or "__ANY__"] = true
+																watchFlowers(true)
+															end
+															v140.IsLeaf = tInfo.isLeaf
+															v140.TokenLabel = tInfo.label
+															v140.FruitFields = tInfo.fruitFields
+															v140.Field = tInfo.zone
+															if tInfo.zone then
+																v140.Type2 = "Field"
+															end
+															table.insert(data, v140)
+														end
 													elseif v140.Type == "Farm" or v140.Type == "Goo" then
 														if not (not v139.Zone or not availableFields[v139.Zone]) then
 															v140.Type2 = "Field"
@@ -67555,7 +67718,11 @@ do
 														v140.Progress = v138
 														table.insert(data2, v140)
 													elseif v140.Type ~= "Blooms" then
-														if v140.Type == "Craft" or v140.Type == "Share" or v140.Type == "RJ" or v140.Type == "Donate" then
+														if v140.Type == "Craft" then
+															v140.Progress = v138
+															v140.CraftItem = v139.Item or v139.Recipe or v139.Tag
+															table.insert(data2, v140)
+														elseif v140.Type == "Level" or v140.Type == "Share" or v140.Type == "RJ" or v140.Type == "Donate" then
 															v140.Progress = v138
 															table.insert(data2, v140)
 														elseif v140.Type == "Ant" or v140.Type == "Mob" or v140.Type == "Rage" or v140.Type == "Puffshrooms" or v140.Type == "Toy" or v140.Type == "Match" then
@@ -67591,9 +67758,29 @@ do
 
 				if not popStarAura then
 					local tool_ = nil
+					local quickOrder = {
+						Feed = 1,
+						Level = 2,
+						RJ = 3,
+						Craft = 4,
+						Donate = 5,
+						Toy = 6,
+						Match = 7,
+						Mob = 8,
+						Ant = 9,
+						Rage = 10,
+						Puffshrooms = 11,
+						Share = 12,
+						Tool = 13,
+					}
 
-					table.sort(data2, function(v134, v135)
-						return v134.Type == "Ant" and v135.Type == "Rage"
+					table.sort(data2, function(a, b)
+						local oa = quickOrder[a.Type] or 99
+						local ob = quickOrder[b.Type] or 99
+						if oa ~= ob then
+							return oa < ob
+						end
+						return (a.Title or "") < (b.Title or "")
 					end)
 
 					for _, v134 in ipairs(data2) do
@@ -67791,10 +67978,13 @@ do
 									for k in pairs(Honeycomb) do
 										for k2 in pairs(Honeycomb[k]) do
 											local v141 = Honeycomb[k][k2]
-											local v142 = questData.bond[v141.Lvl] - v141.Bond
+											local nextBond = questData.bond[v141.Lvl]
+											if nextBond then
+												local v142 = nextBond - v141.Bond
 
-											if not (v141.Lvl + 1 ~= v139 or not (not v140 or v142 < v140.Needed)) then
-												v140 = { Col = k, Row = k2, Needed = v142 }
+												if not (v141.Lvl + 1 ~= v139 or not (not v140 or v142 < v140.Needed)) then
+													v140 = { Col = k, Row = k2, Needed = math.max(1, v142) }
+												end
 											end
 										end
 									end
@@ -67804,24 +67994,55 @@ do
 									end
 								end
 
-								if not v140 or not inventory:Has({ Treat = math.ceil(v140.Needed / 10) }) then
+								if not v140 then
 									continue
 								end
 
+								local treatsNeeded = math.ceil(v140.Needed / 10)
+								if not inventory:Has({ Treat = treatsNeeded }) then
+									if autoquest.treats then
+										local invNow = inventory:Fetch() or {}
+										local ownedTreats = tonumber(invNow.Treat) or 0
+										local missingTreats = math.max(0, treatsNeeded - ownedTreats)
+										local treatCost = missingTreats * 10000
+										if missingTreats > 0 and localPlayer.CoreStats.Honey.Value >= treatCost then
+											questData:Status("Auto Quest: Buying x" .. missingTreats, "Treats at Treat Shop")
+											local okShop = pcall(goTo, locations.TreatShop, "Treat Shop")
+											if okShop and distanceTo(locations.TreatShop, true) <= 15 then
+												local leftToBuy = missingTreats
+												while leftToBuy > 0 do
+													local batch = math.min(leftToBuy, 1000000)
+													local buyOk = gameApi:Event("ItemPackageEvent", "Purchase", { Type = "Treat", Category = "Eggs", Amount = batch })
+													if not buyOk then
+														break
+													end
+													leftToBuy -= batch
+													task.wait(0.15)
+												end
+												gameApi:CacheUpdate()
+												task.wait(0.25)
+											end
+										end
+									end
+									if not inventory:Has({ Treat = treatsNeeded }) then
+										continue
+									end
+								end
+
 								if not v134.Progress or not v134.Level then
-									questData:Status("Debug:", "lvl", v139, v137 .. " / " .. v138, desc)
+									questData:Status("Debug:", "lvl", v139, v137 .. " / " .. v138, v134.Description)
 								end
 
 								local col = v140.Col
 								local row = v140.Row
-								questData:Status("Auto Quest: Feeding x" .. math.ceil(v140.Needed / 10), "Treats to bee at", col, row)
+								questData:Status("Auto Quest: Feeding x" .. treatsNeeded, "Treats to bee at", col, row)
 
 								if distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then
 									goTo(localPlayer.SpawnPos.Value.Position, "Hive")
 									task.wait(0.5)
 								end
 
-								local ConstructHiveCellFromEgg, v141, v142, v143, v144 = gameApi:Event("ConstructHiveCellFromEgg", tonumber(string.sub(v140.Col, 2)), tonumber(string.sub(v140.Row, 2)), "Treat", math.ceil(v140.Needed / 10), false)
+								local ConstructHiveCellFromEgg, v141, v142, v143, v144 = gameApi:Event("ConstructHiveCellFromEgg", tonumber(string.sub(v140.Col, 2)), tonumber(string.sub(v140.Row, 2)), "Treat", treatsNeeded, false)
 
 								if not v141 then
 									logger.warn("Failed to feed bee")
@@ -67974,760 +68195,324 @@ do
 									windShrine(forcedItem, forcedAmount)
 								end
 							end
-						elseif v134.Type ~= "Toy" then
-							if v134.Type ~= "Match" then
-								if v134.Type ~= "Puffshrooms" then
-									local character, name, tool_2, ok, v135, v136, v137, v138, v139, v140, time, v141, v142, v143, now, v144, v145, heartbeat, ok18, jellyBeans, position2, v146, currentCamera, v147, gyro, jellyBeans2, v148, v149, v150, v151
+						elseif v134.Type == "Craft" then
+							if state.bees >= 15 and (not getTimer("Blender") or getTimer("Blender") < os.time()) and state.isGateUnlocked and state.isGateUnlocked("Badge Build Gate") then
+								local craftRecipe = nil
+								if type(v134.CraftItem) == "string" then
+									local compact = string.gsub(v134.CraftItem, "%s+", "")
+									if locations.blender[compact] then
+										craftRecipe = compact
+									end
+								end
+								if not craftRecipe and type(v134.Description) == "string" then
+									local dl = string.lower(v134.Description)
+									local recipePatterns = {
+										{ "RedExtract", "red extract" },
+										{ "BlueExtract", "blue extract" },
+										{ "TropicalDrink", "tropical drink" },
+										{ "SuperSmoothie", "super smoothie" },
+										{ "PurplePotion", "purple potion" },
+										{ "MoonCharm", "moon charm" },
+										{ "StarJelly", "star jelly" },
+										{ "SoftWax", "soft wax" },
+										{ "HardWax", "hard wax" },
+										{ "SwirledWax", "swirled wax" },
+										{ "CausticWax", "caustic wax" },
+										{ "FieldDice", "field dice" },
+										{ "SmoothDice", "smooth dice" },
+										{ "LoadedDice", "loaded dice" },
+										{ "Gumdrops", "gumdrop" },
+										{ "Enzymes", "enzyme" },
+										{ "Glitter", "glitter" },
+										{ "Turpentine", "turpentine" },
+										{ "Glue", "glue" },
+										{ "Oil", "oil" },
+									}
+									for _, pair in ipairs(recipePatterns) do
+										if string.find(dl, pair[2], 1, true) then
+											craftRecipe = pair[1]
+											break
+										end
+									end
+								end
+								craftRecipe = craftRecipe or "Gumdrops"
+								local progNow = (v134.Progress and tonumber(v134.Progress[2])) or 0
+								local progGoal = (v134.Progress and tonumber(v134.Progress[3])) or 1
+								local craftAmt = math.max(1, math.ceil(progGoal - progNow))
+								useBlender(craftRecipe, craftAmt, cfg.toys.progblendertickets == true, "Auto Quest:")
+							end
+						elseif v134.Type == "Share" then
+							if inventory:Has({ ["Jelly Beans"] = 1 }) then
+								local v137, v138
+								if not v134.Progress then
+									v137, v138 = string.match(string.gsub(v134.Description, ",", ""), "(%d+%a?)/(%d+%a?)")
+								else
+									v137 = v134.Progress[2]
+									v138 = v134.Progress[3]
+								end
 
-									if not (v134.Type ~= "Craft" or not (state.bees >= 15)) then
-										if getTimer("Blender") then
-											local now2 = os.time()
+								if v137 and v138 then
+									local v140 = tonumber(v138) - tonumber(v137)
+									if not questData.players then
+										questData.players = {}
+									end
 
-											if not (getTimer("Blender") < now2) then
-												if v134.Type ~= "Share" or not inventory:Has({ ["Jelly Beans"] = 1 }) then
-													if v134.Type == "Tool" then
-														tool_ = v134.Tool
-														character = localPlayer.Character
-
-														if not character:FindFirstChild(v134.Tool) and not autoquest.oldtool then
-															name = nil
-															tool_2 = v134.Tool
-
-															if table.find(gameApi:Cache().Collectors, tool_2) then
-																for _, child in ipairs(workspace.Shops:GetChildren()) do
-																	for _, child2 in ipairs(child.Items:GetChildren()) do
-																		if child2.Name == v134.Tool then
-																			name = child.Name
-																			break
-																		end
-																	end
-																end
-
-																if not (not name or not (name == "BasicShop" or not ((name ~= "ProShop" or not (state.bees >= 10)) and (name ~= "Mountaintop" or not (state.bees >= 25)) and (name ~= "BlueHQ" or not state.bluehq) and (name ~= "RedHQ" or not state.redhq)))) then
-																	questData:Status("Auto Quest: Equipping", v134.Tool)
-																	ok = nil
-
-																	for i = 1, 4 do
-																		ok = ok or pcall(goTo, locations[name], name)
-																	end
-
-																	if not ok then
-																		task.wait(1)
-																		error("return", 0)
-																	end
-
-																	local prevCollector = gameApi:Cache("EquippedCollector")
-																	task.wait(0.25)
-																	gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
-																	gameApi:CacheUpdate()
-
-																	if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
-																		autoquest.oldtool = prevCollector
-																		saveConfig()
-																	end
-																end
-															end
-														end
-													end
-												else
-													if not v134.Progress then
-														v135, v136 = string.match(string.gsub(v134.Description, ",", ""), "(%d+%a?)/(%d+%a?)")
-														v137 = v135
-														v138 = v136
-													else
-														v137 = v134.Progress[2]
-														v138 = v134.Progress[3]
-													end
-
-													if not (not v137 or not v138) then
-														v139 = tonumber(v137)
-														v140 = tonumber(v138) - v139
-
-														if not questData.players then
-															questData.players = {}
-														end
-
-														for _, v152 in game.Players:GetPlayers() do
-															if v152 ~= localPlayer then
-																if questData.players[v152.Name] then
-																	time = questData.players[v152.Name].time
-																	if not (os.clock() - time > 3) then
-																		continue
-																	end
-																end
-
-																v141 = workspace:FindFirstChild(v152.Name)
-
-																if v141 then
-																	questData.players[v152.Name] = {
-																		time = os.clock(),
-																		pos = v141.HumanoidRootPart.Position,
-																	}
-																end
-															end
-														end
-
-														for k, player in pairs(questData.players) do
-															v142 = workspace:FindFirstChild(k)
-
-															if not (not v142 or not ((v142.HumanoidRootPart.Position - player.pos).magnitude > 5)) then
-																v143 = getFieldAt(v142.HumanoidRootPart.Position)
-
-																if not (not v143 or not availableFields[v143.Name]) then
-																	questData:Status("Auto Quest: Sharing jelly beans with", k, "in", v143.Name)
-																	now, v144, v145 = os.clock()
-
-																	while not v144 and v140 > 0 and os.clock() - now < 300 do
-																		heartbeat = RunService.Heartbeat
-
-																		if heartbeat:Wait() then
-																			setField(v143.Name)
-																			goToField()
-																			ok18 = not cache.Materials["Jelly Beans"]
-
-																			if not ok18 then
-																				jellyBeans = cache.Materials["Jelly Beans"]
-																				ok18 = not not (os.time() - jellyBeans > 30)
-																			end
-
-																			if ok18 then
-																				position2 = v143.Position
-																				v146 = v143.Size / 2
-																				walkTo(Vector3.new(position2.X + v146.X, position2.Y, position2.Z + v146.Z), true, 8)
-
-																				if cfg.face.method ~= "BodyGyro" then
-																					if UserInputService.MouseIcon ~= "rbxasset://textures/MouseLockedCursor.png" then
-																						input.prepareInput()
-																						input.pressKey(Enum.KeyCode.LeftShift)
-																					end
-
-																					currentCamera = workspace.CurrentCamera
-																					currentCamera.CFrame = CFrame.lookAt(currentCamera.CFrame.Position, Vector3.new(position2.X, currentCamera.CFrame.Position.Y - 30, position2.Z))
-																					task.wait(0.2)
-
-																					if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
-																						input.prepareInput()
-																						input.pressKey(Enum.KeyCode.LeftShift)
-																					end
-																				else
-																					state.stopface = true
-																					state.questgyro = true
-																					v147 = getRootPart()
-																					gyro = state.gyro
-
-																					if not gyro then
-																						gyro = Instance.new("BodyGyro")
-																						state.gyro = gyro
-																						gyro.D = 0
-																						gyro.P = 5000
-																						gyro.Parent = v147
-																					end
-
-																					gyro.MaxTorque = Vector3.new(0, math.huge, 0)
-																					gyro.CFrame = CFrame.new(v147.Position, position2)
-																					task.wait(0.5)
-																					gyro:Destroy()
-																					state.gyro = nil
-																					state.stopface = nil
-																					state.questgyro = nil
-																				end
-
-																				v145 = true
-																				logger.log("Jelly beans left to share:", v140)
-																				inventory:Use("Jelly Beans", 1)
-																				cache.Materials["Jelly Beans"] = os.time()
-																				saveConfig(true)
-																				task.wait(6)
-
-																				if inventory:Has({ ["Jelly Beans"] = 1 }) then
-																					if cfg.combat.avoidmobs then
-																						getAggroMobs()
-																					end
-
-																					if cfg.face.shiftlock then
-																						input:handleShiftLock(true)
-																					end
-
-																					reportStatus(3)
-																					farmStep(options)
-																					continue
-																				end
-																			else
-																				if v145 then
-																					jellyBeans2 = cache.Materials["Jelly Beans"]
-
-																					if os.time() - jellyBeans2 > 15 then
-																						v148 = gameApi:Cache()
-
-																						for _, v152 in ipairs(v148.Quests.Active) do
-																							v149 = secureCall(gameApi.Quests.Get, nil, v152.Name)
-
-																							if not (not v149 or not (not v149.Hidden and v149.Name == v134.Title)) then
-																								v150 = secureCall(gameApi.Quests.Progress, nil, v149.Name, v148)
-
-																								if not (not v150 or type(v150) ~= "table") then
-																									for k2, v153 in pairs(v150) do
-																										if not (v149.Tasks[k2].Type ~= "Share Jelly Beans" or not v153[2] or not v153[3]) then
-																											v151 = v153[3] - v153[2]
-
-																											if v140 ~= v151 then
-																												logger.log("Amount shared:", v140 - v151)
-																												v140 = v151
-																											else
-																												logger.log("Amount shared: 0")
-																												v144 = true
-																											end
-																										end
-																									end
-																								end
-																							end
-																						end
-
-																						v145 = false
-																					end
-																				end
-
-																				if cfg.combat.avoidmobs then
-																					getAggroMobs()
-																				end
-
-																				if cfg.face.shiftlock then
-																					input:handleShiftLock(true)
-																				end
-
-																				reportStatus(3)
-																				farmStep(options)
-																				continue
-																			end
-																		end
-
-																		break
-																	end
-
-																	error("return", 0)
-																end
-															end
-														end
-													end
-												end
-
+									for _, otherPlayer in game.Players:GetPlayers() do
+										if otherPlayer ~= localPlayer then
+											if questData.players[otherPlayer.Name] and not (os.clock() - questData.players[otherPlayer.Name].time > 3) then
 												continue
 											end
-										end
-
-										if state.isGateUnlocked and state.isGateUnlocked("Badge Build Gate") then
-											useBlender("Gumdrops", v134.Progress[3] - v134.Progress[2], true, "Auto Quest:")
-										elseif v134.Type ~= "Share" or not inventory:Has({ ["Jelly Beans"] = 1 }) then
-											if v134.Type == "Tool" then
-												tool_ = v134.Tool
-												character = localPlayer.Character
-
-												if not character:FindFirstChild(v134.Tool) and not autoquest.oldtool then
-													name = nil
-													tool_2 = v134.Tool
-
-													if table.find(gameApi:Cache().Collectors, tool_2) then
-														for _, child in ipairs(workspace.Shops:GetChildren()) do
-															for _, child2 in ipairs(child.Items:GetChildren()) do
-																if child2.Name == v134.Tool then
-																	name = child.Name
-																	break
-																end
-															end
-														end
-
-														if not (not name or not (name == "BasicShop" or not ((name ~= "ProShop" or not (state.bees >= 10)) and (name ~= "Mountaintop" or not (state.bees >= 25)) and (name ~= "BlueHQ" or not state.bluehq) and (name ~= "RedHQ" or not state.redhq)))) then
-															questData:Status("Auto Quest: Equipping", v134.Tool)
-															ok = nil
-
-															for i = 1, 4 do
-																ok = ok or pcall(goTo, locations[name], name)
-															end
-
-															if not ok then
-																task.wait(1)
-																error("return", 0)
-															end
-
-															local prevCollector = gameApi:Cache("EquippedCollector")
-															task.wait(0.25)
-															gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
-															gameApi:CacheUpdate()
-
-															if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
-																autoquest.oldtool = prevCollector
-																saveConfig()
-															end
-														end
-													end
-												end
-											end
-										else
-											if not v134.Progress then
-												v135, v136 = string.match(string.gsub(v134.Description, ",", ""), "(%d+%a?)/(%d+%a?)")
-												v137 = v135
-												v138 = v136
-											else
-												v137 = v134.Progress[2]
-												v138 = v134.Progress[3]
-											end
-
-											if not (not v137 or not v138) then
-												v139 = tonumber(v137)
-												v140 = tonumber(v138) - v139
-
-												if not questData.players then
-													questData.players = {}
-												end
-
-												for _, v152 in game.Players:GetPlayers() do
-													if v152 ~= localPlayer then
-														if questData.players[v152.Name] then
-															time = questData.players[v152.Name].time
-															if not (os.clock() - time > 3) then
-																continue
-															end
-														end
-
-														v141 = workspace:FindFirstChild(v152.Name)
-
-														if v141 then
-															questData.players[v152.Name] = {
-																time = os.clock(),
-																pos = v141.HumanoidRootPart.Position,
-															}
-														end
-													end
-												end
-
-												for k, player in pairs(questData.players) do
-													v142 = workspace:FindFirstChild(k)
-
-													if not (not v142 or not ((v142.HumanoidRootPart.Position - player.pos).magnitude > 5)) then
-														v143 = getFieldAt(v142.HumanoidRootPart.Position)
-
-														if not (not v143 or not availableFields[v143.Name]) then
-															questData:Status("Auto Quest: Sharing jelly beans with", k, "in", v143.Name)
-															now, v144, v145 = os.clock()
-
-															while not v144 and v140 > 0 and os.clock() - now < 300 do
-																heartbeat = RunService.Heartbeat
-
-																if heartbeat:Wait() then
-																	setField(v143.Name)
-																	goToField()
-																	ok18 = not cache.Materials["Jelly Beans"]
-
-																	if not ok18 then
-																		jellyBeans = cache.Materials["Jelly Beans"]
-																		ok18 = not not (os.time() - jellyBeans > 30)
-																	end
-
-																	if ok18 then
-																		position2 = v143.Position
-																		v146 = v143.Size / 2
-																		walkTo(Vector3.new(position2.X + v146.X, position2.Y, position2.Z + v146.Z), true, 8)
-
-																		if cfg.face.method ~= "BodyGyro" then
-																			if UserInputService.MouseIcon ~= "rbxasset://textures/MouseLockedCursor.png" then
-																				input.prepareInput()
-																				input.pressKey(Enum.KeyCode.LeftShift)
-																			end
-
-																			currentCamera = workspace.CurrentCamera
-																			currentCamera.CFrame = CFrame.lookAt(currentCamera.CFrame.Position, Vector3.new(position2.X, currentCamera.CFrame.Position.Y - 30, position2.Z))
-																			task.wait(0.2)
-
-																			if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
-																				input.prepareInput()
-																				input.pressKey(Enum.KeyCode.LeftShift)
-																			end
-																		else
-																			state.stopface = true
-																			state.questgyro = true
-																			v147 = getRootPart()
-																			gyro = state.gyro
-
-																			if not gyro then
-																				gyro = Instance.new("BodyGyro")
-																				state.gyro = gyro
-																				gyro.D = 0
-																				gyro.P = 5000
-																				gyro.Parent = v147
-																			end
-
-																			gyro.MaxTorque = Vector3.new(0, math.huge, 0)
-																			gyro.CFrame = CFrame.new(v147.Position, position2)
-																			task.wait(0.5)
-																			gyro:Destroy()
-																			state.gyro = nil
-																			state.stopface = nil
-																			state.questgyro = nil
-																		end
-
-																		v145 = true
-																		logger.log("Jelly beans left to share:", v140)
-																		inventory:Use("Jelly Beans", 1)
-																		cache.Materials["Jelly Beans"] = os.time()
-																		saveConfig(true)
-																		task.wait(6)
-
-																		if inventory:Has({ ["Jelly Beans"] = 1 }) then
-																			if cfg.combat.avoidmobs then
-																				getAggroMobs()
-																			end
-
-																			if cfg.face.shiftlock then
-																				input:handleShiftLock(true)
-																			end
-
-																			reportStatus(3)
-																			farmStep(options)
-																			continue
-																		end
-																	else
-																		if v145 then
-																			jellyBeans2 = cache.Materials["Jelly Beans"]
-
-																			if os.time() - jellyBeans2 > 15 then
-																				v148 = gameApi:Cache()
-
-																				for _, v152 in ipairs(v148.Quests.Active) do
-																					v149 = secureCall(gameApi.Quests.Get, nil, v152.Name)
-
-																					if not (not v149 or not (not v149.Hidden and v149.Name == v134.Title)) then
-																						v150 = secureCall(gameApi.Quests.Progress, nil, v149.Name, v148)
-
-																						if not (not v150 or type(v150) ~= "table") then
-																							for k2, v153 in pairs(v150) do
-																								if not (v149.Tasks[k2].Type ~= "Share Jelly Beans" or not v153[2] or not v153[3]) then
-																									v151 = v153[3] - v153[2]
-
-																									if v140 ~= v151 then
-																										logger.log("Amount shared:", v140 - v151)
-																										v140 = v151
-																									else
-																										logger.log("Amount shared: 0")
-																										v144 = true
-																									end
-																								end
-																							end
-																						end
-																					end
-																				end
-
-																				v145 = false
-																			end
-																		end
-
-																		if cfg.combat.avoidmobs then
-																			getAggroMobs()
-																		end
-
-																		if cfg.face.shiftlock then
-																			input:handleShiftLock(true)
-																		end
-
-																		reportStatus(3)
-																		farmStep(options)
-																		continue
-																	end
-																end
-
-																break
-															end
-
-															error("return", 0)
-														end
-													end
-												end
+											local otherChar = workspace:FindFirstChild(otherPlayer.Name)
+											local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+											if otherRoot then
+												questData.players[otherPlayer.Name] = { time = os.clock(), pos = otherRoot.Position }
 											end
 										end
-									elseif v134.Type ~= "Share" or not inventory:Has({ ["Jelly Beans"] = 1 }) then
-										if v134.Type == "Tool" then
-											tool_ = v134.Tool
-											character = localPlayer.Character
+									end
 
-											if not character:FindFirstChild(v134.Tool) and not autoquest.oldtool then
-												name = nil
-												tool_2 = v134.Tool
+									for k, player in pairs(questData.players) do
+										local otherChar = workspace:FindFirstChild(k)
+										local otherRoot = otherChar and otherChar:FindFirstChild("HumanoidRootPart")
+										if otherRoot and (otherRoot.Position - player.pos).magnitude > 5 then
+											local targetField = getFieldAt(otherRoot.Position)
+											if targetField and availableFields[targetField.Name] then
+												questData:Status("Auto Quest: Sharing jelly beans with", k, "in", targetField.Name)
+												local now, stopShare, threwBean = os.clock(), nil, nil
 
-												if table.find(gameApi:Cache().Collectors, tool_2) then
-													for _, child in ipairs(workspace.Shops:GetChildren()) do
-														for _, child2 in ipairs(child.Items:GetChildren()) do
-															if child2.Name == v134.Tool then
-																name = child.Name
-																break
+												while not stopShare and v140 > 0 and os.clock() - now < 300 do
+													if not RunService.Heartbeat:Wait() then
+														break
+													end
+													setField(targetField.Name)
+													goToField()
+													local beanReady = not cache.Materials["Jelly Beans"] or (os.time() - cache.Materials["Jelly Beans"] > 30)
+
+													if beanReady then
+														local fPos = targetField.Position
+														local fHalf = targetField.Size / 2
+														walkTo(Vector3.new(fPos.X + fHalf.X, fPos.Y, fPos.Z + fHalf.Z), true, 8)
+
+														if cfg.face.method ~= "BodyGyro" then
+															if UserInputService.MouseIcon ~= "rbxasset://textures/MouseLockedCursor.png" then
+																input.prepareInput()
+																input.pressKey(Enum.KeyCode.LeftShift)
 															end
-														end
-													end
-
-													if not (not name or not (name == "BasicShop" or not ((name ~= "ProShop" or not (state.bees >= 10)) and (name ~= "Mountaintop" or not (state.bees >= 25)) and (name ~= "BlueHQ" or not state.bluehq) and (name ~= "RedHQ" or not state.redhq)))) then
-														questData:Status("Auto Quest: Equipping", v134.Tool)
-														ok = nil
-
-														for i = 1, 4 do
-															ok = ok or pcall(goTo, locations[name], name)
-														end
-
-														if not ok then
-															task.wait(1)
-															error("return", 0)
-														end
-
-														local prevCollector = gameApi:Cache("EquippedCollector")
-														task.wait(0.25)
-														gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
-														gameApi:CacheUpdate()
-
-														if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
-															autoquest.oldtool = prevCollector
-															saveConfig()
-														end
-													end
-												end
-											end
-										end
-									else
-										if not v134.Progress then
-											v135, v136 = string.match(string.gsub(v134.Description, ",", ""), "(%d+%a?)/(%d+%a?)")
-											v137 = v135
-											v138 = v136
-										else
-											v137 = v134.Progress[2]
-											v138 = v134.Progress[3]
-										end
-
-										if not (not v137 or not v138) then
-											v139 = tonumber(v137)
-											v140 = tonumber(v138) - v139
-
-											if not questData.players then
-												questData.players = {}
-											end
-
-											for _, otherPlayer in game.Players:GetPlayers() do
-												if otherPlayer ~= localPlayer then
-													if questData.players[otherPlayer.Name] then
-														time = questData.players[otherPlayer.Name].time
-														if not (os.clock() - time > 3) then
-															continue
-														end
-													end
-
-													v141 = workspace:FindFirstChild(otherPlayer.Name)
-
-													if v141 then
-														questData.players[otherPlayer.Name] = { time = os.clock(), pos = v141.HumanoidRootPart.Position }
-													end
-												end
-											end
-
-											for k, player in pairs(questData.players) do
-												v142 = workspace:FindFirstChild(k)
-
-												if not (not v142 or not ((v142.HumanoidRootPart.Position - player.pos).magnitude > 5)) then
-													v143 = getFieldAt(v142.HumanoidRootPart.Position)
-
-													if not (not v143 or not availableFields[v143.Name]) then
-														questData:Status("Auto Quest: Sharing jelly beans with", k, "in", v143.Name)
-														now, v144, v145 = os.clock()
-
-														while not v144 and v140 > 0 and os.clock() - now < 300 do
-															heartbeat = RunService.Heartbeat
-
-															if heartbeat:Wait() then
-																setField(v143.Name)
-																goToField()
-																ok18 = not cache.Materials["Jelly Beans"]
-
-																if not ok18 then
-																	jellyBeans = cache.Materials["Jelly Beans"]
-																	ok18 = not not (os.time() - jellyBeans > 30)
-																end
-
-																if ok18 then
-																	position2 = v143.Position
-																	v146 = v143.Size / 2
-																	walkTo(Vector3.new(position2.X + v146.X, position2.Y, position2.Z + v146.Z), true, 8)
-
-																	if cfg.face.method ~= "BodyGyro" then
-																		if UserInputService.MouseIcon ~= "rbxasset://textures/MouseLockedCursor.png" then
-																			input.prepareInput()
-																			input.pressKey(Enum.KeyCode.LeftShift)
-																		end
-
-																		currentCamera = workspace.CurrentCamera
-																		currentCamera.CFrame = CFrame.lookAt(currentCamera.CFrame.Position, Vector3.new(position2.X, currentCamera.CFrame.Position.Y - 30, position2.Z))
-																		task.wait(0.2)
-
-																		if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
-																			input.prepareInput()
-																			input.pressKey(Enum.KeyCode.LeftShift)
-																		end
-																	else
-																		state.stopface = true
-																		state.questgyro = true
-																		v147 = getRootPart()
-																		gyro = state.gyro
-
-																		if not gyro then
-																			gyro = Instance.new("BodyGyro")
-																			state.gyro = gyro
-																			gyro.D = 0
-																			gyro.P = 5000
-																			gyro.Parent = v147
-																		end
-
-																		gyro.MaxTorque = Vector3.new(0, math.huge, 0)
-																		gyro.CFrame = CFrame.new(v147.Position, position2)
-																		task.wait(0.5)
-																		gyro:Destroy()
-																		state.gyro = nil
-																		state.stopface = nil
-																		state.questgyro = nil
-																	end
-
-																	v145 = true
-																	logger.log("Jelly beans left to share:", v140)
-																	inventory:Use("Jelly Beans", 1)
-																	cache.Materials["Jelly Beans"] = os.time()
-																	saveConfig(true)
-																	task.wait(6)
-
-																	if inventory:Has({ ["Jelly Beans"] = 1 }) then
-																		if cfg.combat.avoidmobs then
-																			getAggroMobs()
-																		end
-
-																		if cfg.face.shiftlock then
-																			input:handleShiftLock(true)
-																		end
-
-																		reportStatus(3)
-																		farmStep(options)
-																		continue
-																	end
-																else
-																	if v145 then
-																		jellyBeans2 = cache.Materials["Jelly Beans"]
-
-																		if os.time() - jellyBeans2 > 15 then
-																			v148 = gameApi:Cache()
-
-																			for _, activeQuest in ipairs(v148.Quests.Active) do
-																				v149 = secureCall(gameApi.Quests.Get, nil, activeQuest.Name)
-
-																				if not (not v149 or not (not v149.Hidden and v149.Name == v134.Title)) then
-																					v150 = secureCall(gameApi.Quests.Progress, nil, v149.Name, v148)
-
-																					if not (not v150 or type(v150) ~= "table") then
-																						for k2, taskProgress in pairs(v150) do
-																							if not (v149.Tasks[k2].Type ~= "Share Jelly Beans" or not taskProgress[2] or not taskProgress[3]) then
-																								v151 = taskProgress[3] - taskProgress[2]
-
-																								if v140 ~= v151 then
-																									logger.log("Amount shared:", v140 - v151)
-																									v140 = v151
-																								else
-																									logger.log("Amount shared: 0")
-																									v144 = true
-																								end
-																							end
-																						end
-																					end
-																				end
-																			end
-
-																			v145 = false
-																		end
-																	end
-
-																	if cfg.combat.avoidmobs then
-																		getAggroMobs()
-																	end
-
-																	if cfg.face.shiftlock then
-																		input:handleShiftLock(true)
-																	end
-
-																	reportStatus(3)
-																	farmStep(options)
-																	continue
-																end
+															local cam = workspace.CurrentCamera
+															cam.CFrame = CFrame.lookAt(cam.CFrame.Position, Vector3.new(fPos.X, cam.CFrame.Position.Y - 30, fPos.Z))
+															task.wait(0.2)
+															if UserInputService.MouseIcon == "rbxasset://textures/MouseLockedCursor.png" then
+																input.prepareInput()
+																input.pressKey(Enum.KeyCode.LeftShift)
 															end
+														else
+															state.stopface = true
+															state.questgyro = true
+															local rootP = getRootPart()
+															local gyro = state.gyro
+															if not gyro then
+																gyro = Instance.new("BodyGyro")
+																state.gyro = gyro
+																gyro.D = 0
+																gyro.P = 5000
+																gyro.Parent = rootP
+															end
+															gyro.MaxTorque = Vector3.new(0, math.huge, 0)
+															gyro.CFrame = CFrame.new(rootP.Position, fPos)
+															task.wait(0.5)
+															gyro:Destroy()
+															state.gyro = nil
+															state.stopface = nil
+															state.questgyro = nil
+														end
 
+														threwBean = true
+														logger.log("Jelly beans left to share:", v140)
+														inventory:Use("Jelly Beans", 1)
+														cache.Materials["Jelly Beans"] = os.time()
+														saveConfig(true)
+														task.wait(6)
+
+														if not inventory:Has({ ["Jelly Beans"] = 1 }) then
 															break
 														end
+														if cfg.combat.avoidmobs then
+															getAggroMobs()
+														end
+														if cfg.face.shiftlock then
+															input:handleShiftLock(true)
+														end
+														reportStatus(3)
+														farmStep(options)
+													else
+														if threwBean and cache.Materials["Jelly Beans"] and os.time() - cache.Materials["Jelly Beans"] > 15 then
+															local qCache = gameApi:Cache()
+															for _, activeQuest in ipairs(qCache.Quests.Active) do
+																local qDef = secureCall(gameApi.Quests.Get, nil, activeQuest.Name)
+																if qDef and not qDef.Hidden and qDef.Name == v134.Title then
+																	local qProg = secureCall(gameApi.Quests.Progress, nil, qDef.Name, qCache)
+																	if type(qProg) == "table" then
+																		for k2, taskProgress in pairs(qProg) do
+																			if qDef.Tasks[k2] and qDef.Tasks[k2].Type == "Share Jelly Beans" and taskProgress[2] and taskProgress[3] then
+																				local rem = taskProgress[3] - taskProgress[2]
+																				if v140 ~= rem then
+																					logger.log("Amount shared:", v140 - rem)
+																					v140 = rem
+																				else
+																					logger.log("Amount shared: 0")
+																					stopShare = true
+																				end
+																			end
+																		end
+																	end
+																end
+															end
+															threwBean = false
+														end
 
-														error("return", 0)
+														if cfg.combat.avoidmobs then
+															getAggroMobs()
+														end
+														if cfg.face.shiftlock then
+															input:handleShiftLock(true)
+														end
+														reportStatus(3)
+														farmStep(options)
+													end
+												end
+
+												error("return", 0)
+											end
+										end
+									end
+								end
+							end
+						elseif v134.Type == "Tool" then
+							tool_ = v134.Tool
+							local character = localPlayer.Character
+							local equippedNow = gameApi:Cache("EquippedCollector")
+
+							if not (character and character:FindFirstChild(v134.Tool)) and equippedNow ~= v134.Tool then
+								local shopName = nil
+
+								if table.find(gameApi:Cache().Collectors, v134.Tool) then
+									local shopsFolder = workspace:FindFirstChild("Shops")
+									if shopsFolder then
+										for _, child in ipairs(shopsFolder:GetChildren()) do
+											local shopItems = child:FindFirstChild("Items")
+											if shopItems then
+												for _, child2 in ipairs(shopItems:GetChildren()) do
+													if child2.Name == v134.Tool then
+														shopName = child.Name
+														break
 													end
 												end
 											end
 										end
 									end
-								else
-									local match = findMatch(availableFields, v134.Description, true)
 
-									if not match then
-										farmPuffshroom(true)
-									else
-										farmPuffshroom(match)
+									if shopName and (shopName == "BasicShop"
+										or (shopName == "ProShop" and state.bees >= 10)
+										or (shopName == "Mountaintop" and state.bees >= 25)
+										or (shopName == "Petal Shop" and state.bees >= 35)
+										or (shopName == "BlueHQ" and state.bluehq)
+										or (shopName == "RedHQ" and state.redhq)
+										or (shopName == "GummyBearShop" and gummylair)
+										or (shopName == "MasterRoomShop" and state.bees >= 15 and state.isGateUnlocked and state.isGateUnlocked("Master Room Gate"))) then
+										local shopPos = locations[shopName == "MasterRoomShop" and "Ace" or shopName]
+										if shopPos or shopName == "GummyBearShop" then
+											questData:Status("Auto Quest: Equipping", v134.Tool)
+											local ok = nil
+
+											for i = 1, 4 do
+												ok = ok or pcall(function()
+													if shopName ~= "GummyBearShop" then
+														goTo(shopPos, shopName)
+													else
+														handlers["Glue Dispenser"](locations.GummyBearShop)
+													end
+												end)
+											end
+
+											if not ok then
+												task.wait(1)
+												error("return", 0)
+											end
+
+											local prevCollector = gameApi:Cache("EquippedCollector")
+											task.wait(0.25)
+											gameApi:Event("ItemPackageEvent", "Equip", { Type = v134.Tool, Category = "Collector" })
+											gameApi:CacheUpdate()
+
+											if not autoquest.oldtool and prevCollector and prevCollector ~= v134.Tool then
+												autoquest.oldtool = prevCollector
+												saveConfig()
+											end
+
+											if shopName == "GummyBearShop" then
+												task.wait(0.5)
+												getHumanoid().Health = 0
+												localPlayer.CharacterAdded:Wait()
+												task.wait(1)
+											end
+										end
 									end
 								end
+							end
+						elseif v134.Type == "Puffshrooms" then
+							local match = findMatch(availableFields, v134.Description, true)
+
+							if not match then
+								farmPuffshroom(true)
 							else
-								local value = localPlayer.CoreStats.Honey.Value
-								local bees = state.bees
-
-								if bees >= 30 and value > 5000000 and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) and (cfg.vars.movement == "Tween" or getHumanoid().WalkSpeed < 50) then
-									toyUse:Do("Night Memory Match")
-								end
-
-								if bees >= 10 and value > 25000 then
-									toyUse:Do("Memory Match")
-								end
-
-								if bees >= 15 and value > 500000 then
-									toyUse:Do("Mega Memory Match")
-								end
-
-								if not (bees ~= 35 or not (value > 25000000)) then
-									toyUse:Do("Extreme Memory Match")
-								end
+								farmPuffshroom(match)
 							end
-						elseif not (not string.find(v134.Description, "Blue Field Booster") or not state.bluehq) then
-							local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Blue Field Booster"])
+						elseif v134.Type == "Match" then
+							local value = localPlayer.CoreStats.Honey.Value
+							local bees = state.bees
 
-							if not (not v135 or v136 == "Red") then
-								toyUse:Do("Blue Field Booster")
+							if bees >= 30 and value > 5000000 and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) and (cfg.vars.movement == "Tween" or getHumanoid().WalkSpeed < 50) then
+								toyUse:Do("Night Memory Match")
 							end
-						elseif not (not string.find(v134.Description, "Red Field Booster") or not (not not (state.bees >= 15) and state.redhq)) then
-							local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Red Field Booster"])
 
-							if not (not v135 or v136 == "Red") then
-								toyUse:Do("Red Field Booster")
+							if bees >= 10 and value > 25000 then
+								toyUse:Do("Memory Match")
 							end
-						elseif not (not string.find(v134.Description, "Field Booster") or not (state.bees >= 25)) then
-							local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Field Booster"])
 
-							if not (not v135 or v136 == "Red") then
-								toyUse:Do("Field Booster")
+							if bees >= 15 and value > 500000 then
+								toyUse:Do("Mega Memory Match")
 							end
-						elseif not string.find(v134.Description, "Blue Portal") or not state.bluehq then
-							if not (not string.find(v134.Description, "Red Portal") or not (not not (state.bees >= 15) and state.redhq)) then
+
+							if bees == 35 and value > 25000000 then
+								toyUse:Do("Extreme Memory Match")
+							end
+						elseif v134.Type == "Toy" then
+							if string.find(v134.Description, "Blue Field Booster") and state.bluehq then
+								local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Blue Field Booster"])
+								if v135 and v136 ~= "Red" then
+									toyUse:Do("Blue Field Booster")
+								end
+							elseif string.find(v134.Description, "Red Field Booster") and state.bees >= 15 and state.redhq then
+								local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Red Field Booster"])
+								if v135 and v136 ~= "Red" then
+									toyUse:Do("Red Field Booster")
+								end
+							elseif string.find(v134.Description, "Field Booster") and state.bees >= 25 then
+								local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Field Booster"])
+								if v135 and v136 ~= "Red" then
+									toyUse:Do("Field Booster")
+								end
+							elseif string.find(v134.Description, "Blue Portal") and state.bluehq then
+								local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Blue Portal"])
+								if v135 and v136 ~= "Red" then
+									toyUse:Do("Blue Portal")
+									error("return", 0)
+								end
+							elseif string.find(v134.Description, "Red Portal") and state.bees >= 15 and state.redhq then
 								local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Red Portal"])
-
-								if not (not v135 or v136 == "Red") then
+								if v135 and v136 ~= "Red" then
 									toyUse:Do("Red Portal")
 									error("return", 0)
 								end
-							end
-						else
-							local v135, v136 = secureCall(gameApi.ToysText, localPlayer, workspace.Toys["Blue Portal"])
-
-							if not (not v135 or v136 == "Red") then
-								toyUse:Do("Blue Portal")
-								error("return", 0)
 							end
 						end
 					end
@@ -68868,8 +68653,55 @@ do
 					return (tonumber(string.match(v138, "%d+")) or string.len(v138)) < (tonumber(string.match(v139, "%d+")) or string.len(v139))
 				end)
 
+				local function applyQuestLeafFlag(fieldName)
+					if questData.needLeaves and questData.leafFields and (questData.leafFields["__ANY__"] or (fieldName and questData.leafFields[fieldName])) then
+						options.leavesquest = true
+					end
+				end
+
 				for _, v134 in ipairs(data) do
 					if not (v134.Type == "Farm" or v134.Type == "Goo") then
+						if v134.Type == "Token" then
+							local targetField = nil
+							local function isFieldSafe(fn)
+								return fn and availableFields[fn]
+									and (fn ~= "Stump Field" or mobCooldown(monsterSpawners.StumpSnail))
+									and (fn ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab))
+									and (fn ~= "Mountain Top Field" or not tracked.mondo)
+							end
+							if isFieldSafe(v134.Field) then
+								targetField = v134.Field
+							elseif type(v134.FruitFields) == "table" then
+								for _, candF in ipairs(v134.FruitFields) do
+									if isFieldSafe(candF) then
+										targetField = candF
+										break
+									end
+								end
+							end
+							if not targetField then
+								local fallbackList = { cfg.autofarm.field1, autoquest.bestbluefield, autoquest.bestredfield, autoquest.bestwhitefield, "Sunflower Field", "Dandelion Field", "Clover Field" }
+								for _, candF in ipairs(fallbackList) do
+									if isFieldSafe(candF) then
+										targetField = candF
+										break
+									end
+								end
+							end
+							if not targetField then
+								continue
+							end
+							if v134.IsLeaf then
+								options.leavesquest = true
+							else
+								applyQuestLeafFlag(targetField)
+							end
+							questData:Status("Auto Quest: Collecting", v134.TokenLabel or "tokens", "in", targetField, "(" .. v134.Title .. ")")
+							questData.Current = v134
+							setField(targetField)
+							return
+						end
+
 						if v134.Type ~= "Duped" or not ((v134.Field ~= "Mountain Top Field" or not tracked.mondo) and (v134.Field ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab))) then
 							if v134.Type ~= "Blooms" then
 								continue
@@ -68878,6 +68710,7 @@ do
 							if v134.Field then
 								questData:Status("Auto Quest: Collecting petals in", v134.Field, "(" .. v134.Title .. ")")
 								options.petals = true
+								applyQuestLeafFlag(v134.Field)
 								questData.Current = v134
 								setField(v134.Field)
 								return
@@ -68903,6 +68736,7 @@ do
 							local v137 = "(" .. v134.Title .. ")"
 							questData:Status("Auto Quest: Collecting", string.lower(v134.Color) .. " petals in", fieldName, v137)
 							options.petals = true
+							applyQuestLeafFlag(fieldName)
 							questData.Current = v134
 							setField(fieldName)
 							return
@@ -68910,6 +68744,7 @@ do
 
 						questData:Status("Auto Quest: Collecting duped tokens in " .. v134.Field .. " (" .. v134.Title .. ")")
 						options.dupedtokensquest = true
+						applyQuestLeafFlag(v134.Field)
 						setField(v134.Field)
 						return
 					end
@@ -68921,6 +68756,7 @@ do
 							options.gooquest = true
 						end
 
+						applyQuestLeafFlag(v134.Field)
 						questData.Current = v134
 						setField(v134.Field)
 						return
@@ -68941,6 +68777,7 @@ do
 							options.gooquest = true
 						end
 
+						applyQuestLeafFlag(autoquest.bestbluefield)
 						questData.Current = v134
 						setField(autoquest.bestbluefield)
 						return
@@ -68953,6 +68790,7 @@ do
 							options.gooquest = true
 						end
 
+						applyQuestLeafFlag(autoquest.bestredfield)
 						questData.Current = v134
 						setField(autoquest.bestredfield)
 						return
@@ -68976,6 +68814,7 @@ do
 						options.gooquest = true
 					end
 
+					applyQuestLeafFlag(autoquest.bestwhitefield)
 					questData.Current = v134
 					setField(autoquest.bestwhitefield)
 					return
@@ -77377,9 +77216,7 @@ which bees and get all 3 targets if
 					"The Planter Of Plenty",
 				}, nil, nil, "autoquest", "allowedplanters", { Planter = true, Multiple = true, Width = 250 })
 
-				questSettingsFolder.AddSwitch("Sticker Style - Planters", nil, "autoquest", "stickerpots")
-				questSettingsFolder.AddSwitch("Dapper From Above Chain", nil, "autoquest", "stickerchain")
-				questSettingsFolder.AddSwitch("Sticker Style - Small Blue Chick", nil, "autoquest", "stickerchick")
+				questSettingsFolder.AddSwitch("Farm Ability / Item Tokens", nil, "autoquest", "tokens")
 				questSettingsFolder.Toggle(true, true)
 
 				if state.beesmas then
