@@ -2571,6 +2571,62 @@ do
 		end
 	end
 
+	-- Shared Appearance / Theme palette & auto-cleanup listener binder for all HUDs & modals
+	uiLook.getPalette = function(look)
+		local themeObj = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] or nil
+		local tc = themeObj and themeObj.colors or nil
+		local curLook = type(look) == "table" and look or (cfg and cfg.look)
+		local hasCustom = (type(curLook) == "table" and curLook.custom == true) or (_G.atlaslookcolor == true)
+		local barCol = (tc and tc.header) or (hasCustom and uicolor) or color_3
+		local bgCol = (tc and tc.bg) or color_
+		local rowCol = (tc and tc.row) or color_2
+		local btnCol = (tc and tc.header) or (hasCustom and uicolor) or color_4
+		local strokeCol = (tc and tc.divider) or (hasCustom and uicolor) or Color3.fromRGB(58, 67, 82)
+		local lum = 0.299 * barCol.R + 0.587 * barCol.G + 0.114 * barCol.B
+		local lightHeader = lum > 0.66
+		local bgStr = (type(curLook) == "table" and type(curLook.background) == "string") and string.gsub(curLook.background, "%s", "") or (_G.background or "")
+		if tonumber(bgStr) then
+			bgStr = "rbxassetid://" .. bgStr
+		end
+		return {
+			barCol = barCol,
+			bgCol = bgCol,
+			rowCol = rowCol,
+			btnCol = btnCol,
+			strokeCol = strokeCol,
+			lightHeader = lightHeader,
+			titleText = lightHeader and Color3.fromRGB(24, 28, 34) or Color3.fromRGB(234, 240, 248),
+			subText = lightHeader and Color3.fromRGB(52, 60, 72) or Color3.fromRGB(168, 178, 194),
+			bgImage = bgStr,
+			hasBgImage = bgStr ~= "",
+		}
+	end
+
+	uiLook.bind = function(inst, applyFn)
+		if type(applyFn) ~= "function" then
+			return
+		end
+		pcall(applyFn, uiLook.getPalette())
+		if not uiLook.listeners then
+			return
+		end
+		local wrapper = function(look)
+			if inst and not inst.Parent then
+				return
+			end
+			pcall(applyFn, uiLook.getPalette(look))
+		end
+		table.insert(uiLook.listeners, wrapper)
+		if typeof(inst) == "Instance" then
+			inst.Destroying:Connect(function()
+				local idx = table.find(uiLook.listeners, wrapper)
+				if idx then
+					table.remove(uiLook.listeners, idx)
+				end
+			end)
+		end
+	end
+
 	local Frame10 = Instance.new("Frame")
 	Frame10.Name = "SearchBox"
 	Frame10.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -5017,10 +5073,11 @@ do
 
 		local flatText, newlineCount = string.gsub(text2, "\n", " ")
 		logger.log(text .. ":", flatText)
+		local pal = uiLook.getPalette and uiLook.getPalette() or nil
 		local tip=Instance.new("Frame")
 		tip.Name="Tooltip"
-		tip.BackgroundColor3=Color3.fromRGB(27,27,29)
-		tip.BackgroundTransparency=0
+		tip.BackgroundColor3=pal and pal.bgCol or Color3.fromRGB(27,27,29)
+		tip.BackgroundTransparency=0.04
 		tip.BorderSizePixel=0
 		tip.AnchorPoint=Vector2.new(1,1)
 		tip.Position=UDim2.new(1,-8,1,-8)
@@ -5030,6 +5087,11 @@ do
 		local corner=Instance.new("UICorner")
 		corner.CornerRadius=UDim.new(0,7)
 		corner.Parent=tip
+		local tipStroke=Instance.new("UIStroke")
+		tipStroke.Color=pal and pal.strokeCol or Color3.fromRGB(58,67,82)
+		tipStroke.Thickness=1
+		tipStroke.Transparency=0.35
+		tipStroke.Parent=tip
 		local padding=Instance.new("UIPadding")
 		padding.PaddingLeft=UDim.new(0,12)
 		padding.PaddingRight=UDim.new(0,12)

@@ -4969,6 +4969,62 @@ do
 		end
 	end
 
+	-- Shared Appearance / Theme palette & auto-cleanup listener binder for all HUDs & modals
+	uiLook.getPalette = function(look)
+		local themeObj = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] or nil
+		local tc = themeObj and themeObj.colors or nil
+		local curLook = type(look) == "table" and look or (cfg and cfg.look)
+		local hasCustom = (type(curLook) == "table" and curLook.custom == true) or (_G.atlaslookcolor == true)
+		local barCol = (tc and tc.header) or (hasCustom and uicolor) or color_3
+		local bgCol = (tc and tc.bg) or color_
+		local rowCol = (tc and tc.row) or color_2
+		local btnCol = (tc and tc.header) or (hasCustom and uicolor) or color_4
+		local strokeCol = (tc and tc.divider) or (hasCustom and uicolor) or Color3.fromRGB(58, 67, 82)
+		local lum = 0.299 * barCol.R + 0.587 * barCol.G + 0.114 * barCol.B
+		local lightHeader = lum > 0.66
+		local bgStr = (type(curLook) == "table" and type(curLook.background) == "string") and string.gsub(curLook.background, "%s", "") or (_G.background or "")
+		if tonumber(bgStr) then
+			bgStr = "rbxassetid://" .. bgStr
+		end
+		return {
+			barCol = barCol,
+			bgCol = bgCol,
+			rowCol = rowCol,
+			btnCol = btnCol,
+			strokeCol = strokeCol,
+			lightHeader = lightHeader,
+			titleText = lightHeader and Color3.fromRGB(24, 28, 34) or Color3.fromRGB(234, 240, 248),
+			subText = lightHeader and Color3.fromRGB(52, 60, 72) or Color3.fromRGB(168, 178, 194),
+			bgImage = bgStr,
+			hasBgImage = bgStr ~= "",
+		}
+	end
+
+	uiLook.bind = function(inst, applyFn)
+		if type(applyFn) ~= "function" then
+			return
+		end
+		pcall(applyFn, uiLook.getPalette())
+		if not uiLook.listeners then
+			return
+		end
+		local wrapper = function(look)
+			if inst and not inst.Parent then
+				return
+			end
+			pcall(applyFn, uiLook.getPalette(look))
+		end
+		table.insert(uiLook.listeners, wrapper)
+		if typeof(inst) == "Instance" then
+			inst.Destroying:Connect(function()
+				local idx = table.find(uiLook.listeners, wrapper)
+				if idx then
+					table.remove(uiLook.listeners, idx)
+				end
+			end)
+		end
+	end
+
 	local Frame10 = Instance.new("Frame")
 	Frame10.Name = "SearchBox"
 	Frame10.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -7415,10 +7471,11 @@ do
 
 		local flatText, newlineCount = string.gsub(text2, "\n", " ")
 		logger.log(text .. ":", flatText)
+		local pal = uiLook.getPalette and uiLook.getPalette() or nil
 		local tip=Instance.new("Frame")
 		tip.Name="Tooltip"
-		tip.BackgroundColor3=Color3.fromRGB(27,27,29)
-		tip.BackgroundTransparency=0
+		tip.BackgroundColor3=pal and pal.bgCol or Color3.fromRGB(27,27,29)
+		tip.BackgroundTransparency=0.04
 		tip.BorderSizePixel=0
 		tip.AnchorPoint=Vector2.new(1,1)
 		tip.Position=UDim2.new(1,-8,1,-8)
@@ -7428,6 +7485,11 @@ do
 		local corner=Instance.new("UICorner")
 		corner.CornerRadius=UDim.new(0,7)
 		corner.Parent=tip
+		local tipStroke=Instance.new("UIStroke")
+		tipStroke.Color=pal and pal.strokeCol or Color3.fromRGB(58,67,82)
+		tipStroke.Thickness=1
+		tipStroke.Transparency=0.35
+		tipStroke.Parent=tip
 		local padding=Instance.new("UIPadding")
 		padding.PaddingLeft=UDim.new(0,12)
 		padding.PaddingRight=UDim.new(0,12)
@@ -7463,14 +7525,11 @@ do
 	end
 
 	-- ============================================================================
-	-- Hexagonal Hive Preview, Slot Picker & Sacrifice Selector
-	--  * Matches real BSS 5x10 staggered honeycomb geometry (cols 2 & 4 shifted UP 0.5 row)
-	--  * Uses live ReplicatedStorage.HiveCombos (exact Color, Placements, PlainName, Display)
-	--    plus ClientStatCache("HiveCombos") Active/Discovered & Beam fallback
-	--  * Modes:
-	--      "select"    -> single-slot picker (Auto RJ / Hive Leveler)
-	--      "inspect"   -> read-only preview + optional target combo ghost overlay
-	--      "sacrifice" -> multi-select Sacrifice Slots for Auto Hive Combo Badge
+	-- Compact Interlocking Hexagonal Hive Preview, Slot Picker & Sacrifice Selector
+	--  * Tight edge-to-edge BSS honeycomb (R=20, colStep=30, rowStep=34, cols 2&4 UP 17px)
+	--  * True continuous outer-perimeter Hive Combo ribbons (black-cased, inset 0.88 so
+	--    adjacent combos render cleanly side-by-side without overlapping internal edges)
+	--  * Synced live to Config > Appearance & Themes via uiLook.bind
 	-- ============================================================================
 	do
 		local TEAM_COLORS = {
@@ -7659,7 +7718,7 @@ do
 			local discoveredCount = 0
 			local activeCount = 0
 
-			-- Layer 1 (Exact BSS API): ClientStatCache("HiveCombos") + RS.HiveCombos.Get/Placements
+			-- Layer 1: ClientStatCache("HiveCombos") + RS.HiveCombos.Get/Placements
 			pcall(function()
 				local hc = gameApi and gameApi.Cache and gameApi:Cache({ "HiveCombos" })
 				if type(hc) ~= "table" then
@@ -7721,7 +7780,7 @@ do
 				end
 			end)
 
-			-- Layer 2 (Live 3D Beam fallback from workspace.HiveComboBorders.<hive.Name>.HCxxx)
+			-- Layer 2: Live 3D Beam fallback from workspace.HiveComboBorders.<hive.Name>.HCxxx
 			pcall(function()
 				local wsHB = workspace:FindFirstChild("HiveComboBorders")
 				local hiveFolder = wsHB and hive and wsHB:FindFirstChild(hive.Name)
@@ -7745,7 +7804,6 @@ do
 				for _, ch in ipairs(hiveFolder:GetChildren()) do
 					if string.sub(ch.Name, 1, 2) == "HC" then
 						local comboId = ch.Name
-						-- Read actual Beam color (Holder Part is always invisible gray, real color is on Line[Beam])
 						local beamCol = nil
 						local beamCells = {}
 						for _, d in ipairs(ch:GetDescendants()) do
@@ -7764,7 +7822,6 @@ do
 							end
 						end
 						if comboByKey[comboId] then
-							-- Keep exact def.Color when present, fallback to Beam color if missing
 							if not comboByKey[comboId].color and beamCol then
 								comboByKey[comboId].color = beamCol
 							end
@@ -7810,11 +7867,8 @@ do
 			}
 		end
 
-		local function addHexLayer(parent, cx, cy, radius, color, zIndex, transparency)
-			local w = math.round(radius)
-			local h = math.round(radius * 1.73205)
-			if w % 2 == 1 then w += 1 end
-			if h % 2 == 1 then h += 1 end
+		-- Exact pixel-sharp flat-topped hexagon layer (3 rotated rectangles at 0, +60, -60)
+		local function addHexRects(parent, cx, cy, w, h, color, zIndex, transparency)
 			local parts = {}
 			for _, rot in ipairs({ 0, 60, -60 }) do
 				local f = Instance.new("Frame")
@@ -7833,7 +7887,65 @@ do
 			return parts
 		end
 
-		-- modeOrInspect: false/"select" (single picker), true/"inspect" (preview + optional overlay), "sacrifice" (multi-select sacrifice slots)
+		-- Draw continuous outer-perimeter ribbon border around a set of hex cells (matches BSS combo outline!)
+		-- Only draws edges whose neighbor is NOT in cellSet; inset slightly (0.87) so adjacent combos never clash
+		local function drawPerimeterRibbon(parent, c, r, cx, cy, cellSet, color, baseZ, outList)
+			local isEven = (c % 2 == 0)
+			local inset = 0.87
+			local edges = {
+				{ c,     r + 1,                        0,    -17,    0   }, -- Top
+				{ c,     r - 1,                        0,     17,    0   }, -- Bottom
+				{ c + 1, isEven and (r + 1) or r,      15,  -8.5,   59.5 }, -- Top-Right
+				{ c + 1, isEven and r or (r - 1),      15,   8.5,  -59.5 }, -- Bottom-Right
+				{ c - 1, isEven and (r + 1) or r,     -15,  -8.5,  -59.5 }, -- Top-Left
+				{ c - 1, isEven and r or (r - 1),     -15,   8.5,   59.5 }, -- Bottom-Left
+			}
+			for _, e in ipairs(edges) do
+				local nKey = e[1] .. "," .. e[2]
+				if not cellSet[nKey] then
+					local mx = math.round(cx + e[3] * inset)
+					local my = math.round(cy + e[4] * inset)
+					local rot = e[5]
+
+					-- Black outer casing (Z = baseZ)
+					local casing = Instance.new("Frame")
+					casing.Name = "ComboCasing"
+					casing.AnchorPoint = Vector2.new(0.5, 0.5)
+					casing.Position = UDim2.fromOffset(mx, my)
+					casing.Size = UDim2.fromOffset(22, 5)
+					casing.Rotation = rot
+					casing.BackgroundColor3 = Color3.fromRGB(16, 14, 14)
+					casing.BorderSizePixel = 0
+					casing.ZIndex = baseZ
+					casing.Parent = parent
+					local cCor = Instance.new("UICorner")
+					cCor.CornerRadius = UDim.new(1, 0)
+					cCor.Parent = casing
+
+					-- Vibrant combo color stroke (Z = baseZ + 1, continuous across vertices)
+					local ribbon = Instance.new("Frame")
+					ribbon.Name = "ComboRibbon"
+					ribbon.AnchorPoint = Vector2.new(0.5, 0.5)
+					ribbon.Position = UDim2.fromOffset(mx, my)
+					ribbon.Size = UDim2.fromOffset(20, 3)
+					ribbon.Rotation = rot
+					ribbon.BackgroundColor3 = color
+					ribbon.BorderSizePixel = 0
+					ribbon.ZIndex = baseZ + 1
+					ribbon.Parent = parent
+					local rCor = Instance.new("UICorner")
+					rCor.CornerRadius = UDim.new(1, 0)
+					rCor.Parent = ribbon
+
+					if outList then
+						table.insert(outList, casing)
+						table.insert(outList, ribbon)
+					end
+				end
+			end
+		end
+
+		-- modeOrInspect: false/"select", true/"inspect", "sacrifice"
 		-- opts: { overlay = { name, color, cells = { ["c,r"] = { bee, matched } } }, onChanged = fn }
 		ui.HivePreview = function(configKey, fieldKey, modeOrInspect, opts)
 			local hive = state.hive or (localPlayer and localPlayer:FindFirstChild("Honeycomb") and localPlayer.Honeycomb.Value)
@@ -7858,13 +7970,15 @@ do
 			local beeSelection = (mode == "select" and configKey) and cfg[configKey] or nil
 			local beeModels = ReplicatedStorage:FindFirstChild("BeeModels")
 			local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-			local modalW = 324
-			local modalH = math.clamp(math.floor(vp.Y * 0.85), 390, 635)
+			local modalW = 228
+			local modalH = math.clamp(math.floor(vp.Y * 0.82), 360, 520)
 
 			local modal = Instance.new("Frame")
 			modal.Name = "Modal"
-			modal.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
+			modal.BackgroundColor3 = color_
+			modal.BackgroundTransparency = 0.04
 			modal.BorderSizePixel = 0
+			modal.ClipsDescendants = true
 			modal.AnchorPoint = Vector2.new(0.5, 0.5)
 			modal.Position = UDim2.new(0.5, 0, 0.5, 0)
 			modal.Size = UDim2.fromOffset(modalW, modalH)
@@ -7872,91 +7986,103 @@ do
 			modal.Parent = ScreenGui
 
 			local mCorner = Instance.new("UICorner")
-			mCorner.CornerRadius = UDim.new(0, 8)
+			mCorner.CornerRadius = UDim.new(0, 7)
 			mCorner.Parent = modal
 
 			local mStroke = Instance.new("UIStroke")
-			mStroke.Color = Color3.fromRGB(58, 63, 74)
+			mStroke.Color = Color3.fromRGB(58, 67, 82)
 			mStroke.Thickness = 1
 			mStroke.Parent = modal
 
-			-- Header bar (draggable)
+			-- Appearance background image support
+			local bgImg = Instance.new("ImageLabel")
+			bgImg.Name = "BgImage"
+			bgImg.BackgroundTransparency = 1
+			bgImg.Size = UDim2.new(1, 0, 1, 0)
+			bgImg.ScaleType = Enum.ScaleType.Crop
+			bgImg.ImageTransparency = 0.55
+			bgImg.Visible = false
+			bgImg.ZIndex = 40
+			bgImg.Parent = modal
+
+			-- Compact Header bar (32 px, draggable)
 			local header = Instance.new("Frame")
 			header.Name = "Header"
-			header.BackgroundColor3 = Color3.fromRGB(32, 35, 41)
+			header.BackgroundColor3 = color_3
 			header.BorderSizePixel = 0
-			header.Size = UDim2.new(1, 0, 0, 38)
+			header.Size = UDim2.new(1, 0, 0, 32)
 			header.ZIndex = 41
 			header.Parent = modal
 
 			local hCorner = Instance.new("UICorner")
-			hCorner.CornerRadius = UDim.new(0, 8)
+			hCorner.CornerRadius = UDim.new(0, 7)
 			hCorner.Parent = header
 
 			local hMask = Instance.new("Frame")
-			hMask.BackgroundColor3 = Color3.fromRGB(32, 35, 41)
+			hMask.BackgroundColor3 = color_3
 			hMask.BorderSizePixel = 0
-			hMask.Position = UDim2.new(0, 0, 1, -8)
-			hMask.Size = UDim2.new(1, 0, 0, 8)
+			hMask.Position = UDim2.new(0, 0, 1, -7)
+			hMask.Size = UDim2.new(1, 0, 0, 7)
 			hMask.ZIndex = 41
 			hMask.Parent = header
 
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Font = Enum.Font.GothamBold
-			titleLbl.Text = mode == "sacrifice" and "Select Sacrifice Slots (Hive Combos)"
-				or (mode == "inspect" and (opts.overlay and ("Combo Overlay: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Hive Slot")
+			titleLbl.Text = mode == "sacrifice" and "Sacrifice Slots"
+				or (mode == "inspect" and (opts.overlay and ("Plan: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Slot")
 			titleLbl.TextColor3 = Color3.fromRGB(236, 240, 246)
-			titleLbl.TextSize = 12
+			titleLbl.TextSize = 11
 			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-			titleLbl.Position = UDim2.fromOffset(12, 3)
-			titleLbl.Size = UDim2.new(1, -82, 0, 17)
+			titleLbl.Position = UDim2.fromOffset(9, 2)
+			titleLbl.Size = UDim2.new(1, -60, 0, 15)
 			titleLbl.ZIndex = 42
 			titleLbl.Parent = header
 
 			local subLbl = Instance.new("TextLabel")
 			subLbl.BackgroundTransparency = 1
 			subLbl.Font = Enum.Font.GothamMedium
-			subLbl.Text = "Loading hive..."
-			subLbl.TextColor3 = Color3.fromRGB(160, 170, 186)
-			subLbl.TextSize = 10
+			subLbl.Text = "Loading..."
+			subLbl.TextColor3 = Color3.fromRGB(164, 174, 190)
+			subLbl.TextSize = 9
+			subLbl.TextTruncate = Enum.TextTruncate.AtEnd
 			subLbl.TextXAlignment = Enum.TextXAlignment.Left
-			subLbl.Position = UDim2.fromOffset(12, 20)
-			subLbl.Size = UDim2.new(1, -82, 0, 14)
+			subLbl.Position = UDim2.fromOffset(9, 17)
+			subLbl.Size = UDim2.new(1, -60, 0, 12)
 			subLbl.ZIndex = 42
 			subLbl.Parent = header
 
 			local refreshBtn = Instance.new("TextButton")
 			refreshBtn.AutoButtonColor = false
-			refreshBtn.BackgroundColor3 = Color3.fromRGB(48, 52, 62)
+			refreshBtn.BackgroundColor3 = color_4
 			refreshBtn.BorderSizePixel = 0
 			refreshBtn.Font = Enum.Font.GothamBold
 			refreshBtn.Text = "↻"
-			refreshBtn.TextColor3 = Color3.fromRGB(224, 230, 238)
-			refreshBtn.TextSize = 14
-			refreshBtn.Position = UDim2.new(1, -64, 0.5, -11)
-			refreshBtn.Size = UDim2.fromOffset(24, 22)
+			refreshBtn.TextColor3 = Color3.fromRGB(228, 234, 242)
+			refreshBtn.TextSize = 12
+			refreshBtn.Position = UDim2.new(1, -48, 0.5, -10)
+			refreshBtn.Size = UDim2.fromOffset(20, 20)
 			refreshBtn.ZIndex = 42
 			refreshBtn.Parent = header
 			local rfCorner = Instance.new("UICorner")
-			rfCorner.CornerRadius = UDim.new(0, 5)
+			rfCorner.CornerRadius = UDim.new(0, 4)
 			rfCorner.Parent = refreshBtn
 
 			local closeBtn = Instance.new("TextButton")
 			closeBtn.AutoButtonColor = false
-			closeBtn.BackgroundColor3 = Color3.fromRGB(64, 52, 56)
+			closeBtn.BackgroundColor3 = Color3.fromRGB(72, 52, 56)
 			closeBtn.BorderSizePixel = 0
 			closeBtn.Font = Enum.Font.GothamBold
 			closeBtn.Text = "✕"
-			closeBtn.TextColor3 = Color3.fromRGB(238, 226, 228)
-			closeBtn.TextSize = 12
-			closeBtn.Position = UDim2.new(1, -34, 0.5, -11)
-			closeBtn.Size = UDim2.fromOffset(24, 22)
+			closeBtn.TextColor3 = Color3.fromRGB(240, 226, 228)
+			closeBtn.TextSize = 10
+			closeBtn.Position = UDim2.new(1, -24, 0.5, -10)
+			closeBtn.Size = UDim2.fromOffset(20, 20)
 			closeBtn.ZIndex = 42
 			closeBtn.Parent = header
 			local clCorner = Instance.new("UICorner")
-			clCorner.CornerRadius = UDim.new(0, 5)
+			clCorner.CornerRadius = UDim.new(0, 4)
 			clCorner.Parent = closeBtn
 
 			closeBtn.MouseButton1Click:Connect(function()
@@ -7992,35 +8118,36 @@ do
 				end)
 			end
 
-			-- Hover / Info bar
 			local defaultInfoText = mode == "sacrifice"
-				and "Click hexes to toggle Sacrifice Slots (Event bees protected)"
-				or (mode == "inspect" and "Hover a hex to inspect • Click a combo below to highlight" or "Hover to inspect • Click any bee hex to select slot")
+				and "Click hexes to toggle Sacrifice (Events locked)"
+				or (mode == "inspect" and "Hover hex • Click combo to highlight" or "Click a bee hex to select slot")
 
 			local infoBar = Instance.new("TextLabel")
 			infoBar.Name = "InfoBar"
-			infoBar.BackgroundColor3 = Color3.fromRGB(29, 32, 38)
+			infoBar.BackgroundColor3 = color_2
+			infoBar.BackgroundTransparency = 0.1
 			infoBar.BorderSizePixel = 0
 			infoBar.Font = Enum.Font.GothamMedium
 			infoBar.Text = defaultInfoText
-			infoBar.TextColor3 = Color3.fromRGB(186, 196, 212)
-			infoBar.TextSize = 10
+			infoBar.TextColor3 = Color3.fromRGB(190, 200, 214)
+			infoBar.TextSize = 9
 			infoBar.TextTruncate = Enum.TextTruncate.AtEnd
-			infoBar.Position = UDim2.fromOffset(0, 38)
-			infoBar.Size = UDim2.new(1, 0, 0, 22)
+			infoBar.Position = UDim2.fromOffset(0, 32)
+			infoBar.Size = UDim2.new(1, 0, 0, 18)
 			infoBar.ZIndex = 41
 			infoBar.Parent = modal
 
-			local footerH = (mode == "sacrifice") and 34 or 0
+			local footerH = (mode == "sacrifice") and 30 or 0
+			local footerRef = nil
+			local chipFrames = {}
 
-			-- Body scroll container
 			local scroll = Instance.new("ScrollingFrame")
 			scroll.Name = "Box"
 			scroll.BackgroundTransparency = 1
 			scroll.BorderSizePixel = 0
-			scroll.Position = UDim2.fromOffset(0, 62)
-			scroll.Size = UDim2.new(1, 0, 1, -(66 + footerH))
-			scroll.ScrollBarThickness = 5
+			scroll.Position = UDim2.fromOffset(0, 51)
+			scroll.Size = UDim2.new(1, 0, 1, -(53 + footerH))
+			scroll.ScrollBarThickness = 4
 			scroll.ScrollBarImageColor3 = Color3.fromRGB(92, 98, 112)
 			scroll.ScrollingDirection = Enum.ScrollingDirection.Y
 			scroll.ZIndex = 41
@@ -8052,27 +8179,28 @@ do
 			if mode == "sacrifice" then
 				local footer = Instance.new("Frame")
 				footer.Name = "SacrificeFooter"
-				footer.BackgroundColor3 = Color3.fromRGB(30, 33, 39)
+				footer.BackgroundColor3 = color_2
 				footer.BorderSizePixel = 0
 				footer.Position = UDim2.new(0, 0, 1, -footerH)
 				footer.Size = UDim2.new(1, 0, 0, footerH)
 				footer.ZIndex = 42
 				footer.Parent = modal
+				footerRef = footer
 
 				local clearBtn = Instance.new("TextButton")
 				clearBtn.AutoButtonColor = false
 				clearBtn.BackgroundColor3 = Color3.fromRGB(72, 54, 58)
 				clearBtn.BorderSizePixel = 0
 				clearBtn.Font = Enum.Font.GothamBold
-				clearBtn.Text = "Clear All"
+				clearBtn.Text = "Clear"
 				clearBtn.TextColor3 = Color3.fromRGB(238, 224, 226)
-				clearBtn.TextSize = 11
-				clearBtn.Position = UDim2.fromOffset(12, 6)
-				clearBtn.Size = UDim2.fromOffset(88, 22)
+				clearBtn.TextSize = 10
+				clearBtn.Position = UDim2.fromOffset(10, 5)
+				clearBtn.Size = UDim2.fromOffset(74, 20)
 				clearBtn.ZIndex = 43
 				clearBtn.Parent = footer
 				local cbc = Instance.new("UICorner")
-				cbc.CornerRadius = UDim.new(0, 5)
+				cbc.CornerRadius = UDim.new(0, 4)
 				cbc.Parent = clearBtn
 
 				local doneBtn = Instance.new("TextButton")
@@ -8082,13 +8210,13 @@ do
 				doneBtn.Font = Enum.Font.GothamBold
 				doneBtn.Text = "Done"
 				doneBtn.TextColor3 = Color3.fromRGB(232, 246, 238)
-				doneBtn.TextSize = 11
-				doneBtn.Position = UDim2.new(1, -100, 0, 6)
-				doneBtn.Size = UDim2.fromOffset(88, 22)
+				doneBtn.TextSize = 10
+				doneBtn.Position = UDim2.new(1, -84, 0, 5)
+				doneBtn.Size = UDim2.fromOffset(74, 20)
 				doneBtn.ZIndex = 43
 				doneBtn.Parent = footer
 				local dbc = Instance.new("UICorner")
-				dbc.CornerRadius = UDim.new(0, 5)
+				dbc.CornerRadius = UDim.new(0, 4)
 				dbc.Parent = doneBtn
 
 				clearBtn.MouseButton1Click:Connect(function()
@@ -8105,23 +8233,55 @@ do
 				end)
 			end
 
+			-- Live Appearance & Theme sync (automatically unbinds on modal close)
+			local function applyModalAppearance(pal)
+				if not pal then return end
+				modal.BackgroundColor3 = pal.bgCol
+				mStroke.Color = pal.strokeCol
+				header.BackgroundColor3 = pal.barCol
+				hMask.BackgroundColor3 = pal.barCol
+				titleLbl.TextColor3 = pal.titleText
+				subLbl.TextColor3 = pal.subText
+				refreshBtn.BackgroundColor3 = pal.btnCol
+				refreshBtn.TextColor3 = pal.titleText
+				infoBar.BackgroundColor3 = pal.rowCol
+				infoBar.BackgroundTransparency = pal.hasBgImage and 0.35 or 0.08
+				if footerRef then
+					footerRef.BackgroundColor3 = pal.rowCol
+					footerRef.BackgroundTransparency = pal.hasBgImage and 0.28 or 0
+				end
+				bgImg.Image = pal.bgImage
+				bgImg.Visible = pal.hasBgImage
+				for _, chip in ipairs(chipFrames) do
+					if chip and chip.Parent then
+						chip.BackgroundColor3 = pal.rowCol
+						chip.BackgroundTransparency = pal.hasBgImage and 0.32 or 0.05
+					end
+				end
+			end
+
+			if uiLook and uiLook.bind then
+				uiLook.bind(modal, applyModalAppearance)
+			end
+
 			renderHive = function()
 				for _, ch in ipairs(scroll:GetChildren()) do
 					ch:Destroy()
 				end
+				table.clear(chipFrames)
 
 				local comboState = readHiveComboState(hive)
 				local honeycombCache = gameApi and gameApi.Cache and gameApi:Cache("Honeycomb") or nil
 				local sacMap = (cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table") and cfg.hivecombos.sacrificeslots or {}
 				local overlay = opts.overlay
 
-				-- Hexagon honeycomb geometry (exact BSS stagger: columns 2 & 4 shifted UP by 0.5 row)
-				local R = 24
-				local colStep = 40
-				local rowStep = 46
-				local staggerY = 23
-				local gridW = 4 * colStep + R * 2
-				local originX = math.floor((modalW - 8 - gridW) * 0.5) + R
+				-- Tight interlocking BSS honeycomb geometry (ZERO gap; even cols 2 & 4 UP by 17px)
+				local R = 20
+				local colStep = 30
+				local rowStep = 34
+				local staggerY = 17
+				local gridW = 4 * colStep + R * 2 -- 160 px
+				local originX = math.floor((modalW - 6 - gridW) * 0.5) + R
 
 				local maxRow = 5
 				local beeCount = 0
@@ -8143,41 +8303,24 @@ do
 					end
 				end
 
-				local topPad = 38
-				local gridH = (maxRow - 1) * rowStep + 42 + staggerY
+				local topPad = 14
+				local gridH = (maxRow - 1) * rowStep + 34 + staggerY
 				local baseBottomY = topPad + gridH
 
-				-- Subtle honeycomb backdrop matching BSS hive frame
-				local hiveFrame = Instance.new("Frame")
-				hiveFrame.Name = "HiveBackdrop"
-				hiveFrame.BackgroundColor3 = Color3.fromRGB(30, 32, 38)
-				hiveFrame.BorderSizePixel = 0
-				hiveFrame.Position = UDim2.fromOffset(originX - R - 14, topPad - 24)
-				hiveFrame.Size = UDim2.fromOffset(gridW + 28, gridH + 34)
-				hiveFrame.ZIndex = 41
-				hiveFrame.Parent = scroll
-				local hfCorner = Instance.new("UICorner")
-				hfCorner.CornerRadius = UDim.new(0, 14)
-				hfCorner.Parent = hiveFrame
-				local hfStroke = Instance.new("UIStroke")
-				hfStroke.Color = Color3.fromRGB(76, 66, 46)
-				hfStroke.Thickness = 1.5
-				hfStroke.Parent = hiveFrame
-
-				local baseBar = Instance.new("Frame")
-				baseBar.BackgroundColor3 = Color3.fromRGB(88, 72, 42)
-				baseBar.BorderSizePixel = 0
-				baseBar.Position = UDim2.fromOffset(originX - R - 18, baseBottomY + 8)
-				baseBar.Size = UDim2.fromOffset(gridW + 36, 5)
-				baseBar.ZIndex = 42
-				baseBar.Parent = scroll
-				local bbCorner = Instance.new("UICorner")
-				bbCorner.CornerRadius = UDim.new(0, 3)
-				bbCorner.Parent = baseBar
+				-- Auto-size modal height cleanly to fit the hive compactly
+				local idealH = math.clamp(baseBottomY + 72 + footerH + (#comboState.combos > 0 and math.min(#comboState.combos, 4) * 20 + 18 or 8), 320, math.floor(vp.Y * 0.86))
+				modal.Size = UDim2.fromOffset(modalW, idealH)
 
 				local cellVisuals = {}
 				local activeHighlightCombo = nil
+				local overlayCellSet = {}
+				if overlay and type(overlay.cells) == "table" then
+					for ock in pairs(overlay.cells) do
+						overlayCellSet[ock] = true
+					end
+				end
 
+				-- Pass 1: Render interlocking hexagonal cells (outer dark line + gold/honey rim + Backplate fill + face + badges)
 				for c = 1, 5 do
 					for r = 1, maxRow do
 						local ck = c .. "," .. r
@@ -8185,7 +8328,7 @@ do
 						if cd then
 							local cell = cd.cell
 							local cx = originX + (c - 1) * colStep
-							local cy = topPad + staggerY + (maxRow - r) * rowStep - ((c % 2 == 0) and staggerY or 0) + 18
+							local cy = topPad + staggerY + (maxRow - r) * rowStep - ((c % 2 == 0) and staggerY or 0) + 17
 
 							local comboRec = comboState.cellCombos[ck]
 							local isGifted = cd.hasFace and (cell:FindFirstChild("GiftedCell") ~= nil)
@@ -8193,25 +8336,29 @@ do
 							local isSacrifice = sacMap[ck] == true
 							local ovCell = overlay and overlay.cells and overlay.cells[ck] or nil
 
+							-- Outer black cell silhouette (exact tile size 20x34)
+							local darkParts = addHexRects(scroll, cx, cy, 20, 34, Color3.fromRGB(22, 18, 14), 42)
+
 							if not cd.hasFace then
-								local outerCol = ovCell and (overlay.color or Color3.fromRGB(92, 174, 230))
-									or (isSacrifice and Color3.fromRGB(230, 162, 76))
-									or Color3.fromRGB(68, 60, 44)
-								local outerParts = addHexLayer(scroll, cx, cy, R, outerCol, 42)
-								addHexLayer(scroll, cx, cy, R - 3, Color3.fromRGB(27, 29, 34), 43)
+								local rimParts = addHexRects(scroll, cx, cy, 19, 32, Color3.fromRGB(82, 70, 48), 43)
+								local fillParts = addHexRects(scroll, cx, cy, 15, 26, Color3.fromRGB(34, 34, 38), 44)
 								local hit = Instance.new("TextButton")
 								hit.AutoButtonColor = false
 								hit.BackgroundTransparency = 1
 								hit.Text = ""
 								hit.AnchorPoint = Vector2.new(0.5, 0.5)
 								hit.Position = UDim2.fromOffset(cx, cy)
-								hit.Size = UDim2.fromOffset(36, 32)
+								hit.Size = UDim2.fromOffset(26, 26)
 								hit.ZIndex = 46
 								hit.Parent = scroll
 								hit.MouseEnter:Connect(function()
-									infoBar.Text = string.format("[%d,%d] Empty Unlocked Cell%s", c, r, ovCell and (" • Needs: " .. tostring(ovCell.bee)) or "")
+									infoBar.Text = string.format("[%d,%d] Empty Cell%s", c, r, ovCell and (" • Need: " .. tostring(ovCell.bee)) or "")
 								end)
-								cellVisuals[ck] = { combo = nil, dimTargets = outerParts }
+								local dt = {}
+								for _, p in ipairs(darkParts) do table.insert(dt, p) end
+								for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								for _, p in ipairs(fillParts) do table.insert(dt, p) end
+								cellVisuals[ck] = { combo = nil, dimTargets = dt, cx = cx, cy = cy }
 							else
 								local rawType = (cell:FindFirstChild("CellType") and cell.CellType.Value) or "BasicBee"
 								local beeBaseName = string.gsub(rawType, "Bee$", "")
@@ -8220,26 +8367,13 @@ do
 								local isMythic = MYTHIC_BEES[beeBaseName] == true
 								local backCol = (cell:FindFirstChild("Backplate") and cell.Backplate.Color) or Color3.fromRGB(58, 58, 64)
 
-								-- Outer hexagon border priority: Overlay > Sacrifice (in sacrifice mode) > Live Hive Combo > Selected > Gifted > Default honey rim
-								local outerColor = (ovCell and (overlay.color or Color3.fromRGB(92, 174, 230)))
-									or (mode == "sacrifice" and isSacrifice and Color3.fromRGB(232, 162, 74))
-									or (comboRec and comboRec.color)
-									or (isSacrifice and Color3.fromRGB(232, 162, 74))
-									or (isSelected and Color3.fromRGB(110, 178, 245))
-									or (isGifted and Color3.fromRGB(238, 198, 52))
-									or Color3.fromRGB(88, 76, 52)
+								-- Honeycomb rim matches reference image: rich gold for Gifted, warm honey for normal
+								local rimCol = isSelected and Color3.fromRGB(110, 182, 248)
+									or (isGifted and Color3.fromRGB(248, 202, 24))
+									or Color3.fromRGB(166, 132, 60)
 
-								local outerParts = addHexLayer(scroll, cx, cy, R, outerColor, 42)
-								local midParts = nil
-								local innerRadius = R - 4
-
-								if (comboRec or ovCell or isSacrifice) and (isSelected or isGifted) then
-									local midColor = isSelected and Color3.fromRGB(240, 246, 255) or Color3.fromRGB(244, 206, 58)
-									midParts = addHexLayer(scroll, cx, cy, R - 4, midColor, 43)
-									innerRadius = R - 6
-								end
-
-								local innerParts = addHexLayer(scroll, cx, cy, innerRadius, backCol, 44)
+								local rimParts = addHexRects(scroll, cx, cy, 19, 32, rimCol, 43)
+								local fillParts = addHexRects(scroll, cx, cy, 15, 26, backCol, 44)
 
 								local faceImg = ""
 								if beeModels then
@@ -8256,7 +8390,7 @@ do
 								btn.BackgroundTransparency = 1
 								btn.AnchorPoint = Vector2.new(0.5, 0.5)
 								btn.Position = UDim2.fromOffset(cx, cy)
-								btn.Size = UDim2.fromOffset(26, 26)
+								btn.Size = UDim2.fromOffset(20, 20)
 								btn.Image = faceImg
 								if team ~= "Skip" then
 									btn.ImageColor3 = TEAM_COLORS[team or "None"]
@@ -8264,6 +8398,7 @@ do
 								btn.ZIndex = 45
 								btn.Parent = scroll
 
+								-- Level + Mutation (kept intact!)
 								local lvlText, lvlColor, isRadioactive = "1", Color3.new(1, 1, 1), false
 								for _, child in ipairs(cell:GetChildren()) do
 									if child.Name == "LevelPart" and child:FindFirstChild("SurfaceGui") then
@@ -8293,43 +8428,47 @@ do
 								lvlLbl.Font = Enum.Font.GothamBold
 								lvlLbl.Text = lvlText
 								lvlLbl.TextColor3 = lvlColor
-								lvlLbl.TextSize = 10
-								lvlLbl.TextStrokeTransparency = 0.15
+								lvlLbl.TextSize = 8
+								lvlLbl.TextStrokeTransparency = 0.1
 								lvlLbl.TextXAlignment = Enum.TextXAlignment.Left
 								lvlLbl.TextYAlignment = Enum.TextYAlignment.Bottom
 								lvlLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 								lvlLbl.Position = UDim2.fromOffset(cx - 5, cy + 7)
-								lvlLbl.Size = UDim2.fromOffset(18, 14)
+								lvlLbl.Size = UDim2.fromOffset(14, 11)
 								lvlLbl.ZIndex = 46
 								lvlLbl.Parent = scroll
 
+								-- Gifted star at TOP-RIGHT (matching exact BSS hive preview style!)
 								if isGifted then
 									local starLbl = Instance.new("TextLabel")
 									starLbl.BackgroundTransparency = 1
 									starLbl.Font = Enum.Font.GothamBold
 									starLbl.Text = "★"
-									starLbl.TextColor3 = Color3.fromRGB(255, 226, 56)
+									starLbl.TextColor3 = Color3.fromRGB(255, 224, 48)
 									starLbl.TextSize = 11
-									starLbl.TextStrokeTransparency = 0.2
+									starLbl.TextStrokeColor3 = Color3.fromRGB(48, 32, 6)
+									starLbl.TextStrokeTransparency = 0.1
 									starLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-									starLbl.Position = UDim2.fromOffset(cx - 8, cy - 8)
+									starLbl.Position = UDim2.fromOffset(cx + 10, cy - 8)
 									starLbl.Size = UDim2.fromOffset(12, 12)
-									starLbl.ZIndex = 46
+									starLbl.ZIndex = 50
 									starLbl.Parent = scroll
 								end
 
+								-- Mutation / Radioactive badge kept on left side (no collision with star!)
 								if isRadioactive or hasMutation then
 									local mutLbl = Instance.new("TextLabel")
 									mutLbl.BackgroundTransparency = 1
 									mutLbl.Font = Enum.Font.GothamBold
 									mutLbl.Text = isRadioactive and "☢" or "•"
-									mutLbl.TextColor3 = isRadioactive and Color3.fromRGB(145, 240, 120) or Color3.fromRGB(160, 232, 150)
-									mutLbl.TextSize = isRadioactive and 9 or 13
-									mutLbl.TextStrokeTransparency = 0.2
+									mutLbl.TextColor3 = Color3.fromRGB(128, 236, 92)
+									mutLbl.TextSize = isRadioactive and 9 or 12
+									mutLbl.TextStrokeColor3 = Color3.fromRGB(16, 22, 14)
+									mutLbl.TextStrokeTransparency = 0.05
 									mutLbl.AnchorPoint = Vector2.new(0.5, 0.5)
-									mutLbl.Position = UDim2.fromOffset(cx + 8, cy - 8)
+									mutLbl.Position = UDim2.fromOffset(cx - 10, cy - 6)
 									mutLbl.Size = UDim2.fromOffset(12, 12)
-									mutLbl.ZIndex = 46
+									mutLbl.ZIndex = 50
 									mutLbl.Parent = scroll
 								end
 
@@ -8337,17 +8476,17 @@ do
 									local pill = Instance.new("TextLabel")
 									pill.BorderSizePixel = 0
 									pill.Font = Enum.Font.GothamBold
-									pill.TextSize = 8
+									pill.TextSize = 7
 									pill.AnchorPoint = Vector2.new(0.5, 0.5)
-									pill.Position = UDim2.fromOffset(cx + 4, cy + 10)
-									pill.Size = UDim2.fromOffset(ovCell and 32 or 22, 11)
-									pill.ZIndex = 47
+									pill.Position = UDim2.fromOffset(cx + 4, cy + 8)
+									pill.Size = UDim2.fromOffset(ovCell and 26 or 18, 9)
+									pill.ZIndex = 51
 									if ovCell then
 										pill.BackgroundColor3 = ovCell.matched and Color3.fromRGB(48, 102, 70) or Color3.fromRGB(58, 78, 118)
 										pill.TextColor3 = Color3.fromRGB(240, 246, 255)
-										pill.Text = string.sub(tostring(ovCell.bee or "?"), 1, 5)
+										pill.Text = string.sub(tostring(ovCell.bee or "?"), 1, 4)
 									elseif isSacrifice then
-										pill.BackgroundColor3 = Color3.fromRGB(146, 94, 34)
+										pill.BackgroundColor3 = Color3.fromRGB(156, 98, 32)
 										pill.TextColor3 = Color3.fromRGB(255, 244, 224)
 										pill.Text = "SAC"
 									else
@@ -8357,19 +8496,18 @@ do
 									end
 									pill.Parent = scroll
 									local sc = Instance.new("UICorner")
-									sc.CornerRadius = UDim.new(0, 3)
+									sc.CornerRadius = UDim.new(0, 2)
 									sc.Parent = pill
 								end
 
 								local hoverDesc = string.format(
-									"[%d,%d] %s%s Bee (L%s)%s%s%s",
+									"[%d,%d] %s%s (L%s)%s%s",
 									c, r,
-									isGifted and "Gifted " or "",
+									isGifted and "★" or "",
 									beeBaseName,
 									tostring(lvlText),
 									isSacrifice and " [SAC]" or "",
-									ovCell and (" • Need: " .. tostring(ovCell.bee)) or "",
-									comboRec and (" • " .. comboRec.name) or ""
+									comboRec and (" • " .. comboRec.name) or (ovCell and (" • Need:" .. tostring(ovCell.bee)) or "")
 								)
 
 								btn.MouseEnter:Connect(function()
@@ -8383,7 +8521,7 @@ do
 										modal:Destroy()
 									elseif mode == "sacrifice" then
 										if isEvent then
-											infoBar.Text = string.format("Blocked [%d,%d]: Event Bee (%s) cannot be sacrificed!", c, r, beeBaseName)
+											infoBar.Text = string.format("Blocked [%d,%d]: Event (%s) locked!", c, r, beeBaseName)
 											return
 										end
 										local st = getSacrificeTable()
@@ -8392,11 +8530,11 @@ do
 											if next(st) == nil then
 												cfg.hivecombos.sacrificeslots = false
 											end
-											infoBar.Text = string.format("Removed [%d,%d] from Sacrifice Slots (%d left)", c, r, countSacrificeSlots())
+											infoBar.Text = string.format("Removed [%d,%d] (%d sac)", c, r, countSacrificeSlots())
 										else
 											st[ck] = true
-											local warnStr = (isMythic and " [WARN: Mythic!]" or "") .. (isGifted and " [WARN: Gifted!]" or "")
-											infoBar.Text = string.format("Added [%d,%d] %s Bee%s (%d total)", c, r, beeBaseName, warnStr, countSacrificeSlots())
+											local warnStr = (isMythic and " [Mythic!]" or "") .. (isGifted and " [Gifted!]" or "")
+											infoBar.Text = string.format("Added [%d,%d] %s%s (%d)", c, r, beeBaseName, warnStr, countSacrificeSlots())
 										end
 										saveConfig()
 										if opts.onChanged then pcall(opts.onChanged) end
@@ -8406,15 +8544,25 @@ do
 									end
 								end)
 
-								local dimTargets = { btn }
-								for _, p in ipairs(outerParts) do table.insert(dimTargets, p) end
-								if midParts then
-									for _, p in ipairs(midParts) do table.insert(dimTargets, p) end
-								end
-								for _, p in ipairs(innerParts) do table.insert(dimTargets, p) end
-								cellVisuals[ck] = { combo = comboRec, dimTargets = dimTargets, btn = btn }
+								local dt = { btn }
+								for _, p in ipairs(darkParts) do table.insert(dt, p) end
+								for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								for _, p in ipairs(fillParts) do table.insert(dt, p) end
+								cellVisuals[ck] = { combo = comboRec, dimTargets = dt, cx = cx, cy = cy, c = c, r = r }
 							end
 						end
+					end
+				end
+
+				-- Pass 2: Draw TRUE continuous outer-perimeter Hive Combo ribbons (Z = 47..48)
+				for ck, vis in pairs(cellVisuals) do
+					if vis.combo and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, vis.combo.cellSet, vis.combo.color, 47, vis.dimTargets)
+					end
+					if mode == "sacrifice" and sacMap[ck] and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, sacMap, Color3.fromRGB(238, 168, 72), 49, nil)
+					elseif overlayCellSet[ck] and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, overlayCellSet, overlay.color or Color3.fromRGB(92, 174, 230), 49, nil)
 					end
 				end
 
@@ -8424,36 +8572,24 @@ do
 					if state.hiveCombos and state.hiveCombos.countDoable then
 						local okD, nDoable = pcall(state.hiveCombos.countDoable)
 						if okD and type(nDoable) == "number" then
-							doableTxt = " • Fits " .. tostring(nDoable) .. " undiscovered"
+							doableTxt = " • " .. tostring(nDoable) .. " doable"
 						end
 					end
 					subLbl.Text = string.format(
-						"Sacrifice: %d slots%s • %d/%d (%s)",
+						"Sac: %d%s • %d/%d (%s)",
 						countSacrificeSlots(), doableTxt, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
 					)
 				else
 					subLbl.Text = string.format(
-						"%d/%d Bees • %d Active • %d/%d (%s)",
-						beeCount, unlockedCount, comboState.activeCount, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
+						"%d Bees • %d Active • %d/%d (%s)",
+						beeCount, comboState.activeCount, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
 					)
 				end
 
-				-- Active Hive Combos Legend below the hive
-				local legendY = baseBottomY + 22
+				-- Compact Active Hive Combos legend below hive
+				local legendY = baseBottomY + 8
+				local pal = uiLook and uiLook.getPalette and uiLook.getPalette() or nil
 				if #comboState.combos > 0 then
-					local legTitle = Instance.new("TextLabel")
-					legTitle.BackgroundTransparency = 1
-					legTitle.Font = Enum.Font.GothamBold
-					legTitle.Text = "Active Hive Combos (click to highlight):"
-					legTitle.TextColor3 = Color3.fromRGB(178, 188, 204)
-					legTitle.TextSize = 11
-					legTitle.TextXAlignment = Enum.TextXAlignment.Left
-					legTitle.Position = UDim2.fromOffset(14, legendY)
-					legTitle.Size = UDim2.new(1, -28, 0, 16)
-					legTitle.ZIndex = 42
-					legTitle.Parent = scroll
-					legendY += 20
-
 					local function applyComboHighlight(targetCombo)
 						activeHighlightCombo = (activeHighlightCombo == targetCombo) and nil or targetCombo
 						for _, vis in pairs(cellVisuals) do
@@ -8477,45 +8613,47 @@ do
 					for _, cRec in ipairs(comboState.combos) do
 						local chip = Instance.new("TextButton")
 						chip.AutoButtonColor = false
-						chip.BackgroundColor3 = Color3.fromRGB(33, 36, 43)
+						chip.BackgroundColor3 = pal and pal.rowCol or color_2
+						chip.BackgroundTransparency = (pal and pal.hasBgImage) and 0.32 or 0.05
 						chip.BorderSizePixel = 0
 						chip.Text = ""
-						chip.Position = UDim2.fromOffset(14, legendY)
-						chip.Size = UDim2.new(1, -28, 0, 22)
+						chip.Position = UDim2.fromOffset(8, legendY)
+						chip.Size = UDim2.new(1, -18, 0, 18)
 						chip.ZIndex = 42
 						chip.Parent = scroll
+						table.insert(chipFrames, chip)
 
 						local cc = Instance.new("UICorner")
-						cc.CornerRadius = UDim.new(0, 5)
+						cc.CornerRadius = UDim.new(0, 4)
 						cc.Parent = chip
 
 						local cs = Instance.new("UIStroke")
 						cs.Color = cRec.color
-						cs.Thickness = 1.2
+						cs.Thickness = 1
 						cs.Transparency = 0.25
 						cs.Parent = chip
 
 						local swatch = Instance.new("Frame")
 						swatch.BackgroundColor3 = cRec.color
 						swatch.BorderSizePixel = 0
-						swatch.Position = UDim2.fromOffset(7, 5)
-						swatch.Size = UDim2.fromOffset(12, 12)
+						swatch.Position = UDim2.fromOffset(5, 4)
+						swatch.Size = UDim2.fromOffset(10, 10)
 						swatch.ZIndex = 43
 						swatch.Parent = chip
 						local swc = Instance.new("UICorner")
-						swc.CornerRadius = UDim.new(0, 3)
+						swc.CornerRadius = UDim.new(0, 2)
 						swc.Parent = swatch
 
 						local cLbl = Instance.new("TextLabel")
 						cLbl.BackgroundTransparency = 1
 						cLbl.Font = Enum.Font.GothamMedium
-						cLbl.Text = string.format("%s (%d)%s", cRec.name, #cRec.cells, (cRec.buff ~= "" and (" — " .. cRec.buff) or ""))
+						cLbl.Text = string.format("%s (%d)", cRec.name, #cRec.cells)
 						cLbl.TextColor3 = Color3.fromRGB(224, 230, 240)
-						cLbl.TextSize = 10
+						cLbl.TextSize = 9
 						cLbl.TextXAlignment = Enum.TextXAlignment.Left
 						cLbl.TextTruncate = Enum.TextTruncate.AtEnd
-						cLbl.Position = UDim2.fromOffset(25, 0)
-						cLbl.Size = UDim2.new(1, -32, 1, 0)
+						cLbl.Position = UDim2.fromOffset(20, 0)
+						cLbl.Size = UDim2.new(1, -24, 1, 0)
 						cLbl.ZIndex = 43
 						cLbl.Parent = chip
 
@@ -8523,23 +8661,11 @@ do
 							applyComboHighlight(cRec)
 						end)
 
-						legendY += 26
+						legendY += 20
 					end
-				else
-					local noComboLbl = Instance.new("TextLabel")
-					noComboLbl.BackgroundTransparency = 1
-					noComboLbl.Font = Enum.Font.GothamMedium
-					noComboLbl.Text = "No active Hive Combos detected on your hive."
-					noComboLbl.TextColor3 = Color3.fromRGB(132, 142, 158)
-					noComboLbl.TextSize = 10
-					noComboLbl.Position = UDim2.fromOffset(14, legendY)
-					noComboLbl.Size = UDim2.new(1, -28, 0, 16)
-					noComboLbl.ZIndex = 42
-					noComboLbl.Parent = scroll
-					legendY += 20
 				end
 
-				scroll.CanvasSize = UDim2.fromOffset(0, legendY + 10)
+				scroll.CanvasSize = UDim2.fromOffset(0, legendY + 6)
 			end
 
 			refreshBtn.MouseButton1Click:Connect(renderHive)
