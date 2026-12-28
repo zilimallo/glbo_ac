@@ -203,6 +203,12 @@ local cfg = {
 		oldtool = false,
 		planters = false,
 		tokens = true,
+		stickers = true,
+		stickersources = false,
+		stickerextremelyrare = false,
+		stickerplanter = false,
+		stickermaxmins = 20,
+		stickerpriority = "After Normal Tasks",
 		allowedplanters = false,
 		feedbees = false,
 		levelbees = false,
@@ -16025,6 +16031,37 @@ which bees and get all 3 targets if
 
 				questSettingsFolder.AddSwitch("Farm Ability / Item Tokens", nil, "autoquest", "tokens")
 				questSettingsFolder.Toggle(true, true)
+
+				local stickerQuestFolder = quests.AddFolder("Sticker Quests")
+				stickerQuestFolder.AddSwitch("Auto Sticker Quests", nil, "autoquest", "stickers", {
+					Tooltip = "Dynamically resolves Obtain To Give & Sticker quests\nusing live StickerTypes.DescSources data",
+				})
+				stickerQuestFolder.AddDropdown("Sticker Sources", {
+					"Leaves",
+					"Hidden Stickers",
+					"Tools",
+					"Mobs",
+					"Bees",
+				}, nil, nil, "autoquest", "stickersources", {
+					Multiple = true,
+					Width = 250,
+					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Leave empty for all default safe sources)",
+				})
+				stickerQuestFolder.AddSwitch("Allow Extremely Rare+", nil, "autoquest", "stickerextremelyrare", {
+					Tooltip = "OFF (recommended): skips Extremely Rare / Nearly Impossible\nsticker sources so Auto Quest never gets stuck for hours",
+				})
+				stickerQuestFolder.AddSwitch("Allow Sticker Planter", nil, "autoquest", "stickerplanter", {
+					Tooltip = "OFF (recommended): prevents Auto Quest from planting\nSticker Planter (long growth / may conflict with Nectar)",
+				})
+				stickerQuestFolder.AddSlider("Max Sticker Farm Time (mins)", nil, 0, 120, "autoquest", "stickermaxmins", {
+					Left = true,
+					Tooltip = "Max minutes to farm one sticker before pausing it\nand moving to other quests/farming (0 = unlimited)",
+				})
+				stickerQuestFolder.AddDropdown("Sticker Priority", {
+					"After Normal Tasks",
+					"Before Normal Tasks",
+				}, nil, nil, "autoquest", "stickerpriority", { Width = 250 })
+				stickerQuestFolder.Toggle(true, true)
 
 				if state.beesmas then
 					mainQuestFolder.AddSwitch("Auto Bee Bear", nil, "autoquest", "beebear")

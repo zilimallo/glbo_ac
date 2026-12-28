@@ -1718,7 +1718,13 @@ if BlenderCommand then
 				end
 			end
 
-			if cfg.toys.hiddenstickers then
+			local questNeedsHidden = cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and questData.stickerSynergy.needHidden
+			if cfg.toys.hiddenstickers or questNeedsHidden then
+				if questNeedsHidden and workspace:FindFirstChild("HiddenStickers") then
+					for _, child in ipairs(workspace.HiddenStickers:GetChildren()) do
+						tracked.stickers[child] = true
+					end
+				end
 				local b26s = state.beesmas26
 				local nowS = os.clock()
 				local closestSticker = nil

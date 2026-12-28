@@ -963,6 +963,24 @@
 							end
 						end
 					end
+					-- Optional Auto Quest Sticker Planter (only when user explicitly enables Allow Sticker Planter)
+					if cfg.autoquest.stickers and cfg.autoquest.stickerplanter and questData and questData.stickerSynergy and type(questData.stickerSynergy.planterReqs) == "table" and #questData.stickerSynergy.planterReqs > 0 then
+						if #tracked.planters < 3 and not findPlanter("Sticker Planter") and inventory.planters["Sticker Planter"] then
+							for _, req in ipairs(questData.stickerSynergy.planterReqs) do
+								local pickedPlanter, fieldName = nil, nil
+								if req.fields and #req.fields > 0 then
+									pickedPlanter, fieldName = pickPlanterField(req.fields, "Sticker Planter")
+								end
+								if not pickedPlanter then
+									pickedPlanter, fieldName = pickPlanterField(nil, "Sticker Planter")
+								end
+								if pickedPlanter and fieldName then
+									plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker))
+									break
+								end
+							end
+						end
+					end
 				end
 
 				if cfg.planters.method == "Nectar" then

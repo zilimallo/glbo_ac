@@ -511,9 +511,25 @@ do
 			return avoid or loot or opts.skipoverlap or not (autofarm.farmballoons2 or autofarm.farmmarks) or questTasks:check(entry.Position)
 		end
 
-		-- 1) token links
+		-- 1) dropped Sticker / Rainbow tokens (highest priority so rare stickers never despawn) + token links
 		local strictRange = xflame or opts.strictRange or (opts.ignorefield and opts.range ~= nil)
 		local bestEntry, bestScore
+		for _, fieldTable in ipairs(fields) do
+			for _, entry in pairs(fieldTable.priotokenloot) do
+				if entry.Rainbow and usable(entry, strictRange) then
+					if scan then mark(entry, true) end
+					local sc = scoreToken(entry, flatDistanceSq(entry.Position, root))
+					if not bestEntry or sc < bestScore then
+						bestEntry, bestScore = entry, sc
+					end
+				end
+			end
+		end
+
+		if bestEntry then
+			return bestEntry
+		end
+
 		for _, fieldTable in ipairs(fields) do
 			for _, entry in pairs(fieldTable.tokenlink) do
 				if usable(entry, strictRange) then

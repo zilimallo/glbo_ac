@@ -1,3 +1,5 @@
+		-- @include src/quests/sticker_quests.lua
+
 		questData = {
 			bond = {
 				10,
@@ -484,6 +486,10 @@
 				end
 				questData.needLeaves = false
 				questData.leafFields = nil
+				questData.stickerSynergy = nil
+				if stickerQuests then
+					stickerQuests.clearActiveTimer()
+				end
 			else
 				local data = {}
 				local data2 = {}
@@ -501,6 +507,7 @@
 					end
 					questData.needLeaves = false
 					questData.leafFields = {}
+					questData.stickerSynergy = { needHidden = false, leafFields = {}, planterReqs = {} }
 
 					-- Build runtime item icon table once from EggTypes so rare/event item tokens also resolve
 					if not questData.dynamicItemIcons then
@@ -740,6 +747,25 @@
 												v140.Type = "Items"
 											end
 
+											if not v140.Type and autoquest.stickers and stickerQuests then
+												local sDesc = v139.Description
+												if type(sDesc) ~= "string" then
+													sDesc = secureCall(sDesc, v134)
+												end
+												if type(sDesc) == "string" then
+													local sqPlan = stickerQuests.resolveTask(v139, sDesc, v136.Name, v134, questData.stickerSynergy)
+													if sqPlan then
+														table.insert(data, {
+															Type = "Sticker",
+															StickerPlan = sqPlan,
+															Title = v136.Name,
+															Description = sDesc,
+															Theme = v136.Theme,
+														})
+													end
+												end
+											end
+
 											if v140.Type then
 												local description = v139.Description
 
@@ -776,6 +802,17 @@
 																v140.Type2 = "Field"
 															end
 															table.insert(data, v140)
+														elseif autoquest.stickers and stickerQuests then
+															local sqPlan = stickerQuests.resolveTask(v139, description, v136.Name, v134, questData.stickerSynergy)
+															if sqPlan then
+																table.insert(data, {
+																	Type = "Sticker",
+																	StickerPlan = sqPlan,
+																	Title = v136.Name,
+																	Description = description,
+																	Theme = v136.Theme,
+																})
+															end
 														end
 													elseif v140.Type == "Farm" or v140.Type == "Goo" then
 														if not (not v139.Zone or not availableFields[v139.Zone]) then
@@ -829,6 +866,14 @@
 								end
 							end
 						end
+					end
+
+					if questData.stickerSynergy and questData.stickerSynergy.leafFields and next(questData.stickerSynergy.leafFields) ~= nil then
+						questData.needLeaves = true
+						for lf in pairs(questData.stickerSynergy.leafFields) do
+							questData.leafFields[lf] = true
+						end
+						watchFlowers(true)
 					end
 
 					questData.time = os.clock()
@@ -1614,8 +1659,27 @@
 						end
 					end
 
+					local activeStickerNeedsTool = nil
+					if autoquest.stickers and not tool_ then
+						local hasNormalData = false
+						for _, dItem in ipairs(data) do
+							if dItem.Type ~= "Sticker" then
+								hasNormalData = true
+								break
+							end
+						end
+						if autoquest.stickerpriority == "Before Normal Tasks" or not hasNormalData then
+							for _, dItem in ipairs(data) do
+								if dItem.Type == "Sticker" and dItem.StickerPlan and dItem.StickerPlan.kind == "Tools" and dItem.StickerPlan.tool then
+									activeStickerNeedsTool = dItem.StickerPlan.tool
+									break
+								end
+							end
+						end
+					end
+
 					local restoreTool = nil
-					if not tool_ then
+					if not tool_ and not activeStickerNeedsTool then
 						if autoquest.defaulttool and autoquest.defaulttool ~= "" and autoquest.defaulttool ~= "None" then
 							if autoquest.tools or autoquest.oldtool then
 								restoreTool = autoquest.defaulttool
@@ -1714,7 +1778,9 @@
 					local v136 = 0
 					local v137 = 0
 
-					if v134.Type == "Duped" then
+					if v134.Type == "Sticker" then
+						v136 += (autoquest.stickerpriority == "Before Normal Tasks") and 20 or -12
+					elseif v134.Type == "Duped" then
 						v136 += 10
 					elseif v134.Type2 ~= "Field" then
 						if v134.Type2 == "Color" then
@@ -1724,7 +1790,9 @@
 						v136 += 2
 					end
 
-					if v135.Type == "Duped" then
+					if v135.Type == "Sticker" then
+						v137 += (autoquest.stickerpriority == "Before Normal Tasks") and 20 or -12
+					elseif v135.Type == "Duped" then
 						v137 += 10
 					elseif v135.Type2 ~= "Field" then
 						if v135.Type2 == "Color" then
@@ -1768,7 +1836,147 @@
 					end
 				end
 
+				local function isQuestFieldSafe(fn)
+					return fn and availableFields[fn]
+						and (fn ~= "Stump Field" or mobCooldown(monsterSpawners.StumpSnail))
+						and (fn ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab))
+						and (fn ~= "Mountain Top Field" or not tracked.mondo)
+				end
+
+				local function equipStickerTool(toolName, statusLabel)
+					local equippedNow = gameApi:Cache("EquippedCollector")
+					if localPlayer.Character:FindFirstChild(toolName) or equippedNow == toolName then
+						return true
+					end
+					if not table.find(gameApi:Cache().Collectors or {}, toolName) then
+						return false
+					end
+					if not autoquest.oldtool then
+						local curEq = equippedNow
+						local curIdx = curEq and table.find(questData.tools, curEq) or nil
+						if curEq and (not curIdx or curIdx > 14) then
+							autoquest.oldtool = curEq
+							saveConfig()
+						end
+					end
+					local shopName, shopPos = nil, nil
+					for _, child in ipairs(workspace.Shops:GetChildren()) do
+						local items = child:FindFirstChild("Items")
+						if items and items:FindFirstChild(toolName) then
+							shopName = child.Name
+							shopPos = locations[shopName == "MasterRoomShop" and "Ace" or shopName]
+							if not shopPos then
+								local plat = child:FindFirstChild("Platform") or child:FindFirstChild("Shop")
+								if plat and plat:IsA("BasePart") then
+									shopPos = plat.Position
+								else
+									local okPiv, piv = pcall(function() return child:GetPivot().Position end)
+									if okPiv then shopPos = piv end
+								end
+							end
+							break
+						end
+					end
+					if not shopName or (not shopPos and shopName ~= "GummyBearShop") then
+						return false
+					end
+					questData:Status("Auto Quest: Equipping", toolName, "(" .. tostring(statusLabel) .. ")")
+					local ok = nil
+					for i = 1, 4 do
+						ok = ok or pcall(function()
+							if shopName ~= "GummyBearShop" then
+								goTo(shopPos, shopName)
+							else
+								handlers["Glue Dispenser"](locations.GummyBearShop)
+							end
+						end)
+					end
+					if not ok then
+						return false
+					end
+					task.wait(0.25)
+					gameApi:Event("ItemPackageEvent", "Equip", { Type = toolName, Category = "Collector" })
+					gameApi:CacheUpdate()
+					if shopName == "GummyBearShop" then
+						task.wait(0.5)
+						getHumanoid().Health = 0
+						localPlayer.CharacterAdded:Wait()
+						task.wait(1)
+					end
+					return true
+				end
+
 				for _, v134 in ipairs(data) do
+					if v134.Type ~= "Sticker" and stickerQuests then
+						stickerQuests.clearActiveTimer()
+					end
+					if v134.Type == "Sticker" and v134.StickerPlan then
+						local plan = v134.StickerPlan
+						if stickerQuests and stickerQuests.tickActiveTimer(plan.key, plan.sticker) then
+							continue
+						end
+						local targetField = nil
+						if plan.fields and #plan.fields > 0 then
+							for _, cf in ipairs(plan.fields) do
+								if cf == currentFieldName and isQuestFieldSafe(cf) then
+									targetField = cf
+									break
+								end
+							end
+							if not targetField then
+								for _, cf in ipairs(plan.fields) do
+									if isQuestFieldSafe(cf) then
+										targetField = cf
+										break
+									end
+								end
+							end
+						elseif plan.field and isQuestFieldSafe(plan.field) then
+							targetField = plan.field
+						end
+						if not targetField then
+							local fallbacks = { cfg.autofarm.field1, autoquest.bestbluefield, autoquest.bestredfield, autoquest.bestwhitefield, "Sunflower Field", "Dandelion Field", "Clover Field" }
+							for _, cf in ipairs(fallbacks) do
+								if isQuestFieldSafe(cf) then
+									targetField = cf
+									break
+								end
+							end
+						end
+						if not targetField then
+							continue
+						end
+
+						if plan.kind == "Leaves" then
+							options.leavesquest = true
+							watchFlowers(true)
+							questData:Status("Auto Quest: Sticker", plan.sticker, "(Leaves @", targetField .. ")")
+							questData.Current = v134
+							setField(targetField)
+							return
+						elseif plan.kind == "Tools" and plan.tool then
+							if equipStickerTool(plan.tool, "Sticker: " .. plan.sticker) then
+								applyQuestLeafFlag(targetField)
+								questData:Status("Auto Quest: Sticker", plan.sticker, "(" .. plan.tool .. " @", targetField .. ")")
+								questData.Current = v134
+								setField(targetField)
+								return
+							end
+						elseif plan.kind == "Mobs" then
+							questData:Status("Auto Quest: Sticker", plan.sticker, "(Mob:", plan.mob .. " @", targetField .. ")")
+							questData.Current = v134
+							setField(targetField)
+							return
+						elseif plan.kind == "Bees" then
+							applyQuestLeafFlag(targetField)
+							questData:Status("Auto Quest: Sticker", plan.sticker, "(" .. plan.bee .. " @", targetField .. ")")
+							questData.Current = v134
+							setField(targetField)
+							return
+						end
+						continue
+					end
+
 					if not (v134.Type == "Farm" or v134.Type == "Goo") then
 						if v134.Type == "Token" then
 							local targetField = nil
