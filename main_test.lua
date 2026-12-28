@@ -66233,28 +66233,304 @@ do
 					setField("Spider Field")
 					local now = os.clock()
 
-					while not (not v131.Parent or not (os.clock() - now < 95)) do
+					local fCenter = position
+					local fSize = vector
+					local hx = math.max(12, fSize.X * 0.5 - 7)
+					local hz = math.max(12, fSize.Z * 0.5 - 7)
+					local ring = {
+						Vector3.new(fCenter.X - hx, fCenter.Y, fCenter.Z - hz),
+						Vector3.new(fCenter.X - hx * 0.5, fCenter.Y, fCenter.Z - hz),
+						Vector3.new(fCenter.X, fCenter.Y, fCenter.Z - hz),
+						Vector3.new(fCenter.X + hx * 0.5, fCenter.Y, fCenter.Z - hz),
+						Vector3.new(fCenter.X + hx, fCenter.Y, fCenter.Z - hz),
+						Vector3.new(fCenter.X + hx, fCenter.Y, fCenter.Z - hz * 0.5),
+						Vector3.new(fCenter.X + hx, fCenter.Y, fCenter.Z),
+						Vector3.new(fCenter.X + hx, fCenter.Y, fCenter.Z + hz * 0.5),
+						Vector3.new(fCenter.X + hx, fCenter.Y, fCenter.Z + hz),
+						Vector3.new(fCenter.X + hx * 0.5, fCenter.Y, fCenter.Z + hz),
+						Vector3.new(fCenter.X, fCenter.Y, fCenter.Z + hz),
+						Vector3.new(fCenter.X - hx * 0.5, fCenter.Y, fCenter.Z + hz),
+						Vector3.new(fCenter.X - hx, fCenter.Y, fCenter.Z + hz),
+						Vector3.new(fCenter.X - hx, fCenter.Y, fCenter.Z + hz * 0.5),
+						Vector3.new(fCenter.X - hx, fCenter.Y, fCenter.Z),
+						Vector3.new(fCenter.X - hx, fCenter.Y, fCenter.Z - hz * 0.5),
+					}
+					local ringN = #ring
+					local orbitDir = 1
+					local lastFlipAt = 0
+					local lastDodgeJumpAt = 0
+					local lastScanAt = 0
+					local lastHudAt = 0
+					local lastHudLbl = nil
+					local cachedSnowballs = {}
+
+					local function setSnowHud(lbl, goal)
+						local t = os.clock()
+						if lbl ~= lastHudLbl or (t - lastHudAt) >= 0.25 then
+							lastHudLbl = lbl
+							lastHudAt = t
+							logger.observe(lbl, 0.35, goal)
+						end
+					end
+
+					local function distXZ(a, b)
+						local dx = a.X - b.X
+						local dz = a.Z - b.Z
+						return math.sqrt(dx * dx + dz * dz)
+					end
+
+					local function segMinDistXZ(a, b, p)
+						local abx = b.X - a.X
+						local abz = b.Z - a.Z
+						local ab2 = abx * abx + abz * abz
+						if ab2 < 1e-4 then
+							return distXZ(a, p)
+						end
+						local t = math.clamp(((p.X - a.X) * abx + (p.Z - a.Z) * abz) / ab2, 0, 1)
+						local cx = a.X + abx * t - p.X
+						local cz = a.Z + abz * t - p.Z
+						return math.sqrt(cx * cx + cz * cz)
+					end
+
+					local function clampToSpider(pt)
+						return Vector3.new(
+							math.clamp(pt.X, fCenter.X - hx, fCenter.X + hx),
+							fCenter.Y,
+							math.clamp(pt.Z, fCenter.Z - hz, fCenter.Z + hz)
+						)
+					end
+
+					local function scanSnowballs()
+						local list = {}
+						local char = localPlayer.Character
+						local containers = { workspace.Particles, workspace }
+						for _, container in ipairs(containers) do
+							if container then
+								for _, obj in ipairs(container:GetChildren()) do
+									if obj ~= v131 and obj ~= char then
+										local part = nil
+										if obj:IsA("BasePart") then
+											part = obj
+										elseif obj:IsA("Model") then
+											local nl = string.lower(obj.Name)
+											if string.find(nl, "snowball", 1, true) then
+												part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
+											end
+										end
+										if part and part.Parent then
+											local pp = part.Position
+											if math.abs(pp.X - fCenter.X) <= (hx + 52) and math.abs(pp.Z - fCenter.Z) <= (hz + 52) and pp.Y >= (fCenter.Y - 6) and pp.Y <= (fCenter.Y + 75) then
+												local nl = string.lower(obj.Name)
+												local isBall = false
+												if string.find(nl, "snowball", 1, true) then
+													isBall = true
+												elseif obj.Name == "WarningDisk" and part.Size.X >= 6 and part.Size.X <= 30 then
+													isBall = true
+												elseif part:IsA("Part") and part.Shape == Enum.PartType.Ball and part.Size.X >= 1.5 and part.Size.X <= 16 then
+													local c = part.Color
+													if c.R > 0.72 and c.G > 0.78 and c.B > 0.85 and part.AssemblyLinearVelocity.Magnitude > 14 then
+														isBall = true
+													end
+												end
+												if isBall then
+													table.insert(list, part)
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+						return list
+					end
+
+					while v131.Parent and (os.clock() - now < 95) do
 						if not RunService.Heartbeat:Wait() then
 							break
 						end
+						local hum = getHumanoid()
+						local root = getRootPart()
+						if not hum or not root or hum.Health <= 0 then
+							break
+						end
 						goToField()
+						hum = getHumanoid()
+						root = getRootPart()
+						if not hum or not root or hum.Health <= 0 or not v131.Parent then
+							break
+						end
+
 						local snowbear = cfg.combat.stingers and cfg.combat.wlstingers and cfg.combat.wlstingers.Snowbear
 						local snowbear2 = cfg.combat.starsaw and cfg.combat.wlstarsaw and cfg.combat.wlstarsaw.Snowbear
-
 						logger.stingerRoute((snowbear or snowbear2) and "Combat" or "Combat (Off)")
-						if not (not snowbear and not snowbear2) then
+						if snowbear or snowbear2 then
 							useItems({ Skip = true, Stingers = snowbear, Starsaw = snowbear2 })
 						end
 
 						local snowRoot = v131:FindFirstChild("HumanoidRootPart") or v132
-						farmStep({ combatStep = true, loot = true, avoid = snowRoot and { [snowRoot.Position] = snowRoot.Size.X + 20 } or nil })
+						local bearPos2D = nil
+						local bearRad = 32
+						local lowHp = hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) <= 0.42
+						if snowRoot and snowRoot.Parent then
+							local okExt, extSize = pcall(v131.GetExtentsSize, v131)
+							local bodyHalf = (okExt and typeof(extSize) == "Vector3") and (math.max(extSize.X, extSize.Z) * 0.5) or snowRoot.Size.X
+							bearRad = math.clamp(math.max(snowRoot.Size.X, bodyHalf) + (lowHp and 28 or 22), 30, 48)
+							bearPos2D = Vector3.new(snowRoot.Position.X, fCenter.Y, snowRoot.Position.Z)
+						end
+
+						local nowC = os.clock()
+						if nowC - lastScanAt >= 0.05 then
+							lastScanAt = nowC
+							cachedSnowballs = scanSnowballs()
+						end
+
+						local myPos = root.Position
+						local myPos2D = Vector3.new(myPos.X, fCenter.Y, myPos.Z)
+						local avoidMap = {}
+						if bearPos2D then
+							avoidMap[bearPos2D] = bearRad
+						end
+
+						local dodgeGoal = nil
+						local bestThreatDist = math.huge
+						for _, sb in ipairs(cachedSnowballs) do
+							if sb and sb.Parent then
+								local sbPos2D = Vector3.new(sb.Position.X, fCenter.Y, sb.Position.Z)
+								local sbVel = sb.AssemblyLinearVelocity
+								local sbVel2D = Vector3.new(sbVel.X, 0, sbVel.Z)
+								local sbSpeed = sbVel2D.Magnitude
+								avoidMap[sbPos2D] = 15
+								if sbSpeed > 10 then
+									local predPos = sbPos2D + sbVel2D * 0.35
+									avoidMap[predPos] = 17
+									local toMe = myPos2D - sbPos2D
+									local vDir = sbVel2D / sbSpeed
+									local along = toMe:Dot(vDir)
+									local tHit = along / sbSpeed
+									if tHit >= -0.05 and tHit <= 0.80 then
+										local perpDist = (toMe - vDir * along).Magnitude
+										if perpDist < 15.5 and perpDist < bestThreatDist then
+											bestThreatDist = perpDist
+											local leftP = Vector3.new(-vDir.Z, 0, vDir.X)
+											local rightP = Vector3.new(vDir.Z, 0, -vDir.X)
+											local candA = clampToSpider(myPos2D + leftP * 28)
+											local candB = clampToSpider(myPos2D + rightP * 28)
+											local function scoreDodge(c)
+												local dLine = ((c - sbPos2D) - vDir * (c - sbPos2D):Dot(vDir)).Magnitude
+												local dBear = bearPos2D and distXZ(c, bearPos2D) or 60
+												local dMove = distXZ(c, myPos2D)
+												return dLine * 2.2 + math.min(dBear, bearRad + 16) * 1.4 + dMove * 0.3 - (dBear < bearRad and 45 or 0)
+											end
+											dodgeGoal = scoreDodge(candA) >= scoreDodge(candB) and candA or candB
+											if tHit < 0.38 and (nowC - lastDodgeJumpAt) >= 0.90 and hum:GetState() == Enum.HumanoidStateType.Running then
+												lastDodgeJumpAt = nowC
+												disableJumpRequests()
+											end
+										end
+									end
+								elseif distXZ(myPos2D, sbPos2D) < 16 and 16 < bestThreatDist then
+									bestThreatDist = distXZ(myPos2D, sbPos2D)
+									local away = myPos2D - sbPos2D
+									local awayDir = away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)
+									dodgeGoal = clampToSpider(myPos2D + awayDir * 24)
+								end
+							end
+						end
+
+						if dodgeGoal then
+							hum:MoveTo(dodgeGoal)
+							setSnowHud("Snowbear > Dodge", dodgeGoal)
+							continue
+						end
+
+						local dToBear = bearPos2D and distXZ(myPos2D, bearPos2D) or 999
+						local tokGoal = nil
+						if not lowHp and hum.WalkSpeed > 2 and dToBear >= (bearRad + 5) then
+							local tokObj = pickTarget({ combatStep = true, loot = true, avoid = avoidMap, origin = myPos2D, range = 24 })
+							if tokObj then
+								local tp = typeof(tokObj) == "Vector3" and tokObj
+									or ((typeof(tokObj) == "Instance" and tokObj:IsA("BasePart") or type(tokObj) == "table") and tokObj.Position)
+									or nil
+								if typeof(tp) == "Vector3" then
+									local tp2D = Vector3.new(tp.X, fCenter.Y, tp.Z)
+									if not bearPos2D or (distXZ(tp2D, bearPos2D) >= bearRad + 3 and segMinDistXZ(myPos2D, tp2D, bearPos2D) >= bearRad) then
+										tokGoal = clampToSpider(tp2D)
+									end
+								end
+							end
+						end
+
+						if tokGoal then
+							hum:MoveTo(tokGoal)
+							setSnowHud("Snowbear > Loot", tokGoal)
+							continue
+						end
+
+						-- Smooth continuous perimeter kiting: always move tangentially around Spider Field edges so Snowbear snowballs miss behind us
+						local nearestIdx = 1
+						local nearestDist = math.huge
+						for i = 1, ringN do
+							local d = distXZ(myPos2D, ring[i])
+							if d < nearestDist then
+								nearestDist = d
+								nearestIdx = i
+							end
+						end
+
+						local function wrapIdx(idx)
+							return ((idx - 1) % ringN) + 1
+						end
+
+						local kiteGoal = nil
+						if bearPos2D and dToBear < bearRad then
+							-- Emergency exit out of Snowbear's body radius along the safest perimeter direction
+							local bestScore = -math.huge
+							for i = 1, ringN do
+								local node = ring[i]
+								local dB = distXZ(node, bearPos2D)
+								local dSeg = segMinDistXZ(myPos2D, node, bearPos2D)
+								local dM = distXZ(node, myPos2D)
+								if dM >= 14 then
+									local sc = dB * 1.6 + dSeg * 1.8 - dM * 0.25
+									if sc > bestScore then
+										bestScore = sc
+										kiteGoal = node
+									end
+								end
+							end
+						else
+							local fwd1 = ring[wrapIdx(nearestIdx + orbitDir)]
+							local fwd2 = ring[wrapIdx(nearestIdx + orbitDir * 2)]
+							local alt1 = ring[wrapIdx(nearestIdx - orbitDir)]
+							local alt2 = ring[wrapIdx(nearestIdx - orbitDir * 2)]
+
+							if bearPos2D and (nowC - lastFlipAt) >= 0.75 then
+								local fwdBlocked = distXZ(fwd1, bearPos2D) < (bearRad + 4)
+									or distXZ(fwd2, bearPos2D) < (bearRad + 2)
+									or segMinDistXZ(myPos2D, fwd2, bearPos2D) < bearRad
+								if fwdBlocked then
+									local fwdClear = math.min(distXZ(fwd1, bearPos2D), distXZ(fwd2, bearPos2D))
+									local altClear = math.min(distXZ(alt1, bearPos2D), distXZ(alt2, bearPos2D))
+									if altClear > fwdClear + 3 then
+										orbitDir = -orbitDir
+										lastFlipAt = nowC
+										fwd2 = alt2
+									end
+								end
+							end
+							kiteGoal = fwd2
+						end
+
+						kiteGoal = kiteGoal or ring[wrapIdx(nearestIdx + orbitDir * 2)]
+						hum:MoveTo(kiteGoal)
+						setSnowHud(lowHp and "Snowbear > Kite (Low HP)" or "Snowbear > Kite", kiteGoal)
 					end
 
-					if not v131.Parent then
+					if not v131.Parent and getHumanoid() and getHumanoid().Health > 0 then
 						local options = { ignoreprio = true, loot = true }
 						local now2 = os.clock()
 
-						while os.clock() - now2 < 8 do
+						while os.clock() - now2 < 8 and getHumanoid() and getHumanoid().Health > 0 do
 							if not RunService.Heartbeat:Wait() then
 								break
 							end
