@@ -1426,7 +1426,7 @@
 					break
 				end
 				local pos = wp.Position
-				if pos.Y > prevPos.Y + 1.5 or pos.Y < prevPos.Y - 14 then
+				if pos.Y > prevPos.Y + 0.6 or pos.Y < prevPos.Y - 12 then
 					break
 				end
 				local sdx = pos.X - prevPos.X
@@ -1460,7 +1460,7 @@
 				runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
 			end
 
-			if runDist < 26 then
+			if runDist < 32 then
 				return nil
 			end
 
@@ -1468,10 +1468,32 @@
 			local targetPos = path[endIdx].Position
 			local fdx, fdz = targetPos.X - cur.X, targetPos.Z - cur.Z
 			local fhd = math.sqrt(fdx * fdx + fdz * fdz)
-			if fhd < 26 then
+			if fhd < 32 then
 				return nil
 			end
 			local fDirX, fDirZ = fdx / fhd, fdz / fhd
+
+			-- Never Glider-Hop near Bee Gates (narrow walkways + gate arches cause wall collisions / cliff falls)
+			local gatesFolder = workspace:FindFirstChild("Gates")
+			if gatesFolder then
+				local midHop = cur + Vector3.new(fDirX * 14, 0, fDirZ * 14)
+				for _, g in ipairs(gatesFolder:GetChildren()) do
+					local gPos = nil
+					if g:IsA("BasePart") then
+						gPos = g.Position
+					elseif g:IsA("Model") then
+						local p = g.PrimaryPart or g:FindFirstChild("Door") or g:FindFirstChildOfClass("BasePart")
+						gPos = p and p.Position or nil
+					end
+					if gPos then
+						local d0 = Vector3.new(gPos.X - cur.X, 0, gPos.Z - cur.Z).Magnitude
+						local d1 = Vector3.new(gPos.X - midHop.X, 0, gPos.Z - midHop.Z).Magnitude
+						if (d0 < 20 or d1 < 20) and math.abs(gPos.Y - cur.Y) < 18 then
+							return nil
+						end
+					end
+				end
+			end
 
 			-- Effective speed accounts for gentle downhill slope (more airtime at 70 st/s!)
 			local totalDrop = math.max(0, cur.Y - targetPos.Y)
@@ -1516,9 +1538,18 @@
 				return nil
 			end
 
-			-- 3. Solid landing floor ahead (allows gentle downhill slopes down to -24 st)
-			local floorProbe = cur + Vector3.new(fDirX * math.min(fhd - 5, 28), 6, fDirZ * math.min(fhd - 5, 28))
-			if not workspace:Raycast(floorProbe, Vector3.new(0, -24, 0), rayParams) then
+			-- 3. Continuous wide flat floor ahead (prevents hopping on narrow elevated walkways/ledges or near cliff drop-offs)
+			for _, dStep in ipairs({ 10, 20, math.min(fhd - 4, 30) }) do
+				local fp = cur + Vector3.new(fDirX * dStep, 4, fDirZ * dStep)
+				local fRes = workspace:Raycast(fp, Vector3.new(0, -14, 0), rayParams)
+				if not fRes or fRes.Normal.Y < 0.55 then
+					return nil
+				end
+			end
+			local sideX, sideZ = -fDirZ * 4.5, fDirX * 4.5
+			local midP = cur + Vector3.new(fDirX * 12, 4, fDirZ * 12)
+			if not workspace:Raycast(midP + Vector3.new(sideX, 0, sideZ), Vector3.new(0, -12, 0), rayParams)
+				or not workspace:Raycast(midP - Vector3.new(sideX, 0, sideZ), Vector3.new(0, -12, 0), rayParams) then
 				return nil
 			end
 

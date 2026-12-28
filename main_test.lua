@@ -7945,7 +7945,8 @@ do
 			end
 		end
 
-		-- modeOrInspect: false/"select", true/"inspect", "sacrifice"
+		-- modeOrInspect: false/"select" (single-slot for Auto RJ), true/"inspect" (read-only + overlay),
+		--                "leveler" (multi-select integrated with Hive Leveler Selected Slots), "sacrifice" (multi-select for Hive Combos)
 		-- opts: { overlay = { name, color, cells = { ["c,r"] = { bee, matched } } }, onChanged = fn }
 		ui.HivePreview = function(configKey, fieldKey, modeOrInspect, opts)
 			local hive = state.hive or (localPlayer and localPlayer:FindFirstChild("Honeycomb") and localPlayer.Honeycomb.Value)
@@ -7959,6 +7960,8 @@ do
 				mode = "inspect"
 			elseif modeOrInspect == "sacrifice" then
 				mode = "sacrifice"
+			elseif modeOrInspect == "leveler" then
+				mode = "leveler"
 			end
 			opts = type(opts) == "table" and opts or {}
 
@@ -8030,7 +8033,8 @@ do
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Font = Enum.Font.GothamBold
 			titleLbl.Text = mode == "sacrifice" and "Sacrifice Slots"
-				or (mode == "inspect" and (opts.overlay and ("Plan: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Slot")
+				or (mode == "leveler" and "Hive Preview (Leveler Slots)"
+				or (mode == "inspect" and (opts.overlay and ("Plan: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Slot (RJ)"))
 			titleLbl.TextColor3 = Color3.fromRGB(236, 240, 246)
 			titleLbl.TextSize = 11
 			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -8120,7 +8124,8 @@ do
 
 			local defaultInfoText = mode == "sacrifice"
 				and "Click hexes to toggle Sacrifice (Events locked)"
-				or (mode == "inspect" and "Hover hex • Click combo to highlight" or "Click a bee hex to select slot")
+				or (mode == "leveler" and "Click bees to multi-select for Leveler • Click combo below"
+				or (mode == "inspect" and "Hover hex • Click combo to highlight" or "Click 1 bee hex to select slot"))
 
 			local infoBar = Instance.new("TextLabel")
 			infoBar.Name = "InfoBar"
@@ -8137,7 +8142,7 @@ do
 			infoBar.ZIndex = 41
 			infoBar.Parent = modal
 
-			local footerH = (mode == "sacrifice") and 30 or 0
+			local footerH = (mode == "sacrifice" or mode == "leveler") and 30 or 0
 			local footerRef = nil
 			local chipFrames = {}
 
@@ -8174,11 +8179,32 @@ do
 				return n
 			end
 
+			local function getLevelerTable()
+				if not cfg.hiveleveler then
+					cfg.hiveleveler = {}
+				end
+				if type(cfg.hiveleveler.slots) ~= "table" then
+					cfg.hiveleveler.slots = {}
+				end
+				return cfg.hiveleveler.slots
+			end
+
+			local function countLevelerSlots()
+				local sl = cfg.hiveleveler and cfg.hiveleveler.slots
+				local n = 0
+				if type(sl) == "table" then
+					for _, v in pairs(sl) do
+						if v then n += 1 end
+					end
+				end
+				return n
+			end
+
 			local renderHive = nil
 
-			if mode == "sacrifice" then
+			if mode == "sacrifice" or mode == "leveler" then
 				local footer = Instance.new("Frame")
-				footer.Name = "SacrificeFooter"
+				footer.Name = "MultiFooter"
 				footer.BackgroundColor3 = color_2
 				footer.BorderSizePixel = 0
 				footer.Position = UDim2.new(0, 0, 1, -footerH)
@@ -8220,15 +8246,22 @@ do
 				dbc.Parent = doneBtn
 
 				clearBtn.MouseButton1Click:Connect(function()
-					cfg.hivecombos.sacrificeslots = false
+					if mode == "sacrifice" then
+						cfg.hivecombos.sacrificeslots = false
+					else
+						cfg.hiveleveler.slots = false
+						cfg.hiveleveler.slot = false
+					end
 					saveConfig()
 					if opts.onChanged then pcall(opts.onChanged) end
+					if mode == "leveler" and state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
 					if renderHive then renderHive() end
 				end)
 
 				doneBtn.MouseButton1Click:Connect(function()
 					saveConfig()
 					if opts.onChanged then pcall(opts.onChanged) end
+					if mode == "leveler" and state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
 					modal:Destroy()
 				end)
 			end
@@ -8273,6 +8306,7 @@ do
 				local comboState = readHiveComboState(hive)
 				local honeycombCache = gameApi and gameApi.Cache and gameApi:Cache("Honeycomb") or nil
 				local sacMap = (cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table") and cfg.hivecombos.sacrificeslots or {}
+				local levelerMap = (cfg.hiveleveler and type(cfg.hiveleveler.slots) == "table") and cfg.hiveleveler.slots or {}
 				local overlay = opts.overlay
 
 				-- Tight interlocking BSS honeycomb geometry (ZERO gap; even cols 2 & 4 UP by 17px)
@@ -8332,8 +8366,9 @@ do
 
 							local comboRec = comboState.cellCombos[ck]
 							local isGifted = cd.hasFace and (cell:FindFirstChild("GiftedCell") ~= nil)
-							local isSelected = (beeSelection ~= nil) and (beeSelection[fieldKey] == ck)
-							local isSacrifice = sacMap[ck] == true
+							local isSelected = ((beeSelection ~= nil) and (beeSelection[fieldKey] == ck))
+								or (mode == "leveler" and levelerMap[ck] == true)
+							local isSacrifice = (mode == "sacrifice") and (sacMap[ck] == true)
 							local ovCell = overlay and overlay.cells and overlay.cells[ck] or nil
 
 							-- Outer black cell silhouette (exact tile size 20x34)
@@ -8367,13 +8402,15 @@ do
 								local isMythic = MYTHIC_BEES[beeBaseName] == true
 								local backCol = (cell:FindFirstChild("Backplate") and cell.Backplate.Color) or Color3.fromRGB(58, 58, 64)
 
-								-- Honeycomb rim matches reference image: rich gold for Gifted, warm honey for normal
-								local rimCol = isSelected and Color3.fromRGB(110, 182, 248)
-									or (isGifted and Color3.fromRGB(248, 202, 24))
-									or Color3.fromRGB(166, 132, 60)
-
-								local rimParts = addHexRects(scroll, cx, cy, 19, 32, rimCol, 43)
-								local fillParts = addHexRects(scroll, cx, cy, 15, 26, backCol, 44)
+								-- Only Gifted bees keep the thick gold rim; non-Gifted bees fill cleanly with Backplate.Color (no extra rim!)
+								local rimParts = nil
+								local fillParts = nil
+								if isGifted then
+									rimParts = addHexRects(scroll, cx, cy, 19, 32, Color3.fromRGB(248, 202, 24), 43)
+									fillParts = addHexRects(scroll, cx, cy, 15, 26, backCol, 44)
+								else
+									fillParts = addHexRects(scroll, cx, cy, 19, 32, backCol, 44)
+								end
 
 								local faceImg = ""
 								if beeModels then
@@ -8519,6 +8556,23 @@ do
 										beeSelection[fieldKey] = ck
 										saveConfig()
 										modal:Destroy()
+									elseif mode == "leveler" then
+										local lt = getLevelerTable()
+										if lt[ck] then
+											lt[ck] = nil
+											if next(lt) == nil then
+												cfg.hiveleveler.slots = false
+											end
+											infoBar.Text = string.format("Removed [%d,%d] (%d Leveler slots)", c, r, countLevelerSlots())
+										else
+											lt[ck] = true
+											cfg.hiveleveler.slot = ck
+											infoBar.Text = string.format("Selected [%d,%d] %s (%d Leveler slots)", c, r, beeBaseName, countLevelerSlots())
+										end
+										saveConfig()
+										if opts.onChanged then pcall(opts.onChanged) end
+										if state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
+										renderHive()
 									elseif mode == "sacrifice" then
 										if isEvent then
 											infoBar.Text = string.format("Blocked [%d,%d]: Event (%s) locked!", c, r, beeBaseName)
@@ -8546,7 +8600,9 @@ do
 
 								local dt = { btn }
 								for _, p in ipairs(darkParts) do table.insert(dt, p) end
-								for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								if rimParts then
+									for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								end
 								for _, p in ipairs(fillParts) do table.insert(dt, p) end
 								cellVisuals[ck] = { combo = comboRec, dimTargets = dt, cx = cx, cy = cy, c = c, r = r }
 							end
@@ -8561,6 +8617,10 @@ do
 					end
 					if mode == "sacrifice" and sacMap[ck] and vis.c and vis.r then
 						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, sacMap, Color3.fromRGB(238, 168, 72), 49, nil)
+					elseif mode == "leveler" and levelerMap[ck] and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, levelerMap, Color3.fromRGB(108, 178, 246), 49, nil)
+					elseif mode == "select" and beeSelection and beeSelection[fieldKey] == ck and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, { [ck] = true }, Color3.fromRGB(108, 178, 246), 49, nil)
 					elseif overlayCellSet[ck] and vis.c and vis.r then
 						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, overlayCellSet, overlay.color or Color3.fromRGB(92, 174, 230), 49, nil)
 					end
@@ -8578,6 +8638,11 @@ do
 					subLbl.Text = string.format(
 						"Sac: %d%s • %d/%d (%s)",
 						countSacrificeSlots(), doableTxt, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
+					)
+				elseif mode == "leveler" then
+					subLbl.Text = string.format(
+						"Selected: %d • %d Active • %d/%d",
+						countLevelerSlots(), comboState.activeCount, comboState.discoveredCount, comboState.totalCombos
 					)
 				else
 					subLbl.Text = string.format(
@@ -13388,7 +13453,7 @@ do
 		rp.RespectCanCollide = true
 		local ex = {}
 		if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 			local f = workspace:FindFirstChild(fname)
 			if f then table.insert(ex, f) end
 		end
@@ -13422,14 +13487,15 @@ do
 		if d > 4.5 and (now - st.lastObsCheck >= 0.08 or (stalledFast and now - st.lastObsCheck >= 0.04)) then
 			st.lastObsCheck = now
 			st.rp = st.rp or getTokenRayParams()
-			local probeLen = math.min(6.5, d - 0.8)
-			local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
-			local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, st.rp)
-			if kneeHit then
+			local probeLen = math.min(5.5, d - 0.8)
+			-- Waist-height probe (rPos.Y - 0.35) + near-vertical normal check ignores walkable slopes, curbs & sprinkler bases
+			local waistOrigin = Vector3.new(rPos.X, rPos.Y - 0.35, rPos.Z)
+			local waistHit = workspace:Raycast(waistOrigin, flatDir * probeLen, st.rp)
+			if waistHit and math.abs(waistHit.Normal.Y) < 0.38 then
 				local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
-				local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), st.rp)
+				local headHit = workspace:Raycast(headOrigin, flatDir * math.min(6.5, d), st.rp)
 				if not headHit then
-					if now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+					if waistHit.Distance <= 3.6 and now - st.lastObsJump >= 1.1 and humanoid:GetState() == Enum.HumanoidStateType.Running then
 						st.lastObsJump = now
 						disableJumpRequests()
 					end
@@ -13441,7 +13507,7 @@ do
 						local rad = math.rad(ang[1])
 						local cs, sn = math.cos(rad), math.sin(rad)
 						local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
-						local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, st.rp)
+						local wHit = workspace:Raycast(waistOrigin, wDir * 10.5, st.rp)
 						local clearDist = wHit and wHit.Distance or 10.5
 						local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
 						if now < st.commitUntil and ang[2] == st.commitSide then
@@ -13458,7 +13524,7 @@ do
 						st.steerUntil = now + 0.26
 						st.commitSide = bestSide
 						st.commitUntil = now + 0.55
-					elseif now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+					elseif stalledFast and now - st.lastObsJump >= 1.1 and humanoid:GetState() == Enum.HumanoidStateType.Running then
 						st.lastObsJump = now
 						disableJumpRequests()
 					end
@@ -15311,7 +15377,7 @@ do
 					break
 				end
 				local pos = wp.Position
-				if pos.Y > prevPos.Y + 1.5 or pos.Y < prevPos.Y - 14 then
+				if pos.Y > prevPos.Y + 0.6 or pos.Y < prevPos.Y - 12 then
 					break
 				end
 				local sdx = pos.X - prevPos.X
@@ -15345,7 +15411,7 @@ do
 				runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
 			end
 
-			if runDist < 26 then
+			if runDist < 32 then
 				return nil
 			end
 
@@ -15353,10 +15419,32 @@ do
 			local targetPos = path[endIdx].Position
 			local fdx, fdz = targetPos.X - cur.X, targetPos.Z - cur.Z
 			local fhd = math.sqrt(fdx * fdx + fdz * fdz)
-			if fhd < 26 then
+			if fhd < 32 then
 				return nil
 			end
 			local fDirX, fDirZ = fdx / fhd, fdz / fhd
+
+			-- Never Glider-Hop near Bee Gates (narrow walkways + gate arches cause wall collisions / cliff falls)
+			local gatesFolder = workspace:FindFirstChild("Gates")
+			if gatesFolder then
+				local midHop = cur + Vector3.new(fDirX * 14, 0, fDirZ * 14)
+				for _, g in ipairs(gatesFolder:GetChildren()) do
+					local gPos = nil
+					if g:IsA("BasePart") then
+						gPos = g.Position
+					elseif g:IsA("Model") then
+						local p = g.PrimaryPart or g:FindFirstChild("Door") or g:FindFirstChildOfClass("BasePart")
+						gPos = p and p.Position or nil
+					end
+					if gPos then
+						local d0 = Vector3.new(gPos.X - cur.X, 0, gPos.Z - cur.Z).Magnitude
+						local d1 = Vector3.new(gPos.X - midHop.X, 0, gPos.Z - midHop.Z).Magnitude
+						if (d0 < 20 or d1 < 20) and math.abs(gPos.Y - cur.Y) < 18 then
+							return nil
+						end
+					end
+				end
+			end
 
 			-- Effective speed accounts for gentle downhill slope (more airtime at 70 st/s!)
 			local totalDrop = math.max(0, cur.Y - targetPos.Y)
@@ -15401,9 +15489,18 @@ do
 				return nil
 			end
 
-			-- 3. Solid landing floor ahead (allows gentle downhill slopes down to -24 st)
-			local floorProbe = cur + Vector3.new(fDirX * math.min(fhd - 5, 28), 6, fDirZ * math.min(fhd - 5, 28))
-			if not workspace:Raycast(floorProbe, Vector3.new(0, -24, 0), rayParams) then
+			-- 3. Continuous wide flat floor ahead (prevents hopping on narrow elevated walkways/ledges or near cliff drop-offs)
+			for _, dStep in ipairs({ 10, 20, math.min(fhd - 4, 30) }) do
+				local fp = cur + Vector3.new(fDirX * dStep, 4, fDirZ * dStep)
+				local fRes = workspace:Raycast(fp, Vector3.new(0, -14, 0), rayParams)
+				if not fRes or fRes.Normal.Y < 0.55 then
+					return nil
+				end
+			end
+			local sideX, sideZ = -fDirZ * 4.5, fDirX * 4.5
+			local midP = cur + Vector3.new(fDirX * 12, 4, fDirZ * 12)
+			if not workspace:Raycast(midP + Vector3.new(sideX, 0, sideZ), Vector3.new(0, -12, 0), rayParams)
+				or not workspace:Raycast(midP - Vector3.new(sideX, 0, sideZ), Vector3.new(0, -12, 0), rayParams) then
 				return nil
 			end
 
@@ -15794,7 +15891,23 @@ do
 					RunService.Heartbeat:Wait()
 				end
 
-				if distanceTo(waypoint.Position, true) > 4 or math.abs(position2.Y - waypoint.Position.Y) > 2 then
+				local curJ = getRootPart() and getRootPart().Position or position2
+				local needMeshJump = (waypoint.Position.Y - curJ.Y) > 1.0
+				if not needMeshJump and distanceTo(waypoint.Position, true) > 4 then
+					-- Only jump on flat "Jump" mesh edges if there is an actual gap or vertical obstacle ahead
+					local jTo = Vector3.new(waypoint.Position.X - curJ.X, 0, waypoint.Position.Z - curJ.Z)
+					local jDist = jTo.Magnitude
+					local jRp = RaycastParams.new()
+					jRp.FilterType = Enum.RaycastFilterType.Exclude
+					jRp.RespectCanCollide = true
+					jRp.FilterDescendantsInstances = localPlayer.Character and { localPlayer.Character } or {}
+					local obsHit = jDist > 1 and workspace:Raycast(Vector3.new(curJ.X, curJ.Y - 0.35, curJ.Z), jTo.Unit * math.min(jDist, 14), jRp) or nil
+					local hasVertObs = obsHit ~= nil and math.abs(obsHit.Normal.Y) < 0.38
+					local f1 = workspace:Raycast(curJ:Lerp(waypoint.Position, 0.35) + Vector3.new(0, 2, 0), Vector3.new(0, -6.5, 0), jRp)
+					local f2 = workspace:Raycast(curJ:Lerp(waypoint.Position, 0.70) + Vector3.new(0, 2, 0), Vector3.new(0, -6.5, 0), jRp)
+					needMeshJump = hasVertObs or (f1 == nil) or (f2 == nil)
+				end
+				if needMeshJump then
 					disableJumpRequests()
 				end
 			end
@@ -15862,7 +15975,7 @@ do
 				rp.RespectCanCollide = true
 				local ex = {}
 				if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 					local f = workspace:FindFirstChild(fname)
 					if f then table.insert(ex, f) end
 				end
@@ -15952,31 +16065,35 @@ do
 					end
 				end
 
-				-- Proactive forward obstacle steering: sense obstacles before slamming face-first into them
+				-- Proactive forward obstacle steering: sense REAL vertical obstacles (never jump on walkable ramps, slopes, stairs, or low pads/curbs!)
 				local nowObs = os.clock()
 				if isPlainWalk and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
 					lastObsProbe = nowObs
 					local toGoalXZ = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 					local gDist = toGoalXZ.Magnitude
-					if gDist > 5.0 then
+					if gDist > 4.5 then
 						local gDir = toGoalXZ / gDist
 						local rp = getNavRayParams()
-						local kneeO = Vector3.new(curNow.X, curNow.Y - 1.0, curNow.Z)
-						local fHit = workspace:Raycast(kneeO, gDir * math.min(7.5, gDist - 0.5), rp)
-						if fHit then
+						-- Probe at waist height (Y - 0.35 ≈ 2.65 st above feet) so ramps, stairs, gate circles & <=1.8 st curbs are ignored
+						local waistO = Vector3.new(curNow.X, curNow.Y - 0.35, curNow.Z)
+						local fHit = workspace:Raycast(waistO, gDir * math.min(6.5, gDist - 0.5), rp)
+						if fHit and math.abs(fHit.Normal.Y) < 0.35 then
 							local headO = Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z)
-							local hHit = workspace:Raycast(headO, gDir * math.min(8.0, gDist), rp)
+							local hHit = workspace:Raycast(headO, gDir * math.min(7.5, gDist), rp)
 							if not hHit then
-								-- Low step / planter / rail ahead: hop over smoothly without losing speed
-								if (nowObs - lastObsHop) >= 0.65 and hum:GetState() == Enum.HumanoidStateType.Running then
-									lastObsHop = nowObs
-									disableJumpRequests()
+								-- True low vertical barrier right in front (<= 3.8 st): only hop if solid ground exists ahead (never leap off narrow walkways!)
+								if fHit.Distance <= 3.8 and (nowObs - lastObsHop) >= 1.1 and hum:GetState() == Enum.HumanoidStateType.Running then
+									local landFloor = workspace:Raycast(curNow + gDir * 5.5 + Vector3.new(0, 2.5, 0), Vector3.new(0, -9, 0), rp)
+									if landFloor then
+										lastObsHop = nowObs
+										disableJumpRequests()
+									end
 								end
 								if nowObs >= detourUntil then
 									hum:MoveTo(walkGoalPos)
 								end
 							else
-								-- Tall obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around the widest open side
+								-- Tall vertical obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around open side without jumping
 								local openDir, openClear, chosenSide = probeOpenSide(curNow, gDir, rp, 13.5)
 								if openDir and openClear >= 5.0 then
 									detourSide = chosenSide
@@ -15992,40 +16109,42 @@ do
 					end
 				end
 
-				if (curNow - position2).Magnitude >= 0.1 then
+				local curHumSt = hum:GetState()
+				local isAirState = curHumSt == Enum.HumanoidStateType.Jumping or curHumSt == Enum.HumanoidStateType.Freefall
+				if (curNow - position2).Magnitude >= 0.1 or isAirState then
 					stuckTime = 0
 				else
 					stuckTime += dt
 				end
 
 				local noProgress = false
-				if os.clock() - progressT >= 0.55 then
+				if os.clock() - progressT >= 0.65 then
 					local movedXZ = Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
-					if movedXZ < 1.8 then
+					if movedXZ < 1.8 and not isAirState then
 						noProgress = true
 					end
 					progressPos = curNow
 					progressT = os.clock()
 				end
 
-				if stuckTime > 0.22 or noProgress then
+				if stuckTime > 0.38 or noProgress then
 					escapeAttempts += 1
 					stuckTime = 0
 					progressPos = curNow
 					progressT = os.clock()
 
 					if escapeAttempts == 1 then
-						-- Attempt 1: check if obstacle is jumpable, otherwise immediately steer to open side
+						-- Attempt 1: sidestep cleanly around tall walls WITHOUT jumping (prevents bouncing off ledges); only hop real low vertical obstacles
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						local rp = getNavRayParams()
-						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.5, rp) ~= nil
+						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.0, rp) ~= nil
+						local lowBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), dir * 5.0, rp)
 						if headBlocked then
 							local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
 							escPrefSide = chosenSide
 							if openDir then
-								hum:MoveTo(curNow + openDir * 13)
-								disableJumpRequests()
+								hum:MoveTo(curNow + openDir * 12)
 								task.wait(0.32)
 								if not state.break1 and hum.Health > 0 then
 									hum:MoveTo(walkGoalPos)
@@ -16033,15 +16152,17 @@ do
 								progressPos = getRootPart().Position
 								progressT = os.clock()
 							else
-								disableJumpRequests()
 								hum:MoveTo(walkGoalPos)
 							end
-						else
+						elseif lowBlocked and math.abs(lowBlocked.Normal.Y) < 0.40 then
 							disableJumpRequests()
+							hum:MoveTo(walkGoalPos)
+						else
+							-- No vertical obstacle blocking us (likely a turn/lip): re-issue MoveTo cleanly without spurious jump
 							hum:MoveTo(walkGoalPos)
 						end
 					elseif escapeAttempts == 2 or escapeAttempts == 3 then
-						-- Attempt 2/3: probe open side first on attempt 2, opposite side on attempt 3
+						-- Attempt 2: sidestep without jumping; Attempt 3: sidestep opposite side + hop if truly wedged
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						if escapeAttempts == 2 then
@@ -16050,8 +16171,10 @@ do
 						end
 						local side = escapeAttempts == 2 and escPrefSide or -escPrefSide
 						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
-						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
-						disableJumpRequests()
+						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 11 or 14) + dir * 3)
+						if escapeAttempts == 3 then
+							disableJumpRequests()
+						end
 						task.wait(0.38)
 						if not state.break1 and hum.Health > 0 then
 							hum:MoveTo(walkGoalPos)
@@ -83369,7 +83492,7 @@ which bees and get all 3 targets if
 				local hive = cfg.hive
 				local Hive = toys.AddFolder("Hive", true)
 				Hive.AddButton("Hive Preview", function()
-					ui.HivePreview(nil, nil, true)
+					ui.HivePreview(nil, nil, "leveler", { onChanged = state.syncLevelerSlotsUi })
 				end, 110)
 				Hive.AddBeeModal("Select Position", "hive", "bee")
 
@@ -84404,9 +84527,40 @@ which bees and get all 3 targets if
 					saveConfig()
 				end, tostring(hl.reservehoney or 0), true, { Size = 200, Number = true })
 
-				HiveLeveler.AddBeeModal("Select Slot", "hiveleveler", "slot")
-
 				local selectedSlotsDropdown = nil
+				local shownLevelerSlots = {}
+
+				local function syncLevelerSlotsUi()
+					local curMap = type(hl.slots) == "table" and hl.slots or {}
+					for k in pairs(shownLevelerSlots) do
+						if not curMap[k] then
+							shownLevelerSlots[k] = nil
+							if selectedSlotsDropdown then
+								pcall(selectedSlotsDropdown.Remove, k)
+							end
+						end
+					end
+					local toAdd = {}
+					for k, v in pairs(curMap) do
+						if v and not shownLevelerSlots[k] then
+							table.insert(toAdd, k)
+						end
+					end
+					table.sort(toAdd)
+					for _, k in ipairs(toAdd) do
+						shownLevelerSlots[k] = true
+						if selectedSlotsDropdown then
+							pcall(selectedSlotsDropdown.Add, k)
+						end
+					end
+					refreshOverview()
+				end
+				state.syncLevelerSlotsUi = syncLevelerSlotsUi
+
+				HiveLeveler.AddButton("Select Slots (Hive)", function()
+					ui.HivePreview(nil, nil, "leveler", { onChanged = syncLevelerSlotsUi })
+				end, 145)
+
 				selectedSlotsDropdown = HiveLeveler.AddDropdown("Manage Selected Slots", nil, nil, function(slotKey)
 					if type(hl.slots) == "table" then
 						hl.slots[slotKey] = nil
@@ -84414,43 +84568,33 @@ which bees and get all 3 targets if
 							hl.slots = false
 						end
 					end
+					shownLevelerSlots[slotKey] = nil
 					selectedSlotsDropdown.Remove(slotKey)
 					saveConfig()
 					refreshOverview()
 				end, nil, nil, { Noupdate = true })
 
 				if type(hl.slots) == "table" then
-					for slotKey in pairs(hl.slots) do
+					local initKeys = {}
+					for slotKey, v in pairs(hl.slots) do
+						if v then table.insert(initKeys, slotKey) end
+					end
+					table.sort(initKeys)
+					for _, slotKey in ipairs(initKeys) do
+						shownLevelerSlots[slotKey] = true
 						selectedSlotsDropdown.Add(slotKey)
 					end
 				end
 
-				HiveLeveler.AddButton("Add Selected Slot", function()
-					if not hl.slot then
-						ui.Notify("Hive Leveler", "Use Select Slot first")
-						return
-					end
-					if type(hl.slots) ~= "table" then
-						hl.slots = {}
-					end
-					if hl.slots[hl.slot] then
-						ui.Notify("Hive Leveler", "Slot " .. hl.slot .. " already in list")
-						return
-					end
-					hl.slots[hl.slot] = true
-					selectedSlotsDropdown.Add(hl.slot)
-					saveConfig()
-					refreshOverview()
-					ui.Notify("Hive Leveler", "Added slot " .. hl.slot)
-				end, 130)
-
 				HiveLeveler.AddButton("Clear Slots", function()
 					if type(hl.slots) == "table" then
 						for slotKey in pairs(hl.slots) do
+							shownLevelerSlots[slotKey] = nil
 							selectedSlotsDropdown.Remove(slotKey)
 						end
 					end
 					hl.slots = false
+					hl.slot = false
 					saveConfig()
 					refreshOverview()
 					ui.Notify("Hive Leveler", "Cleared selected slots")

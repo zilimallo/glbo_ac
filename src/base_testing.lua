@@ -17236,7 +17236,7 @@ which bees and get all 3 targets if
 				local hive = cfg.hive
 				local Hive = toys.AddFolder("Hive", true)
 				Hive.AddButton("Hive Preview", function()
-					ui.HivePreview(nil, nil, true)
+					ui.HivePreview(nil, nil, "leveler", { onChanged = state.syncLevelerSlotsUi })
 				end, 110)
 				Hive.AddBeeModal("Select Position", "hive", "bee")
 
@@ -18271,9 +18271,40 @@ which bees and get all 3 targets if
 					saveConfig()
 				end, tostring(hl.reservehoney or 0), true, { Size = 200, Number = true })
 
-				HiveLeveler.AddBeeModal("Select Slot", "hiveleveler", "slot")
-
 				local selectedSlotsDropdown = nil
+				local shownLevelerSlots = {}
+
+				local function syncLevelerSlotsUi()
+					local curMap = type(hl.slots) == "table" and hl.slots or {}
+					for k in pairs(shownLevelerSlots) do
+						if not curMap[k] then
+							shownLevelerSlots[k] = nil
+							if selectedSlotsDropdown then
+								pcall(selectedSlotsDropdown.Remove, k)
+							end
+						end
+					end
+					local toAdd = {}
+					for k, v in pairs(curMap) do
+						if v and not shownLevelerSlots[k] then
+							table.insert(toAdd, k)
+						end
+					end
+					table.sort(toAdd)
+					for _, k in ipairs(toAdd) do
+						shownLevelerSlots[k] = true
+						if selectedSlotsDropdown then
+							pcall(selectedSlotsDropdown.Add, k)
+						end
+					end
+					refreshOverview()
+				end
+				state.syncLevelerSlotsUi = syncLevelerSlotsUi
+
+				HiveLeveler.AddButton("Select Slots (Hive)", function()
+					ui.HivePreview(nil, nil, "leveler", { onChanged = syncLevelerSlotsUi })
+				end, 145)
+
 				selectedSlotsDropdown = HiveLeveler.AddDropdown("Manage Selected Slots", nil, nil, function(slotKey)
 					if type(hl.slots) == "table" then
 						hl.slots[slotKey] = nil
@@ -18281,43 +18312,33 @@ which bees and get all 3 targets if
 							hl.slots = false
 						end
 					end
+					shownLevelerSlots[slotKey] = nil
 					selectedSlotsDropdown.Remove(slotKey)
 					saveConfig()
 					refreshOverview()
 				end, nil, nil, { Noupdate = true })
 
 				if type(hl.slots) == "table" then
-					for slotKey in pairs(hl.slots) do
+					local initKeys = {}
+					for slotKey, v in pairs(hl.slots) do
+						if v then table.insert(initKeys, slotKey) end
+					end
+					table.sort(initKeys)
+					for _, slotKey in ipairs(initKeys) do
+						shownLevelerSlots[slotKey] = true
 						selectedSlotsDropdown.Add(slotKey)
 					end
 				end
 
-				HiveLeveler.AddButton("Add Selected Slot", function()
-					if not hl.slot then
-						ui.Notify("Hive Leveler", "Use Select Slot first")
-						return
-					end
-					if type(hl.slots) ~= "table" then
-						hl.slots = {}
-					end
-					if hl.slots[hl.slot] then
-						ui.Notify("Hive Leveler", "Slot " .. hl.slot .. " already in list")
-						return
-					end
-					hl.slots[hl.slot] = true
-					selectedSlotsDropdown.Add(hl.slot)
-					saveConfig()
-					refreshOverview()
-					ui.Notify("Hive Leveler", "Added slot " .. hl.slot)
-				end, 130)
-
 				HiveLeveler.AddButton("Clear Slots", function()
 					if type(hl.slots) == "table" then
 						for slotKey in pairs(hl.slots) do
+							shownLevelerSlots[slotKey] = nil
 							selectedSlotsDropdown.Remove(slotKey)
 						end
 					end
 					hl.slots = false
+					hl.slot = false
 					saveConfig()
 					refreshOverview()
 					ui.Notify("Hive Leveler", "Cleared selected slots")

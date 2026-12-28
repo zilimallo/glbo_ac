@@ -280,7 +280,23 @@
 					RunService.Heartbeat:Wait()
 				end
 
-				if distanceTo(waypoint.Position, true) > 4 or math.abs(position2.Y - waypoint.Position.Y) > 2 then
+				local curJ = getRootPart() and getRootPart().Position or position2
+				local needMeshJump = (waypoint.Position.Y - curJ.Y) > 1.0
+				if not needMeshJump and distanceTo(waypoint.Position, true) > 4 then
+					-- Only jump on flat "Jump" mesh edges if there is an actual gap or vertical obstacle ahead
+					local jTo = Vector3.new(waypoint.Position.X - curJ.X, 0, waypoint.Position.Z - curJ.Z)
+					local jDist = jTo.Magnitude
+					local jRp = RaycastParams.new()
+					jRp.FilterType = Enum.RaycastFilterType.Exclude
+					jRp.RespectCanCollide = true
+					jRp.FilterDescendantsInstances = localPlayer.Character and { localPlayer.Character } or {}
+					local obsHit = jDist > 1 and workspace:Raycast(Vector3.new(curJ.X, curJ.Y - 0.35, curJ.Z), jTo.Unit * math.min(jDist, 14), jRp) or nil
+					local hasVertObs = obsHit ~= nil and math.abs(obsHit.Normal.Y) < 0.38
+					local f1 = workspace:Raycast(curJ:Lerp(waypoint.Position, 0.35) + Vector3.new(0, 2, 0), Vector3.new(0, -6.5, 0), jRp)
+					local f2 = workspace:Raycast(curJ:Lerp(waypoint.Position, 0.70) + Vector3.new(0, 2, 0), Vector3.new(0, -6.5, 0), jRp)
+					needMeshJump = hasVertObs or (f1 == nil) or (f2 == nil)
+				end
+				if needMeshJump then
 					disableJumpRequests()
 				end
 			end
@@ -348,7 +364,7 @@
 				rp.RespectCanCollide = true
 				local ex = {}
 				if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 					local f = workspace:FindFirstChild(fname)
 					if f then table.insert(ex, f) end
 				end
@@ -438,31 +454,35 @@
 					end
 				end
 
-				-- Proactive forward obstacle steering: sense obstacles before slamming face-first into them
+				-- Proactive forward obstacle steering: sense REAL vertical obstacles (never jump on walkable ramps, slopes, stairs, or low pads/curbs!)
 				local nowObs = os.clock()
 				if isPlainWalk and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
 					lastObsProbe = nowObs
 					local toGoalXZ = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 					local gDist = toGoalXZ.Magnitude
-					if gDist > 5.0 then
+					if gDist > 4.5 then
 						local gDir = toGoalXZ / gDist
 						local rp = getNavRayParams()
-						local kneeO = Vector3.new(curNow.X, curNow.Y - 1.0, curNow.Z)
-						local fHit = workspace:Raycast(kneeO, gDir * math.min(7.5, gDist - 0.5), rp)
-						if fHit then
+						-- Probe at waist height (Y - 0.35 ≈ 2.65 st above feet) so ramps, stairs, gate circles & <=1.8 st curbs are ignored
+						local waistO = Vector3.new(curNow.X, curNow.Y - 0.35, curNow.Z)
+						local fHit = workspace:Raycast(waistO, gDir * math.min(6.5, gDist - 0.5), rp)
+						if fHit and math.abs(fHit.Normal.Y) < 0.35 then
 							local headO = Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z)
-							local hHit = workspace:Raycast(headO, gDir * math.min(8.0, gDist), rp)
+							local hHit = workspace:Raycast(headO, gDir * math.min(7.5, gDist), rp)
 							if not hHit then
-								-- Low step / planter / rail ahead: hop over smoothly without losing speed
-								if (nowObs - lastObsHop) >= 0.65 and hum:GetState() == Enum.HumanoidStateType.Running then
-									lastObsHop = nowObs
-									disableJumpRequests()
+								-- True low vertical barrier right in front (<= 3.8 st): only hop if solid ground exists ahead (never leap off narrow walkways!)
+								if fHit.Distance <= 3.8 and (nowObs - lastObsHop) >= 1.1 and hum:GetState() == Enum.HumanoidStateType.Running then
+									local landFloor = workspace:Raycast(curNow + gDir * 5.5 + Vector3.new(0, 2.5, 0), Vector3.new(0, -9, 0), rp)
+									if landFloor then
+										lastObsHop = nowObs
+										disableJumpRequests()
+									end
 								end
 								if nowObs >= detourUntil then
 									hum:MoveTo(walkGoalPos)
 								end
 							else
-								-- Tall obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around the widest open side
+								-- Tall vertical obstacle ahead (wall, Gift Box, pillar, tree): steer smoothly around open side without jumping
 								local openDir, openClear, chosenSide = probeOpenSide(curNow, gDir, rp, 13.5)
 								if openDir and openClear >= 5.0 then
 									detourSide = chosenSide
@@ -478,40 +498,42 @@
 					end
 				end
 
-				if (curNow - position2).Magnitude >= 0.1 then
+				local curHumSt = hum:GetState()
+				local isAirState = curHumSt == Enum.HumanoidStateType.Jumping or curHumSt == Enum.HumanoidStateType.Freefall
+				if (curNow - position2).Magnitude >= 0.1 or isAirState then
 					stuckTime = 0
 				else
 					stuckTime += dt
 				end
 
 				local noProgress = false
-				if os.clock() - progressT >= 0.55 then
+				if os.clock() - progressT >= 0.65 then
 					local movedXZ = Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
-					if movedXZ < 1.8 then
+					if movedXZ < 1.8 and not isAirState then
 						noProgress = true
 					end
 					progressPos = curNow
 					progressT = os.clock()
 				end
 
-				if stuckTime > 0.22 or noProgress then
+				if stuckTime > 0.38 or noProgress then
 					escapeAttempts += 1
 					stuckTime = 0
 					progressPos = curNow
 					progressT = os.clock()
 
 					if escapeAttempts == 1 then
-						-- Attempt 1: check if obstacle is jumpable, otherwise immediately steer to open side
+						-- Attempt 1: sidestep cleanly around tall walls WITHOUT jumping (prevents bouncing off ledges); only hop real low vertical obstacles
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						local rp = getNavRayParams()
-						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.5, rp) ~= nil
+						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.0, rp) ~= nil
+						local lowBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), dir * 5.0, rp)
 						if headBlocked then
 							local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
 							escPrefSide = chosenSide
 							if openDir then
-								hum:MoveTo(curNow + openDir * 13)
-								disableJumpRequests()
+								hum:MoveTo(curNow + openDir * 12)
 								task.wait(0.32)
 								if not state.break1 and hum.Health > 0 then
 									hum:MoveTo(walkGoalPos)
@@ -519,15 +541,17 @@
 								progressPos = getRootPart().Position
 								progressT = os.clock()
 							else
-								disableJumpRequests()
 								hum:MoveTo(walkGoalPos)
 							end
-						else
+						elseif lowBlocked and math.abs(lowBlocked.Normal.Y) < 0.40 then
 							disableJumpRequests()
+							hum:MoveTo(walkGoalPos)
+						else
+							-- No vertical obstacle blocking us (likely a turn/lip): re-issue MoveTo cleanly without spurious jump
 							hum:MoveTo(walkGoalPos)
 						end
 					elseif escapeAttempts == 2 or escapeAttempts == 3 then
-						-- Attempt 2/3: probe open side first on attempt 2, opposite side on attempt 3
+						-- Attempt 2: sidestep without jumping; Attempt 3: sidestep opposite side + hop if truly wedged
 						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
 						if escapeAttempts == 2 then
@@ -536,8 +560,10 @@
 						end
 						local side = escapeAttempts == 2 and escPrefSide or -escPrefSide
 						local perp = Vector3.new(-dir.Z * side, 0, dir.X * side)
-						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 12 or 14) + dir * 3)
-						disableJumpRequests()
+						hum:MoveTo(curNow + perp * (escapeAttempts == 2 and 11 or 14) + dir * 3)
+						if escapeAttempts == 3 then
+							disableJumpRequests()
+						end
 						task.wait(0.38)
 						if not state.break1 and hum.Health > 0 then
 							hum:MoveTo(walkGoalPos)

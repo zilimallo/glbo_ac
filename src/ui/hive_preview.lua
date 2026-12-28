@@ -419,7 +419,8 @@
 			end
 		end
 
-		-- modeOrInspect: false/"select", true/"inspect", "sacrifice"
+		-- modeOrInspect: false/"select" (single-slot for Auto RJ), true/"inspect" (read-only + overlay),
+		--                "leveler" (multi-select integrated with Hive Leveler Selected Slots), "sacrifice" (multi-select for Hive Combos)
 		-- opts: { overlay = { name, color, cells = { ["c,r"] = { bee, matched } } }, onChanged = fn }
 		ui.HivePreview = function(configKey, fieldKey, modeOrInspect, opts)
 			local hive = state.hive or (localPlayer and localPlayer:FindFirstChild("Honeycomb") and localPlayer.Honeycomb.Value)
@@ -433,6 +434,8 @@
 				mode = "inspect"
 			elseif modeOrInspect == "sacrifice" then
 				mode = "sacrifice"
+			elseif modeOrInspect == "leveler" then
+				mode = "leveler"
 			end
 			opts = type(opts) == "table" and opts or {}
 
@@ -504,7 +507,8 @@
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.Font = Enum.Font.GothamBold
 			titleLbl.Text = mode == "sacrifice" and "Sacrifice Slots"
-				or (mode == "inspect" and (opts.overlay and ("Plan: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Slot")
+				or (mode == "leveler" and "Hive Preview (Leveler Slots)"
+				or (mode == "inspect" and (opts.overlay and ("Plan: " .. tostring(opts.overlay.name)) or "Hive Preview") or "Select Slot (RJ)"))
 			titleLbl.TextColor3 = Color3.fromRGB(236, 240, 246)
 			titleLbl.TextSize = 11
 			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -594,7 +598,8 @@
 
 			local defaultInfoText = mode == "sacrifice"
 				and "Click hexes to toggle Sacrifice (Events locked)"
-				or (mode == "inspect" and "Hover hex • Click combo to highlight" or "Click a bee hex to select slot")
+				or (mode == "leveler" and "Click bees to multi-select for Leveler • Click combo below"
+				or (mode == "inspect" and "Hover hex • Click combo to highlight" or "Click 1 bee hex to select slot"))
 
 			local infoBar = Instance.new("TextLabel")
 			infoBar.Name = "InfoBar"
@@ -611,7 +616,7 @@
 			infoBar.ZIndex = 41
 			infoBar.Parent = modal
 
-			local footerH = (mode == "sacrifice") and 30 or 0
+			local footerH = (mode == "sacrifice" or mode == "leveler") and 30 or 0
 			local footerRef = nil
 			local chipFrames = {}
 
@@ -648,11 +653,32 @@
 				return n
 			end
 
+			local function getLevelerTable()
+				if not cfg.hiveleveler then
+					cfg.hiveleveler = {}
+				end
+				if type(cfg.hiveleveler.slots) ~= "table" then
+					cfg.hiveleveler.slots = {}
+				end
+				return cfg.hiveleveler.slots
+			end
+
+			local function countLevelerSlots()
+				local sl = cfg.hiveleveler and cfg.hiveleveler.slots
+				local n = 0
+				if type(sl) == "table" then
+					for _, v in pairs(sl) do
+						if v then n += 1 end
+					end
+				end
+				return n
+			end
+
 			local renderHive = nil
 
-			if mode == "sacrifice" then
+			if mode == "sacrifice" or mode == "leveler" then
 				local footer = Instance.new("Frame")
-				footer.Name = "SacrificeFooter"
+				footer.Name = "MultiFooter"
 				footer.BackgroundColor3 = color_2
 				footer.BorderSizePixel = 0
 				footer.Position = UDim2.new(0, 0, 1, -footerH)
@@ -694,15 +720,22 @@
 				dbc.Parent = doneBtn
 
 				clearBtn.MouseButton1Click:Connect(function()
-					cfg.hivecombos.sacrificeslots = false
+					if mode == "sacrifice" then
+						cfg.hivecombos.sacrificeslots = false
+					else
+						cfg.hiveleveler.slots = false
+						cfg.hiveleveler.slot = false
+					end
 					saveConfig()
 					if opts.onChanged then pcall(opts.onChanged) end
+					if mode == "leveler" and state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
 					if renderHive then renderHive() end
 				end)
 
 				doneBtn.MouseButton1Click:Connect(function()
 					saveConfig()
 					if opts.onChanged then pcall(opts.onChanged) end
+					if mode == "leveler" and state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
 					modal:Destroy()
 				end)
 			end
@@ -747,6 +780,7 @@
 				local comboState = readHiveComboState(hive)
 				local honeycombCache = gameApi and gameApi.Cache and gameApi:Cache("Honeycomb") or nil
 				local sacMap = (cfg.hivecombos and type(cfg.hivecombos.sacrificeslots) == "table") and cfg.hivecombos.sacrificeslots or {}
+				local levelerMap = (cfg.hiveleveler and type(cfg.hiveleveler.slots) == "table") and cfg.hiveleveler.slots or {}
 				local overlay = opts.overlay
 
 				-- Tight interlocking BSS honeycomb geometry (ZERO gap; even cols 2 & 4 UP by 17px)
@@ -806,8 +840,9 @@
 
 							local comboRec = comboState.cellCombos[ck]
 							local isGifted = cd.hasFace and (cell:FindFirstChild("GiftedCell") ~= nil)
-							local isSelected = (beeSelection ~= nil) and (beeSelection[fieldKey] == ck)
-							local isSacrifice = sacMap[ck] == true
+							local isSelected = ((beeSelection ~= nil) and (beeSelection[fieldKey] == ck))
+								or (mode == "leveler" and levelerMap[ck] == true)
+							local isSacrifice = (mode == "sacrifice") and (sacMap[ck] == true)
 							local ovCell = overlay and overlay.cells and overlay.cells[ck] or nil
 
 							-- Outer black cell silhouette (exact tile size 20x34)
@@ -841,13 +876,15 @@
 								local isMythic = MYTHIC_BEES[beeBaseName] == true
 								local backCol = (cell:FindFirstChild("Backplate") and cell.Backplate.Color) or Color3.fromRGB(58, 58, 64)
 
-								-- Honeycomb rim matches reference image: rich gold for Gifted, warm honey for normal
-								local rimCol = isSelected and Color3.fromRGB(110, 182, 248)
-									or (isGifted and Color3.fromRGB(248, 202, 24))
-									or Color3.fromRGB(166, 132, 60)
-
-								local rimParts = addHexRects(scroll, cx, cy, 19, 32, rimCol, 43)
-								local fillParts = addHexRects(scroll, cx, cy, 15, 26, backCol, 44)
+								-- Only Gifted bees keep the thick gold rim; non-Gifted bees fill cleanly with Backplate.Color (no extra rim!)
+								local rimParts = nil
+								local fillParts = nil
+								if isGifted then
+									rimParts = addHexRects(scroll, cx, cy, 19, 32, Color3.fromRGB(248, 202, 24), 43)
+									fillParts = addHexRects(scroll, cx, cy, 15, 26, backCol, 44)
+								else
+									fillParts = addHexRects(scroll, cx, cy, 19, 32, backCol, 44)
+								end
 
 								local faceImg = ""
 								if beeModels then
@@ -993,6 +1030,23 @@
 										beeSelection[fieldKey] = ck
 										saveConfig()
 										modal:Destroy()
+									elseif mode == "leveler" then
+										local lt = getLevelerTable()
+										if lt[ck] then
+											lt[ck] = nil
+											if next(lt) == nil then
+												cfg.hiveleveler.slots = false
+											end
+											infoBar.Text = string.format("Removed [%d,%d] (%d Leveler slots)", c, r, countLevelerSlots())
+										else
+											lt[ck] = true
+											cfg.hiveleveler.slot = ck
+											infoBar.Text = string.format("Selected [%d,%d] %s (%d Leveler slots)", c, r, beeBaseName, countLevelerSlots())
+										end
+										saveConfig()
+										if opts.onChanged then pcall(opts.onChanged) end
+										if state.syncLevelerSlotsUi then pcall(state.syncLevelerSlotsUi) end
+										renderHive()
 									elseif mode == "sacrifice" then
 										if isEvent then
 											infoBar.Text = string.format("Blocked [%d,%d]: Event (%s) locked!", c, r, beeBaseName)
@@ -1020,7 +1074,9 @@
 
 								local dt = { btn }
 								for _, p in ipairs(darkParts) do table.insert(dt, p) end
-								for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								if rimParts then
+									for _, p in ipairs(rimParts) do table.insert(dt, p) end
+								end
 								for _, p in ipairs(fillParts) do table.insert(dt, p) end
 								cellVisuals[ck] = { combo = comboRec, dimTargets = dt, cx = cx, cy = cy, c = c, r = r }
 							end
@@ -1035,6 +1091,10 @@
 					end
 					if mode == "sacrifice" and sacMap[ck] and vis.c and vis.r then
 						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, sacMap, Color3.fromRGB(238, 168, 72), 49, nil)
+					elseif mode == "leveler" and levelerMap[ck] and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, levelerMap, Color3.fromRGB(108, 178, 246), 49, nil)
+					elseif mode == "select" and beeSelection and beeSelection[fieldKey] == ck and vis.c and vis.r then
+						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, { [ck] = true }, Color3.fromRGB(108, 178, 246), 49, nil)
 					elseif overlayCellSet[ck] and vis.c and vis.r then
 						drawPerimeterRibbon(scroll, vis.c, vis.r, vis.cx, vis.cy, overlayCellSet, overlay.color or Color3.fromRGB(92, 174, 230), 49, nil)
 					end
@@ -1052,6 +1112,11 @@
 					subLbl.Text = string.format(
 						"Sac: %d%s • %d/%d (%s)",
 						countSacrificeSlots(), doableTxt, comboState.discoveredCount, comboState.totalCombos, comboState.badgeTier
+					)
+				elseif mode == "leveler" then
+					subLbl.Text = string.format(
+						"Selected: %d • %d Active • %d/%d",
+						countLevelerSlots(), comboState.activeCount, comboState.discoveredCount, comboState.totalCombos
 					)
 				else
 					subLbl.Text = string.format(

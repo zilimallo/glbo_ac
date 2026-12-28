@@ -891,7 +891,7 @@ do
 		rp.RespectCanCollide = true
 		local ex = {}
 		if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs" }) do
+		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 			local f = workspace:FindFirstChild(fname)
 			if f then table.insert(ex, f) end
 		end
@@ -925,14 +925,15 @@ do
 		if d > 4.5 and (now - st.lastObsCheck >= 0.08 or (stalledFast and now - st.lastObsCheck >= 0.04)) then
 			st.lastObsCheck = now
 			st.rp = st.rp or getTokenRayParams()
-			local probeLen = math.min(6.5, d - 0.8)
-			local kneeOrigin = Vector3.new(rPos.X, rPos.Y - 1.0, rPos.Z)
-			local kneeHit = workspace:Raycast(kneeOrigin, flatDir * probeLen, st.rp)
-			if kneeHit then
+			local probeLen = math.min(5.5, d - 0.8)
+			-- Waist-height probe (rPos.Y - 0.35) + near-vertical normal check ignores walkable slopes, curbs & sprinkler bases
+			local waistOrigin = Vector3.new(rPos.X, rPos.Y - 0.35, rPos.Z)
+			local waistHit = workspace:Raycast(waistOrigin, flatDir * probeLen, st.rp)
+			if waistHit and math.abs(waistHit.Normal.Y) < 0.38 then
 				local headOrigin = Vector3.new(rPos.X, rPos.Y + 3.0, rPos.Z)
-				local headHit = workspace:Raycast(headOrigin, flatDir * math.min(7.0, d), st.rp)
+				local headHit = workspace:Raycast(headOrigin, flatDir * math.min(6.5, d), st.rp)
 				if not headHit then
-					if now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+					if waistHit.Distance <= 3.6 and now - st.lastObsJump >= 1.1 and humanoid:GetState() == Enum.HumanoidStateType.Running then
 						st.lastObsJump = now
 						disableJumpRequests()
 					end
@@ -944,7 +945,7 @@ do
 						local rad = math.rad(ang[1])
 						local cs, sn = math.cos(rad), math.sin(rad)
 						local wDir = Vector3.new(flatDir.X * cs - flatDir.Z * sn, 0, flatDir.X * sn + flatDir.Z * cs)
-						local wHit = workspace:Raycast(kneeOrigin, wDir * 10.5, st.rp)
+						local wHit = workspace:Raycast(waistOrigin, wDir * 10.5, st.rp)
 						local clearDist = wHit and wHit.Distance or 10.5
 						local score = clearDist + (math.abs(ang[1]) < 55 and 1.2 or 0)
 						if now < st.commitUntil and ang[2] == st.commitSide then
@@ -961,7 +962,7 @@ do
 						st.steerUntil = now + 0.26
 						st.commitSide = bestSide
 						st.commitUntil = now + 0.55
-					elseif now - st.lastObsJump >= 0.65 and humanoid:GetState() == Enum.HumanoidStateType.Running then
+					elseif stalledFast and now - st.lastObsJump >= 1.1 and humanoid:GetState() == Enum.HumanoidStateType.Running then
 						st.lastObsJump = now
 						disableJumpRequests()
 					end
