@@ -4,9 +4,9 @@
 			ScreenGui.ActivityHud:Destroy()
 		end
 
-		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 340, 438)
-		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 110, 260, 348)
-		local HUD_COLLAPSED_H = 28
+		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 320, 396)
+		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 120, 240, 316)
+		local HUD_COLLAPSED_H = 23
 		local hudCollapsed = false
 		local hudHistory = {}
 		local hudAction = "Idle"
@@ -16,7 +16,7 @@
 		hudFrame.Name = "ActivityHud"
 		hudFrame.Active = true
 		hudFrame.BackgroundColor3 = Color3.fromRGB(22, 25, 30)
-		hudFrame.BackgroundTransparency = 0.06
+		hudFrame.BackgroundTransparency = 0.08
 		hudFrame.BorderSizePixel = 0
 		hudFrame.ClipsDescendants = true
 		hudFrame.Position = UDim2.new(0, 14, 0, 56)
@@ -26,26 +26,26 @@
 		hudFrame.Parent = ScreenGui
 
 		local hudCorner = Instance.new("UICorner")
-		hudCorner.CornerRadius = UDim.new(0, 8)
+		hudCorner.CornerRadius = UDim.new(0, 6)
 		hudCorner.Parent = hudFrame
 
 		local hudStroke = Instance.new("UIStroke")
 		hudStroke.Color = Color3.fromRGB(58, 67, 82)
-		hudStroke.Transparency = 0.42
+		hudStroke.Transparency = 0.48
 		hudStroke.Thickness = 1
 		hudStroke.Parent = hudFrame
 
 		local hudBar = Instance.new("Frame")
 		hudBar.Name = "Header"
-		hudBar.BackgroundColor3 = Color3.fromRGB(30, 35, 44)
-		hudBar.BackgroundTransparency = 0.04
+		hudBar.BackgroundColor3 = Color3.fromRGB(28, 33, 41)
+		hudBar.BackgroundTransparency = 0.14
 		hudBar.BorderSizePixel = 0
 		hudBar.Size = UDim2.new(1, 0, 0, HUD_COLLAPSED_H)
 		hudBar.ZIndex = 21
 		hudBar.Parent = hudFrame
 
 		local hudBarCorner = Instance.new("UICorner")
-		hudBarCorner.CornerRadius = UDim.new(0, 8)
+		hudBarCorner.CornerRadius = UDim.new(0, 6)
 		hudBarCorner.Parent = hudBar
 
 		hudBar.InputBegan:Connect(function(inp)
@@ -60,8 +60,8 @@
 		local statusDot = Instance.new("Frame")
 		statusDot.BackgroundColor3 = Color3.fromRGB(130, 178, 212)
 		statusDot.BorderSizePixel = 0
-		statusDot.Position = UDim2.new(0, 10, 0.5, -4)
-		statusDot.Size = UDim2.new(0, 8, 0, 8)
+		statusDot.Position = UDim2.new(0, 7, 0, 8)
+		statusDot.Size = UDim2.new(0, 6, 0, 6)
 		statusDot.ZIndex = 22
 		statusDot.Parent = hudBar
 		local dotCorner = Instance.new("UICorner")
@@ -71,12 +71,12 @@
 		local hudTitle = Instance.new("TextLabel")
 		hudTitle.BackgroundTransparency = 1
 		hudTitle.Font = Enum.Font.GothamSemibold
-		hudTitle.Text = "Activity HUD"
+		hudTitle.Text = "Activity Debug"
 		hudTitle.TextColor3 = Color3.fromRGB(224, 232, 240)
-		hudTitle.TextSize = 12
+		hudTitle.TextSize = 11
 		hudTitle.TextXAlignment = Enum.TextXAlignment.Left
-		hudTitle.Position = UDim2.new(0, 24, 0, 0)
-		hudTitle.Size = UDim2.new(1, -182, 1, -2)
+		hudTitle.Position = UDim2.new(0, 18, 0, 0)
+		hudTitle.Size = UDim2.new(1, -138, 0, 21)
 		hudTitle.ZIndex = 22
 		hudTitle.TextTruncate = Enum.TextTruncate.AtEnd
 		hudTitle.Parent = hudBar
@@ -86,11 +86,11 @@
 		xyzBadge.BackgroundTransparency = 1
 		xyzBadge.Font = Enum.Font.GothamMedium
 		xyzBadge.Text = "0,0,0"
-		xyzBadge.TextColor3 = Color3.fromRGB(162, 182, 206)
-		xyzBadge.TextSize = 10
+		xyzBadge.TextColor3 = Color3.fromRGB(158, 178, 202)
+		xyzBadge.TextSize = 9
 		xyzBadge.TextXAlignment = Enum.TextXAlignment.Right
-		xyzBadge.Position = UDim2.new(1, -114, 0, 0)
-		xyzBadge.Size = UDim2.new(0, 82, 1, -2)
+		xyzBadge.Position = UDim2.new(1, -90, 0, 0)
+		xyzBadge.Size = UDim2.new(0, 64, 0, 21)
 		xyzBadge.ZIndex = 22
 		xyzBadge.TextTruncate = Enum.TextTruncate.AtEnd
 		xyzBadge.Parent = hudBar
@@ -102,19 +102,19 @@
 		minBtn.Font = Enum.Font.GothamBold
 		minBtn.Text = "-"
 		minBtn.TextColor3 = Color3.fromRGB(210, 218, 228)
-		minBtn.TextSize = 12
-		minBtn.Position = UDim2.new(1, -26, 0.5, -9)
-		minBtn.Size = UDim2.new(0, 20, 0, 18)
+		minBtn.TextSize = 11
+		minBtn.Position = UDim2.new(1, -21, 0, 3)
+		minBtn.Size = UDim2.new(0, 16, 0, 15)
 		minBtn.ZIndex = 22
 		minBtn.Parent = hudBar
 		local minCorner = Instance.new("UICorner")
-		minCorner.CornerRadius = UDim.new(0, 5)
+		minCorner.CornerRadius = UDim.new(0, 4)
 		minCorner.Parent = minBtn
 
 		local hudBody = Instance.new("Frame")
 		hudBody.BackgroundTransparency = 1
-		hudBody.Position = UDim2.new(0, 8, 0, 32)
-		hudBody.Size = UDim2.new(1, -16, 1, -38)
+		hudBody.Position = UDim2.new(0, 7, 0, 26)
+		hudBody.Size = UDim2.new(1, -14, 1, -30)
 		hudBody.ZIndex = 21
 		hudBody.Parent = hudFrame
 
@@ -174,36 +174,39 @@
 				end
 				return false
 			end
+			o.getCollapsedW = function()
+				return math.clamp(ScreenGui.AbsoluteSize.X - 36, 255, 328)
+			end
 			o.getCollapsedH = function()
-				return o.hasRow2() and 46 or 28
+				return o.hasRow2() and 37 or 23
 			end
 
-			-- Row 1 right badges (dynamically positioned based on enabled Bar fields)
-			statusDot.Position = UDim2.new(0, 10, 0, 9)
-			minBtn.Position = UDim2.new(1, -26, 0, 4)
+			-- Row 1 right badges (compact, dynamically positioned based on enabled Bar fields)
+			statusDot.Position = UDim2.new(0, 7, 0, 8)
+			minBtn.Position = UDim2.new(1, -21, 0, 3)
 
 			local bagPill = Instance.new("TextLabel")
 			bagPill.Name = "BagPill"
-			bagPill.BackgroundColor3 = Color3.fromRGB(40, 48, 60)
-			bagPill.BackgroundTransparency = 0.2
+			bagPill.BackgroundColor3 = Color3.fromRGB(38, 46, 58)
+			bagPill.BackgroundTransparency = 0.25
 			bagPill.BorderSizePixel = 0
 			bagPill.Font = Enum.Font.GothamSemibold
 			bagPill.Text = "0%"
 			bagPill.TextColor3 = Color3.fromRGB(168, 202, 226)
-			bagPill.TextSize = 10
-			bagPill.Position = UDim2.new(1, -152, 0, 5)
-			bagPill.Size = UDim2.new(0, 34, 0, 16)
+			bagPill.TextSize = 9
+			bagPill.Position = UDim2.new(1, -124, 0, 4)
+			bagPill.Size = UDim2.new(0, 29, 0, 13)
 			bagPill.ZIndex = 22
 			bagPill.Parent = hudBar
 			local bpCorner = Instance.new("UICorner")
-			bpCorner.CornerRadius = UDim.new(0, 4)
+			bpCorner.CornerRadius = UDim.new(0, 3)
 			bpCorner.Parent = bagPill
 			o.bagPill = bagPill
 
-			xyzBadge.Position = UDim2.new(1, -114, 0, 0)
-			xyzBadge.Size = UDim2.new(0, 82, 0, 26)
-			hudTitle.Position = UDim2.new(0, 24, 0, 0)
-			hudTitle.Size = UDim2.new(1, -182, 0, 26)
+			xyzBadge.Position = UDim2.new(1, -90, 0, 0)
+			xyzBadge.Size = UDim2.new(0, 64, 0, 21)
+			hudTitle.Position = UDim2.new(0, 18, 0, 0)
+			hudTitle.Size = UDim2.new(1, -146, 0, 21)
 
 			-- Row 2 customizable compact debug strip (visible only when collapsed & >= 1 row-2 bar field enabled)
 			local subBar = Instance.new("TextLabel")
@@ -211,12 +214,12 @@
 			subBar.BackgroundTransparency = 1
 			subBar.Font = Enum.Font.GothamMedium
 			subBar.Text = ""
-			subBar.TextColor3 = Color3.fromRGB(166, 198, 186)
-			subBar.TextSize = 10
+			subBar.TextColor3 = Color3.fromRGB(164, 196, 184)
+			subBar.TextSize = 9
 			subBar.TextXAlignment = Enum.TextXAlignment.Left
 			subBar.TextTruncate = Enum.TextTruncate.AtEnd
-			subBar.Position = UDim2.new(0, 10, 0, 25)
-			subBar.Size = UDim2.new(1, -20, 0, 18)
+			subBar.Position = UDim2.new(0, 8, 0, 20)
+			subBar.Size = UDim2.new(1, -16, 0, 15)
 			subBar.Visible = false
 			subBar.ZIndex = 22
 			subBar.Parent = hudBar
@@ -246,19 +249,20 @@
 				local showBag = (not isCollapsed) or o.barEnabled("Bag")
 				xyzBadge.Visible = showXyz
 				bagPill.Visible = showBag
-				local rightUsed = 32
+				local rightUsed = 25
 				if showXyz then
-					xyzBadge.Position = UDim2.new(1, -(rightUsed + 82), 0, 0)
-					rightUsed += 86
+					xyzBadge.Position = UDim2.new(1, -(rightUsed + 64), 0, 0)
+					rightUsed += 67
 				end
 				if showBag then
-					bagPill.Position = UDim2.new(1, -(rightUsed + 34), 0, 5)
-					rightUsed += 38
+					bagPill.Position = UDim2.new(1, -(rightUsed + 29), 0, 4)
+					rightUsed += 33
 				end
-				hudTitle.Size = UDim2.new(1, -(24 + rightUsed + 4), 0, 26)
+				hudTitle.Size = UDim2.new(1, -(18 + rightUsed + 4), 0, 21)
 				local useRow2 = isCollapsed and o.hasRow2()
 				subBar.Visible = useRow2
-				hudBar.Size = UDim2.new(1, 0, 0, useRow2 and 46 or 28)
+				hudBar.Size = UDim2.new(1, 0, 0, useRow2 and 37 or 23)
+				hudFrame.BackgroundTransparency = isCollapsed and 0.16 or 0.08
 			end
 
 			-- Compact flat 3-line Debug Summary box (56px total — leaves max vertical space for debug logs/telemetry)
@@ -476,17 +480,18 @@
 		local hudSizeTween = nil
 		local function applyHudSize(instant)
 			uiCards.layoutHeader(hudCollapsed)
+			local targetW = hudCollapsed and uiCards.getCollapsedW() or HUD_W
 			local targetH = hudCollapsed and uiCards.getCollapsedH() or HUD_H
 			if hudSizeTween then
 				pcall(function() hudSizeTween:Cancel() end)
 			end
 			if instant then
-				hudFrame.Size = UDim2.new(0, HUD_W, 0, targetH)
+				hudFrame.Size = UDim2.new(0, targetW, 0, targetH)
 			else
 				hudSizeTween = TweenService:Create(
 					hudFrame,
 					TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-					{ Size = UDim2.new(0, HUD_W, 0, targetH) }
+					{ Size = UDim2.new(0, targetW, 0, targetH) }
 				)
 				hudSizeTween:Play()
 			end
@@ -1928,13 +1933,13 @@
 					end
 					hudTitle.Text = #r1 > 0 and table.concat(r1, " ") or "Activity Debug"
 
-					-- Collapsed bar Row 2 (customizable secondary debug strip)
+					-- Collapsed bar Row 2 (customizable secondary debug strip; skips empty "-" entries)
 					if uiCards.hasRow2() then
 						local r2 = {}
-						if uiCards.barEnabled("PrioToken") then
+						if uiCards.barEnabled("PrioToken") and prioText ~= "-" then
 							table.insert(r2, "Prio: " .. prioText)
 						end
-						if uiCards.barEnabled("Quest") then
+						if uiCards.barEnabled("Quest") and questText ~= "-" then
 							table.insert(r2, "Q: " .. questText)
 						end
 						if uiCards.barEnabled("Field") then
@@ -1953,7 +1958,7 @@
 								table.insert(r2, "+" .. formatNumber(math.max(0, honeyObj.Value - state.honeyatstart) / upSec * 3600) .. "/h")
 							end
 						end
-						uiCards.subBar.Text = table.concat(r2, "  |  ")
+						uiCards.subBar.Text = #r2 > 0 and table.concat(r2, " | ") or "Prio: - | Q: -"
 					end
 				else
 					hudTitle.Text = "Activity Debug"

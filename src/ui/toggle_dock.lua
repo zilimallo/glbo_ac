@@ -7,22 +7,23 @@
 		local dock = Instance.new("Frame")
 		dock.Name = "Button"
 		dock.Active = true
-		dock.BackgroundColor3 = Color3.fromRGB(24, 27, 32)
-		dock.BackgroundTransparency = 0.08
+		dock.BackgroundColor3 = Color3.fromRGB(22, 25, 30)
+		dock.BackgroundTransparency = 0.16
 		dock.BorderSizePixel = 0
-		dock.Position = UDim2.new(0.5, -59, 0, 12)
-		dock.Size = UDim2.new(0, 118, 0, 42)
+		local dockX = math.min(math.floor(ScreenGui.AbsoluteSize.X * 0.5) + 150, math.max(8, ScreenGui.AbsoluteSize.X - 140))
+		dock.Position = UDim2.new(0, dockX, 0, 14)
+		dock.Size = UDim2.new(0, 86, 0, 30)
 		dock.Visible = false
 		dock.ZIndex = 25
 		dock.Parent = ScreenGui
 
 		local dockCorner = Instance.new("UICorner")
-		dockCorner.CornerRadius = UDim.new(0, 10)
+		dockCorner.CornerRadius = UDim.new(0, 8)
 		dockCorner.Parent = dock
 
 		local dockStroke = Instance.new("UIStroke")
-		dockStroke.Color = Color3.fromRGB(66, 75, 90)
-		dockStroke.Transparency = 0.42
+		dockStroke.Color = Color3.fromRGB(64, 73, 88)
+		dockStroke.Transparency = 0.48
 		dockStroke.Thickness = 1
 		dockStroke.Parent = dock
 
@@ -55,24 +56,24 @@
 		toggleBtn.Name = "ToggleUI"
 		toggleBtn.AutoButtonColor = false
 		toggleBtn.BackgroundColor3 = Color3.fromRGB(34, 39, 48)
-		toggleBtn.BackgroundTransparency = 0.55
+		toggleBtn.BackgroundTransparency = 0.58
 		toggleBtn.BorderSizePixel = 0
-		toggleBtn.Position = UDim2.new(0, 4, 0, 4)
-		toggleBtn.Size = UDim2.new(0, 34, 0, 34)
+		toggleBtn.Position = UDim2.new(0, 3, 0, 3)
+		toggleBtn.Size = UDim2.new(0, 24, 0, 24)
 		toggleBtn.Text = ""
 		toggleBtn.ZIndex = 26
 		toggleBtn.Parent = dock
 
 		local toggleCorner = Instance.new("UICorner")
-		toggleCorner.CornerRadius = UDim.new(0, 7)
+		toggleCorner.CornerRadius = UDim.new(0, 6)
 		toggleCorner.Parent = toggleBtn
 
 		local toggleIcon = Instance.new("ImageLabel")
 		toggleIcon.Name = "Image"
 		toggleIcon.BackgroundTransparency = 1
 		toggleIcon.Image = "rbxassetid://120901539385431"
-		toggleIcon.Position = UDim2.new(0, 4, 0, 4)
-		toggleIcon.Size = UDim2.new(0, 26, 0, 26)
+		toggleIcon.Position = UDim2.new(0, 2, 0, 2)
+		toggleIcon.Size = UDim2.new(0, 20, 0, 20)
 		toggleIcon.ZIndex = 27
 		toggleIcon.Parent = toggleBtn
 
@@ -80,10 +81,10 @@
 		local dockSep = Instance.new("Frame")
 		dockSep.Name = "Divider"
 		dockSep.BackgroundColor3 = Color3.fromRGB(76, 86, 102)
-		dockSep.BackgroundTransparency = 0.55
+		dockSep.BackgroundTransparency = 0.58
 		dockSep.BorderSizePixel = 0
-		dockSep.Position = UDim2.new(0, 42, 0.5, -11)
-		dockSep.Size = UDim2.new(0, 1, 0, 22)
+		dockSep.Position = UDim2.new(0, 30, 0.5, -8)
+		dockSep.Size = UDim2.new(0, 1, 0, 16)
 		dockSep.ZIndex = 26
 		dockSep.Parent = dock
 
@@ -92,21 +93,21 @@
 		runBtn.Name = "RunStop"
 		runBtn.AutoButtonColor = false
 		runBtn.BackgroundColor3 = Color3.fromRGB(31, 44, 39)
-		runBtn.BackgroundTransparency = 0.12
+		runBtn.BackgroundTransparency = 0.16
 		runBtn.BorderSizePixel = 0
-		runBtn.Position = UDim2.new(0, 47, 0, 4)
-		runBtn.Size = UDim2.new(0, 67, 0, 34)
+		runBtn.Position = UDim2.new(0, 34, 0, 3)
+		runBtn.Size = UDim2.new(0, 49, 0, 24)
 		runBtn.Text = ""
 		runBtn.ZIndex = 26
 		runBtn.Parent = dock
 
 		local runCorner = Instance.new("UICorner")
-		runCorner.CornerRadius = UDim.new(0, 7)
+		runCorner.CornerRadius = UDim.new(0, 6)
 		runCorner.Parent = runBtn
 
 		local runStroke = Instance.new("UIStroke")
 		runStroke.Color = Color3.fromRGB(76, 118, 96)
-		runStroke.Transparency = 0.45
+		runStroke.Transparency = 0.48
 		runStroke.Thickness = 1
 		runStroke.Parent = runBtn
 
@@ -114,8 +115,8 @@
 		runGlyph.Name = "Glyph"
 		runGlyph.BackgroundColor3 = Color3.fromRGB(130, 196, 160)
 		runGlyph.BorderSizePixel = 0
-		runGlyph.Position = UDim2.new(0, 11, 0.5, -4)
-		runGlyph.Size = UDim2.new(0, 8, 0, 8)
+		runGlyph.Position = UDim2.new(0, 7, 0.5, -3)
+		runGlyph.Size = UDim2.new(0, 6, 0, 6)
 		runGlyph.ZIndex = 27
 		runGlyph.Parent = runBtn
 
@@ -129,10 +130,10 @@
 		runLbl.Font = Enum.Font.GothamSemibold
 		runLbl.Text = "Run"
 		runLbl.TextColor3 = Color3.fromRGB(210, 232, 220)
-		runLbl.TextSize = 12
+		runLbl.TextSize = 11
 		runLbl.TextXAlignment = Enum.TextXAlignment.Left
-		runLbl.Position = UDim2.new(0, 24, 0, 0)
-		runLbl.Size = UDim2.new(1, -28, 1, 0)
+		runLbl.Position = UDim2.new(0, 17, 0, 0)
+		runLbl.Size = UDim2.new(1, -19, 1, 0)
 		runLbl.ZIndex = 27
 		runLbl.Parent = runBtn
 
