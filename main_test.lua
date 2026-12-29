@@ -16056,12 +16056,17 @@ do
 			hum:MoveTo(walkGoalPos)
 			local startY = position2.Y
 			local nextWp = (stepIdx < totalSteps and (path[stepIdx + 1].Label or "") == "") and path[stepIdx + 1].Position or nil
-			local initDx = walkGoalPos.X - position2.X
-			local initDz = walkGoalPos.Z - position2.Z
-			local initDxz = math.sqrt(initDx * initDx + initDz * initDz)
-			local initDy = walkGoalPos.Y - startY
+			local edgeStart = (stepIdx > 1 and path[stepIdx - 1] and path[stepIdx - 1].Position) or position2
+			local edgeDx = walkGoalPos.X - edgeStart.X
+			local edgeDz = walkGoalPos.Z - edgeStart.Z
+			local edgeDxz = math.sqrt(edgeDx * edgeDx + edgeDz * edgeDz)
+			local edgeDy = walkGoalPos.Y - edgeStart.Y
 			local isPlainWalk = (not isNightRoute and not upcomingLauncher and waypoint.Label == "")
-			local isLadderClimb = isPlainWalk and initDy >= 6 and (initDy / math.max(initDxz, 1)) >= 0.55
+			-- Only classify as ladder climb when the actual navmesh edge is a steep ladder (dY 6..30, dXZ <= 30, slope >= 0.55) AND player starts near its base (never when fallen below a ramp/upper floor!)
+			local isLadderClimb = isPlainWalk
+				and edgeDy >= 6 and edgeDy <= 30 and edgeDxz <= 30
+				and (edgeDy / math.max(edgeDxz, 1)) >= 0.55
+				and math.abs(startY - edgeStart.Y) <= 6.5
 			if isLadderClimb and logger.setNav then
 				logger.setNav(dest, to, string.format("[%d/%d] Climb", stepIdx, totalSteps), false)
 			end
@@ -16098,6 +16103,10 @@ do
 					return dXZ <= 3.0 and p.Y >= walkGoalPos.Y - 3.5
 				end
 				if dXZ > arriveTol then
+					return false
+				end
+				-- Never declare arrival while walking far underneath an upper-floor/ramp waypoint
+				if p.Y < walkGoalPos.Y - 10 then
 					return false
 				end
 				if hum:GetState() == Enum.HumanoidStateType.Climbing and walkGoalPos.Y > p.Y + 3.5 then
@@ -16207,8 +16216,8 @@ do
 					end
 				end
 
-				-- Lower-floor fall recovery: if walking on an upper floor and dropped >=10st below goal onto ground, replan immediately instead of ramming walls
-				if not isLadderClimb and not isClimbingNow and curHumSt == Enum.HumanoidStateType.Running and curNow.Y < walkGoalPos.Y - 10 then
+				-- Lower-floor fall recovery: if walking on an upper floor/ramp and dropped >=10st below goal onto ground, replan immediately instead of ramming walls
+				if (not isLadderClimb or curNow.Y < edgeStart.Y - 8) and not isClimbingNow and curHumSt == Enum.HumanoidStateType.Running and curNow.Y < walkGoalPos.Y - 10 then
 					lowerFloorSince = lowerFloorSince or os.clock()
 					if os.clock() - lowerFloorSince >= 0.45 then
 						if tryReplanFrom(curNow) then
@@ -47597,7 +47606,7 @@ do
 		[1512] = Vector3.new(-255, 66, -226),
 		[1513] = Vector3.new(-242, 66, -252),
 		[1514] = Vector3.new(-242, 66, -239),
-		[1515] = Vector3.new(-242, 66, -226),
+		[1515] = Vector3.new(-242, 66, -229),
 		[1517] = Vector3.new(-435, 66, -48),
 		[1518] = Vector3.new(-435, 66, -35),
 		[1519] = Vector3.new(-435, 66, -22),
@@ -49112,9 +49121,9 @@ do
 		[3159] = Vector3.new(-436, 103, -206),
 		[3160] = Vector3.new(-432, 110, -196),
 		[3161] = Vector3.new(-406, 110, -196),
-		[3162] = Vector3.new(-194, 87, -224),
-		[3163] = Vector3.new(-141, 110, -224),
-		[3164] = Vector3.new(-116, 118, -224),
+		[3162] = Vector3.new(-194, 87, -229),
+		[3163] = Vector3.new(-141, 110, -229),
+		[3164] = Vector3.new(-116, 118, -229),
 		[3165] = Vector3.new(-117, 118, -186),
 		[3166] = Vector3.new(-117, 118, -169),
 		[3167] = Vector3.new(-95, 118, -166),
