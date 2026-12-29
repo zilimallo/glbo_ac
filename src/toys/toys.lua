@@ -1,4 +1,12 @@
 		useItems = function(useOptions)
+			local cachedBoostMet = nil
+			local function isBoostMet()
+				if cachedBoostMet == nil then
+					cachedBoostMet = (state and state.isMaterialBoostMet and state.isMaterialBoostMet()) == true
+				end
+				return cachedBoostMet
+			end
+
 			for _, materialName in ipairs({
 				"Gumdrops",
 				"Stinger",
@@ -20,7 +28,7 @@
 						tokenSys.syncSaw(materials2)
 						continue
 					end
-					if not (materialName ~= "Stinger" or not useOptions.Starsaw and (useOptions.Skip or not cfg.toys.materials or not materials2 or not materials2[1] or not materials2[7] or not buffs["Pop Star Aura"] and not buffs["Scorching Star Aura"] and not buffs["Gummy Star Aura"])) then
+					if not (materialName ~= "Stinger" or not useOptions.Starsaw and (useOptions.Skip or not cfg.toys.materials or not materials2 or not materials2[1] or not materials2[7] or (materials2[8] and not isBoostMet()) or not buffs["Pop Star Aura"] and not buffs["Scorching Star Aura"] and not buffs["Gummy Star Aura"])) then
 						local ok = not cache.Materials[materialName]
 
 						if not ok then
@@ -147,26 +155,27 @@
 					end
 
 					if not useOptions.Skip and not (not cfg.toys.materials or not materials2 or not materials2[1]) then
-						if materials2[3] then
-							if not cache.Materials[materialName] then
-								if inventory:Use(materialName, true) then
-									logger.log("Using material:", materialName)
-									cache.Materials[materialName] = os.time()
-									saveConfig(true)
-								end
+						-- Use When Boost gate: requires Auto Boosters ON + standing on Allowed Field with Boost >= Wanted Field Boost
+						if materials2[8] and not isBoostMet() then
+							continue
+						end
 
-								continue
-							end
+						local intervalSecs = (materials2[2] or 15) * ((materialName == "Gumdrops" or materialName == "Stinger" or materialName == "Snowflake") and 1 or 60)
+						local boostOnlyMode = materials2[8] and not materials2[3] and not materials2[4] and not materials2[5] and not materials2[6] and not (materialName == "Stinger" and materials2[7])
 
+						if materials2[3] or boostOnlyMode then
+							local cleanMat = string.gsub(materialName, " ", "")
 							local lastUsed = cache.Materials[materialName]
-
-							if (materials2[2] or 15) * ((materialName == "Gumdrops" or materialName == "Stinger" or materialName == "Snowflake") and 1 or 60) < os.time() - lastUsed then
+							local readyToUse = (not lastUsed) or (intervalSecs < os.time() - lastUsed)
+							if boostOnlyMode and not materials2[3] and buffs.Materials[cleanMat] then
+								readyToUse = false
+							end
+							if readyToUse then
 								if inventory:Use(materialName, true) then
 									logger.log("Using material:", materialName)
 									cache.Materials[materialName] = os.time()
 									saveConfig(true)
 								end
-
 								continue
 							end
 						end
@@ -181,7 +190,7 @@
 							else
 								local lastUsed = cache.Materials[materialName]
 
-								if (materials2[2] or 15) * ((materialName == "Gumdrops" or materialName == "Stinger" or materialName == "Snowflake") and 1 or 60) < os.time() - lastUsed then
+								if intervalSecs < os.time() - lastUsed then
 									if inventory:Use(materialName, true) then
 										logger.log("Using material:", materialName)
 										cache.Materials[materialName] = os.time()

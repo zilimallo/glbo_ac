@@ -801,6 +801,10 @@ do
 			status("Select Stinger + Until + aura")
 			return
 		end
+		if m[8] and not (state and state.isMaterialBoostMet and state.isMaterialBoostMet()) then
+			status("Waiting for Wanted Boost")
+			return
+		end
 		local aura,start=tokenSys.sawWindow(m,now)
 		if not aura and m[5] and tokenSys.sawAuras.Scorching and now-tokenSys.sawAuras.Scorching<45 then
 			status("Waiting for aura icon")

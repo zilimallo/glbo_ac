@@ -3737,6 +3737,19 @@ do
 		local textBox = search.TextBox
 		clone.Parent = ScreenGui
 
+		if uiLook and uiLook.bind then
+			local mStroke = clone:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
+			mStroke.Thickness = 1
+			mStroke.Parent = clone
+			uiLook.bind(clone, function(pal)
+				clone.BackgroundColor3 = pal.bgCol
+				mStroke.Color = pal.strokeCol
+				close.BackgroundColor3 = pal.btnCol
+				close.TextColor3 = pal.titleText
+				search.Title.TextColor3 = pal.titleText
+			end)
+		end
+
 		close.MouseButton1Click:Connect(function()
 			clone:Destroy()
 		end)
@@ -3802,10 +3815,10 @@ do
 				rowHeight = 70
 			elseif text ~= "Materials" or itemName ~= "Stinger" then
 				if text == "Materials" then
-					rowHeight = 150
+					rowHeight = 175
 				end
 			else
-				rowHeight = 275
+				rowHeight = 300
 			end
 
 			local itemInfo = entryInfo and entryInfo[itemName]
@@ -4532,16 +4545,61 @@ do
 						switch5.Text = useGummyStar and utf8.char(10003) or ""
 
 						if not itemConfig and itemName == "Stinger" then
-							bqbuyconf[itemName] = { false, 15, false, false, false, useGummyStar, false }
+							bqbuyconf[itemName] = { false, 15, false, false, false, useGummyStar, false, false }
 							itemConfig = bqbuyconf[itemName]
 						elseif not itemConfig then
-							bqbuyconf[itemName] = { false, 15, false, false, false, useGummyStar }
+							bqbuyconf[itemName] = { false, 15, false, false, false, useGummyStar, false, false }
 							itemConfig = bqbuyconf[itemName]
 						else
 							itemConfig[6] = useGummyStar
 						end
 
 						saveConfig()
+					end)
+
+					local useWhenBoost = false
+					local switchBoost = uiParts.switch:Clone().Switch
+					switchBoost.Title.Text = "Use When Boost"
+					switchBoost.Position = UDim2.new(v84, 0, 0, itemName == "Stinger" and 275 or 150)
+					switchBoost.Parent = clone2
+
+					if itemConfig and itemConfig[8] then
+						switchBoost.Text = utf8.char(10003)
+						useWhenBoost = true
+					end
+
+					switchBoost.MouseButton1Click:Connect(function()
+						useWhenBoost = not useWhenBoost
+						switchBoost.Text = useWhenBoost and utf8.char(10003) or ""
+
+						if not itemConfig then
+							bqbuyconf[itemName] = { false, 15, false, false, false, false, false, useWhenBoost }
+							itemConfig = bqbuyconf[itemName]
+						else
+							-- Ensure dense [1..8] array with no nil hole at [7] for JSONEncode safety
+							for idx = 1, 7 do
+								if itemConfig[idx] == nil then
+									itemConfig[idx] = (idx == 2) and 15 or false
+								end
+							end
+							itemConfig[8] = useWhenBoost
+						end
+
+						saveConfig()
+					end)
+
+					local boostInfo = Instance.new("ImageButton")
+					boostInfo.Name = "BoostInfo"
+					boostInfo.AutoButtonColor = false
+					boostInfo.BackgroundTransparency = 1
+					boostInfo.Image = "rbxassetid://10723415903"
+					boostInfo.ImageTransparency = 0.5
+					boostInfo.Position = UDim2.new(1, -20, 0, itemName == "Stinger" and 275 or 150)
+					boostInfo.Size = UDim2.new(0, 15, 0, 15)
+					boostInfo.Parent = clone2
+
+					boostInfo.MouseButton1Click:Connect(function()
+						ui.Notify("Use When Boost", "Only uses this material when Toys > Boosters (Auto Boosters) is ON and you are standing on an Allowed Field with Field Boost >= Wanted Field Boost.")
 					end)
 				end
 			else
@@ -7456,6 +7514,36 @@ do
 		end
 
 		return topField, wanted
+	end
+
+	-- Returns true iff Auto Boosters is ON and the player is standing on an Allowed Field whose active Field Boost >= Wanted Field Boost
+	state.isMaterialBoostMet = function()
+		if not (cfg and cfg.boosters and cfg.boosters.enabled2) then
+			return false
+		end
+		local char = localPlayer and localPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if not root or not getFieldAt then
+			return false
+		end
+		local standingField = getFieldAt(root.Position)
+		local fieldName = standingField and standingField.Name or nil
+		if not fieldName then
+			return false
+		end
+		if cfg.boosters.fieldsblacklist and cfg.boosters.fieldsblacklist[fieldName] then
+			return false
+		end
+		if fieldName == "Coconut Field" and monsterSpawners and monsterSpawners.CoconutCrab and not mobCooldown(monsterSpawners.CoconutCrab) then
+			return false
+		end
+		local fieldBuff = buffs and buffs.Fields and buffs.Fields[fieldName]
+		if not fieldBuff or not fieldBuff.Text then
+			return false
+		end
+		local boostAmt = tonumber((string.gsub(tostring(fieldBuff.Text.Text), "x", ""))) or 1
+		local wantedBoost = tonumber(cfg.boosters.wanted) or 1
+		return boostAmt >= wantedBoost
 	end
 
 	pickBoostedField = function(v119, v120)
