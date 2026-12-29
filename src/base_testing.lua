@@ -6678,9 +6678,30 @@ input.questionBox = function(owner, answerYes, timeout)
 		return true
 	end
 
-	local targetBtn = answerYes and questionBox.Box.YesButton or questionBox.Box.NoButton
+	local box = questionBox:FindFirstChild("Box")
+	local yesBtn = box and box:FindFirstChild("YesButton")
+	local noBtn = box and box:FindFirstChild("NoButton")
+	local targetBtn = answerYes and yesBtn or noBtn
 	if not targetBtn then
 		return false
+	end
+
+	-- Re-enable any disabled MouseButton1Click connections so manual clicks also work again
+	if getconnections then
+		local function repairBtn(btn)
+			if not btn then
+				return
+			end
+			pcall(function()
+				for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
+					if conn and conn.Enabled == false and conn.Enable then
+						pcall(conn.Enable, conn)
+					end
+				end
+			end)
+		end
+		repairBtn(yesBtn)
+		repairBtn(noBtn)
 	end
 
 	local function waitClose(sec)
@@ -6693,29 +6714,26 @@ input.questionBox = function(owner, answerYes, timeout)
 
 	local deadline = os.clock() + 2.5
 	while questionBox.Visible and os.clock() < deadline do
-		-- 1. Same signal path proven working on RewardsPopUp (secureCall -> firesignal)
-		pcall(function()
-			owner:pressButton(targetBtn, true, true)
-		end)
-		if waitClose(0.15) then
-			return true
-		end
-
-		-- 2. Direct MouseButton1Click callback invocation (never shadowed by a stub conn.Fire)
+		-- 1. Primary: invoke QuestionBox's MouseButton1Click callback directly (works even if conn.Enabled was false)
 		if getconnections then
 			pcall(function()
 				for _, conn in ipairs(getconnections(targetBtn.MouseButton1Click)) do
-					if conn and conn.Enabled ~= false and type(conn.Function) == "function" then
-						local ok = pcall(secureCall, conn.Function)
-						if not ok then
-							pcall(conn.Function)
-						end
+					if conn and type(conn.Function) == "function" then
+						pcall(conn.Function)
 					end
 				end
 			end)
-			if waitClose(0.15) then
+			if waitClose(0.18) then
 				return true
 			end
+		end
+
+		-- 2. Fallback: standard pressButton signal path
+		pcall(function()
+			owner:pressButton(targetBtn, true, true)
+		end)
+		if waitClose(0.18) then
+			return true
 		end
 	end
 
