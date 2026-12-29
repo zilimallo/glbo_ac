@@ -11774,21 +11774,87 @@ input.questionBox = function(owner, answerYes, timeout)
 	local questionBox = localPlayer.PlayerGui.ScreenGui.QuestionBox
 	local now = os.clock()
 
-	while not questionBox.Visible and os.clock() - now < timeout do
+	while not questionBox.Visible and os.clock() - now < (timeout or 2) do
 		RunService.Heartbeat:Wait()
 	end
 
 	if not questionBox.Visible then
-		return
-	end
-	local yesButton = answerYes and questionBox.Box.YesButton or questionBox.Box.NoButton
-	local now2 = os.clock()
-
-	while not (not questionBox.Visible or not (os.clock() - now2 < 2)) do
-		owner:pressButton(yesButton, true, true)
+		return false
 	end
 
-	return true
+	RunService.Heartbeat:Wait()
+	local targetBtn = answerYes and questionBox.Box.YesButton or questionBox.Box.NoButton
+	if not targetBtn then
+		return false
+	end
+
+	local function waitClose(sec)
+		local t0 = os.clock()
+		while questionBox.Visible and os.clock() - t0 < sec do
+			RunService.Heartbeat:Wait()
+		end
+		return not questionBox.Visible
+	end
+
+	local deadline = os.clock() + 2.5
+	while questionBox.Visible and os.clock() < deadline do
+		-- 1. Direct MouseButton1Click signal (avoids identity-downgrade failures)
+		if firesignal then
+			pcall(firesignal, targetBtn.MouseButton1Click)
+		else
+			owner:pressButton(targetBtn, true, true)
+		end
+		if waitClose(0.18) then
+			return true
+		end
+
+		-- 2. Direct getconnections fallback on MouseButton1Click
+		if getconnections then
+			pcall(function()
+				for _, conn in ipairs(getconnections(targetBtn.MouseButton1Click)) do
+					if conn and conn.Enabled then
+						if conn.Fire then
+							pcall(conn.Fire, conn)
+						elseif conn.Function then
+							pcall(conn.Function)
+						end
+					end
+				end
+			end)
+			if waitClose(0.18) then
+				return true
+			end
+		end
+
+		-- 3. Activated / MouseButton1Down+Up signal fallback
+		if firesignal then
+			pcall(firesignal, targetBtn.Activated)
+			pcall(firesignal, targetBtn.MouseButton1Down)
+			pcall(firesignal, targetBtn.MouseButton1Up)
+			if waitClose(0.18) then
+				return true
+			end
+		end
+
+		-- 4. Real-input fallback at exact button center + GuiService:GetGuiInset() (handles Mobile/MuMu touch UI)
+		local okPos, ap, as = pcall(function()
+			return targetBtn.AbsolutePosition, targetBtn.AbsoluteSize
+		end)
+		if okPos and ap and as and as.X > 0 and as.Y > 0 then
+			local gs = getService("GuiService")
+			local insTL = gs and gs:GetGuiInset() or Vector2.zero
+			local cx = ap.X + as.X * 0.5 + insTL.X
+			local cy = ap.Y + as.Y * 0.5 + insTL.Y
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
+			RunService.Heartbeat:Wait()
+			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
+			if waitClose(0.24) then
+				return true
+			end
+		end
+	end
+
+	return not questionBox.Visible
 end
 
 input.handleShiftLock = function(owner)
@@ -51889,31 +51955,49 @@ do
 					local generator = workspace.Toys[label]
 					goTo(generator.Platform.Position, label)
 					local rewardsPopUp = localPlayer.PlayerGui.ScreenGui.RewardsPopUp
+					local questionBox = localPlayer.PlayerGui.ScreenGui.QuestionBox
 					local activateButton = gameGui.ActivateButton
+					local targetTitle = cfg.amulet.star3 .. " Star Amulet"
 
 					while true do
-						if localPlayer.CoreStats.Honey.Value > 1e10 then
+						local needDouble = cfg.amulet.star3 == "Supreme" and cfg.misc.rolldouble == true
+						local minHoney = needDouble and 5e11 or 1e10
+						if localPlayer.CoreStats.Honey.Value >= minHoney then
 							if not RunService.Heartbeat:Wait() then
 								return
 							end
 
-							if not rewardsPopUp.Visible or not string.find(rewardsPopUp.AmuletFrame.Title.Text, "Supreme Star Amulet") then
-								local now = os.clock()
+							if not rewardsPopUp.Visible or not string.find(rewardsPopUp.AmuletFrame.Title.Text, targetTitle, 1, true) then
+								if questionBox.Visible then
+									input:questionBox(cfg.misc.rolldouble == true, 1.5)
+								else
+									local now = os.clock()
 
-								while activateButton.BackgroundColor3 ~= Color3.fromRGB(50, 131, 255) and os.clock() - now < 2 do
-									RunService.Heartbeat:Wait()
-								end
+									while activateButton.BackgroundColor3 ~= Color3.fromRGB(50, 131, 255) and os.clock() - now < 2 do
+										RunService.Heartbeat:Wait()
+									end
 
-								secureCall(gameApi.Toys, localPlayer, generator)
-
-								if not (cfg.amulet.star3 ~= "Supreme" or not (localPlayer.CoreStats.Honey.Value > 5e11)) then
-									input:questionBox(cfg.misc.rolldouble, 2)
+									if cfg.amulet.star3 == "Supreme" and localPlayer.CoreStats.Honey.Value >= 5e11 then
+										-- Run gameApi.Toys concurrently: BSS yields inside Toys.Press waiting on QuestionBox (500B Double Passive prompt)!
+										local toyDone = false
+										task.spawn(function()
+											pcall(secureCall, gameApi.Toys, localPlayer, generator)
+											toyDone = true
+										end)
+										input:questionBox(cfg.misc.rolldouble == true, 3)
+										local waitToy = os.clock()
+										while not toyDone and not rewardsPopUp.Visible and os.clock() - waitToy < 3 do
+											RunService.Heartbeat:Wait()
+										end
+									else
+										secureCall(gameApi.Toys, localPlayer, generator)
+									end
 								end
 							end
 
 							local now = os.clock()
 
-							while not rewardsPopUp.Visible and os.clock() - now < 2 do
+							while not rewardsPopUp.Visible and os.clock() - now < 2.5 do
 								RunService.Heartbeat:Wait()
 							end
 
@@ -51923,7 +52007,7 @@ do
 							end
 
 							if not (not string.find(rewardsPopUp.AmuletFrame.Title.Text, "Star Amulet") or not amuletMatches(cfg.amulet.star4, rewardsPopUp.AmuletFrame.Title.Text)) then
-								logger.log("Found", cfg.amulet.star4, "Star Amulet")
+								logger.log("Found", cfg.amulet.star3, "Star Amulet")
 
 								while rewardsPopUp.Visible do
 									task.wait(1)
@@ -51932,12 +52016,19 @@ do
 
 							if rewardsPopUp.Visible then
 								local noButton = rewardsPopUp.NoButton
+								local closeDeadline = os.clock() + 2.5
 
-								while rewardsPopUp.Visible do
+								while rewardsPopUp.Visible and os.clock() < closeDeadline do
 									input:pressButton(noButton, true, true)
 								end
 							end
 						else
+							if needDouble then
+								logger.log("Auto Star Amulet: Not enough honey for Double Passive (need 500B)")
+								ui.Notify("Auto Star Amulet", "Not enough honey for Double Passive (need 500B)")
+								controls["Auto Star Amulet"].Set(false)
+								finished = true
+							end
 							return
 						end
 					end
@@ -52118,10 +52209,19 @@ do
 					RunService.Heartbeat:Wait()
 				end
 
-				secureCall(gameApi.Toys, localPlayer, generator)
-
-				if tierName == "Supreme" and localPlayer.CoreStats.Honey.Value > 5e11 then
-					input:questionBox(cfg.misc.rolldouble, 2)
+				if tierName == "Supreme" and localPlayer.CoreStats.Honey.Value >= 5e11 then
+					local toyDone = false
+					task.spawn(function()
+						pcall(secureCall, gameApi.Toys, localPlayer, generator)
+						toyDone = true
+					end)
+					input:questionBox(cfg.misc.rolldouble == true, 3)
+					local waitToy = os.clock()
+					while not toyDone and not rewardsPopUp.Visible and os.clock() - waitToy < 3 do
+						RunService.Heartbeat:Wait()
+					end
+				else
+					secureCall(gameApi.Toys, localPlayer, generator)
 				end
 
 				now = os.clock()
@@ -52334,11 +52434,7 @@ do
 		-- Do not let generic popup cleanup cancel an amulet confirmation.
 		local handledAmulet = localPlayer.PlayerGui.ScreenGui.RewardsPopUp.Visible and handleAmuletPopup()
 		if not handledAmulet and questionBox.Visible then
-			local noButton = questionBox.Box.NoButton
-
-			while questionBox.Visible do
-				input:pressButton(noButton, true, true)
-			end
+			input:questionBox(false, 1.5)
 		end
 
 		if quantityBox.Visible then
