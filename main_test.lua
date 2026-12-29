@@ -13514,13 +13514,27 @@ do
 		return (state.scorchingTokens ~= nil and state.scorchingTokens >= minimum) or buffs["Scorching Star Aura"] ~= nil
 	end
 
-	local function getTokenRayParams()
+	local function getTokenRayParams(root)
 		local rp = RaycastParams.new()
 		rp.FilterType = Enum.RaycastFilterType.Exclude
 		rp.RespectCanCollide = true
+		if root then
+			pcall(function()
+				rp.CollisionGroup = root.CollisionGroup
+			end)
+		end
 		local ex = {}
-		if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
+		local playersSvc = getService("Players")
+		if playersSvc then
+			for _, pl in ipairs(playersSvc:GetPlayers()) do
+				if pl.Character then
+					table.insert(ex, pl.Character)
+				end
+			end
+		elseif localPlayer and localPlayer.Character then
+			table.insert(ex, localPlayer.Character)
+		end
+		for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "Cubs", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 			local f = workspace:FindFirstChild(fname)
 			if f then table.insert(ex, f) end
 		end
@@ -13553,7 +13567,10 @@ do
 		local flatDir = Vector3.new(dx / d, 0, dz / d)
 		if d > 4.5 and (now - st.lastObsCheck >= 0.08 or (stalledFast and now - st.lastObsCheck >= 0.04)) then
 			st.lastObsCheck = now
-			st.rp = st.rp or getTokenRayParams()
+			if not st.rp or (now - (st.rpAt or 0) >= 2.0) then
+				st.rp = getTokenRayParams(root)
+				st.rpAt = now
+			end
 			local probeLen = math.min(5.5, d - 0.8)
 			-- Waist-height probe (rPos.Y - 0.35) + near-vertical normal check ignores walkable slopes, curbs & sprinkler bases
 			local waistOrigin = Vector3.new(rPos.X, rPos.Y - 0.35, rPos.Z)
@@ -15967,7 +15984,22 @@ do
 					local jRp = RaycastParams.new()
 					jRp.FilterType = Enum.RaycastFilterType.Exclude
 					jRp.RespectCanCollide = true
-					jRp.FilterDescendantsInstances = localPlayer.Character and { localPlayer.Character } or {}
+					local jRootPart = getRootPart()
+					if jRootPart then
+						pcall(function() jRp.CollisionGroup = jRootPart.CollisionGroup end)
+					end
+					local jEx = {}
+					local jPlrs = getService("Players")
+					if jPlrs then
+						for _, pl in ipairs(jPlrs:GetPlayers()) do
+							if pl.Character then table.insert(jEx, pl.Character) end
+						end
+					elseif localPlayer and localPlayer.Character then
+						table.insert(jEx, localPlayer.Character)
+					end
+					local jCubs = workspace:FindFirstChild("Cubs")
+					if jCubs then table.insert(jEx, jCubs) end
+					jRp.FilterDescendantsInstances = jEx
 					local obsHit = jDist > 1 and workspace:Raycast(Vector3.new(curJ.X, curJ.Y - 0.35, curJ.Z), jTo.Unit * math.min(jDist, 14), jRp) or nil
 					local hasVertObs = obsHit ~= nil and math.abs(obsHit.Normal.Y) < 0.38
 					local f1 = workspace:Raycast(curJ:Lerp(waypoint.Position, 0.35) + Vector3.new(0, 2, 0), Vector3.new(0, -6.5, 0), jRp)
@@ -16040,9 +16072,24 @@ do
 				local rp = RaycastParams.new()
 				rp.FilterType = Enum.RaycastFilterType.Exclude
 				rp.RespectCanCollide = true
+				local rPart = getRootPart()
+				if rPart then
+					pcall(function()
+						rp.CollisionGroup = rPart.CollisionGroup
+					end)
+				end
 				local ex = {}
-				if localPlayer and localPlayer.Character then table.insert(ex, localPlayer.Character) end
-				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
+				local playersSvc = getService("Players")
+				if playersSvc then
+					for _, pl in ipairs(playersSvc:GetPlayers()) do
+						if pl.Character then
+							table.insert(ex, pl.Character)
+						end
+					end
+				elseif localPlayer and localPlayer.Character then
+					table.insert(ex, localPlayer.Character)
+				end
+				for _, fname in ipairs({ "Collectibles", "Particles", "Monsters", "Balloons", "Bees", "Cubs", "FlowerZones", "Flowers", "NPCs", "HiveComboBorders", "PlayerFlames", "PlayerRunes" }) do
 					local f = workspace:FindFirstChild(fname)
 					if f then table.insert(ex, f) end
 				end
