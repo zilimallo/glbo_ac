@@ -2406,7 +2406,7 @@ do
 		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 320, 396)
 		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 120, 240, 316)
 		local HUD_COLLAPSED_H = 23
-		local hudCollapsed = false
+		local hudCollapsed = true
 		local hudHistory = {}
 		local hudAction = "Idle"
 		local hudMode = ""
@@ -2511,7 +2511,7 @@ do
 		minBtn.BackgroundColor3 = color_3
 		minBtn.BorderSizePixel = 0
 		minBtn.Font = Enum.Font.GothamBold
-		minBtn.Text = "-"
+		minBtn.Text = "+"
 		minBtn.TextColor3 = Color3.fromRGB(210, 218, 228)
 		minBtn.TextSize = 11
 		minBtn.Position = UDim2.new(1, -21, 0, 3)
@@ -2524,6 +2524,7 @@ do
 
 		local hudBody = Instance.new("Frame")
 		hudBody.BackgroundTransparency = 1
+		hudBody.Visible = false
 		hudBody.Position = UDim2.new(0, 7, 0, 26)
 		hudBody.Size = UDim2.new(1, -14, 1, -30)
 		hudBody.ZIndex = 21
@@ -3051,6 +3052,7 @@ do
 			table.insert(uiLook.listeners, uiCards.applyAppearance)
 		end
 		uiCards.applyAppearance(cfg and cfg.look or {})
+		applyHudSize(true)
 		fileLbl.Position=UDim2.new(0,0,1,-41)
 		fileLbl.Size=UDim2.new(1,0,0,15)
 		-- Activity log clipboard controls. Keep preferences separate from saved file boundaries.
@@ -4087,8 +4089,11 @@ do
 		logger.toggleHud = function(show)
 			refreshGroups()
 			logger.hudVisible = not not show
+			if logger.hudVisible then
+				applyHudSize(true)
+			end
 			hudFrame.Visible = logger.hudVisible
-			if logger.hudVisible then renderHudLogs() end
+			if logger.hudVisible and not hudCollapsed then renderHudLogs() end
 		end
 
 		logger.hudPush = function(level, message)
