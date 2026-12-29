@@ -15488,11 +15488,17 @@ do
 				end
 			end
 
-			-- Leave buffer before any special waypoint (Jump / Glide / Cannon) right after this straight run
-			if endIdx < total and (path[endIdx + 1].Label or "") ~= "" and endIdx > firstIdx then
-				endIdx -= 1
-				local pEnd = path[endIdx].Position
-				runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
+			-- Leave buffer before any special waypoint (Jump / Glide / Cannon) OR steep climb/ladder right after this straight run
+			if endIdx < total and endIdx > firstIdx then
+				local nxtWp = path[endIdx + 1]
+				local curEndPos = path[endIdx].Position
+				local isSpecialNext = (nxtWp.Label or "") ~= ""
+				local isClimbNext = nxtWp.Position and curEndPos and (nxtWp.Position.Y - curEndPos.Y) > 5
+				if isSpecialNext or isClimbNext then
+					endIdx -= 1
+					local pEnd = path[endIdx].Position
+					runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
+				end
 			end
 
 			if runDist < 32 then
@@ -15541,11 +15547,12 @@ do
 
 			local rayParams = makeObstacleRayParams()
 
-			-- 1. Headroom check at takeoff AND 10 st ahead (avoids Stockings fireplace overhangs, shop awnings, gates, caves)
-			if not hasOpenHeadroom(cur, peakH + 3.5, rayParams) then
+			-- 1. Headroom check at takeoff AND 10 st ahead (55 st blocks indoor hops in Red HQ / Blue HQ / caves, awnings, overhangs)
+			local headroomH = math.max(55, peakH + 3.5)
+			if not hasOpenHeadroom(cur, headroomH, rayParams) then
 				return nil
 			end
-			if not hasOpenHeadroom(cur + Vector3.new(fDirX * 10, 0, fDirZ * 10), peakH + 3.5, rayParams) then
+			if not hasOpenHeadroom(cur + Vector3.new(fDirX * 10, 0, fDirZ * 10), headroomH, rayParams) then
 				return nil
 			end
 
@@ -16046,13 +16053,25 @@ do
 			hum:MoveTo(walkGoalPos)
 			local startY = position2.Y
 			local nextWp = (stepIdx < totalSteps and (path[stepIdx + 1].Label or "") == "") and path[stepIdx + 1].Position or nil
+			local initDx = walkGoalPos.X - position2.X
+			local initDz = walkGoalPos.Z - position2.Z
+			local initDxz = math.sqrt(initDx * initDx + initDz * initDz)
+			local initDy = walkGoalPos.Y - startY
+			local isPlainWalk = (not isNightRoute and not upcomingLauncher and waypoint.Label == "")
+			local isLadderClimb = isPlainWalk and initDy >= 6 and (initDy / math.max(initDxz, 1)) >= 0.55
+			if isLadderClimb and logger.setNav then
+				logger.setNav(dest, to, string.format("[%d/%d] Climb", stepIdx, totalSteps), false)
+			end
 			local progressPos = getRootPart().Position
 			local progressT = os.clock()
+			local lastClimbRefresh = progressT
+			local lowerFloorSince = nil
+			local fellReplan = false
 			local escapeAttempts = 0
 			local escPrefSide = 1
 			local caughtAirIdx, caughtAirPos = nil, nil
-			local isPlainWalk = (not isNightRoute and not upcomingLauncher and waypoint.Label == "")
 			local arriveTol = upcomingLauncher and 8.5
+				or (isLadderClimb and 3.0)
 				or ((isNightRoute and (nextStepLbl == "Night" or waypoint.Position.Y >= 225)) and 1.6)
 				or ((isPlainWalk and nextWp ~= nil) and math.clamp(4.0 + (hum.WalkSpeed - 32) * 0.08, 4.0, 6.8))
 				or 4
@@ -16064,6 +16083,25 @@ do
 			local detourUntil = 0
 			local detourSide = 0
 			local detourCommitUntil = 0
+
+			local function hasArrivedWalkGoal()
+				local r = getRootPart()
+				if not r then
+					return true
+				end
+				local p = r.Position
+				local dXZ = Vector3.new(walkGoalPos.X - p.X, 0, walkGoalPos.Z - p.Z).Magnitude
+				if isLadderClimb then
+					return dXZ <= 3.0 and p.Y >= walkGoalPos.Y - 3.5
+				end
+				if dXZ > arriveTol then
+					return false
+				end
+				if hum:GetState() == Enum.HumanoidStateType.Climbing and walkGoalPos.Y > p.Y + 3.5 then
+					return false
+				end
+				return true
+			end
 
 			local function getNavRayParams()
 				if navRayParams then
@@ -16122,7 +16160,7 @@ do
 				return bestDir, bestClear, bestSide
 			end
 
-			while distanceTo(walkGoalPos, true) > arriveTol do
+			while not hasArrivedWalkGoal() do
 				local dt = RunService.Heartbeat:Wait()
 				if not dt or state.break1 or hum.Health == 0 then
 					break
@@ -16143,8 +16181,13 @@ do
 					continue
 				end
 
-				-- Fall-to-Glide Catch: only catch true cliff/ledge drops during normal walking (never during Jump/Jump1 climbs or stuck-escape wall hops)
-				if waypoint.Label == "" and escapeAttempts == 0 and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and hum:GetState() == Enum.HumanoidStateType.Freefall then
+				local curNow = getRootPart().Position
+				local curHumSt = hum:GetState()
+				local isClimbingNow = curHumSt == Enum.HumanoidStateType.Climbing
+				local climbingStep = isLadderClimb or (isClimbingNow and walkGoalPos.Y > curNow.Y + 2)
+
+				-- Fall-to-Glide Catch: only catch true cliff/ledge drops during normal walking (never during ladder climbs, Jump/Jump1 climbs, or stuck-escape wall hops)
+				if not climbingStep and waypoint.Label == "" and escapeAttempts == 0 and cfg.vars.glidershortcuts and state.gliderNav and state.gliderNav.tryAirborneGlideCatch and curHumSt == Enum.HumanoidStateType.Freefall then
 					local cIdx, cPos = state.gliderNav.tryAirborneGlideCatch(path, stepIdx, to, getRootPart(), hum)
 					if cIdx then
 						caughtAirIdx, caughtAirPos = cIdx, cPos
@@ -16152,9 +16195,8 @@ do
 					end
 				end
 
-				local curNow = getRootPart().Position
-				-- If we dropped down past a slope/cliff waypoint and are already closer to the next walk waypoint, advance immediately
-				if nextWp and startY > curNow.Y + 2 then
+				-- If we dropped down past a slope/cliff waypoint and are already closer to the next same-level walk waypoint, advance immediately
+				if not climbingStep and nextWp and startY > curNow.Y + 2 and math.abs(nextWp.Y - curNow.Y) <= 6 then
 					local dCur = Vector3.new(waypoint.Position.X - curNow.X, 0, waypoint.Position.Z - curNow.Z).Magnitude
 					local dNext = Vector3.new(nextWp.X - curNow.X, 0, nextWp.Z - curNow.Z).Magnitude
 					if dNext < dCur then
@@ -16162,8 +16204,22 @@ do
 					end
 				end
 
+				-- Lower-floor fall recovery: if walking on an upper floor and dropped >=10st below goal onto ground, replan immediately instead of ramming walls
+				if not isLadderClimb and not isClimbingNow and curHumSt == Enum.HumanoidStateType.Running and curNow.Y < walkGoalPos.Y - 10 then
+					lowerFloorSince = lowerFloorSince or os.clock()
+					if os.clock() - lowerFloorSince >= 0.45 then
+						if tryReplanFrom(curNow) then
+							fellReplan = true
+							break
+						end
+						lowerFloorSince = os.clock() + 1.5
+					end
+				else
+					lowerFloorSince = nil
+				end
+
 				-- Smooth corner-cutting: if we already passed a plain intermediate waypoint at high WalkSpeed and nextWp is clear, advance instead of spinning back
-				if isPlainWalk and nextWp and math.abs(curNow.Y - nextWp.Y) <= 3.5 then
+				if isPlainWalk and not climbingStep and nextWp and math.abs(curNow.Y - nextWp.Y) <= 3.5 then
 					local toCur = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 					local dCurXZ = toCur.Magnitude
 					if dCurXZ <= 12.5 then
@@ -16179,9 +16235,9 @@ do
 					end
 				end
 
-				-- Proactive forward obstacle steering: sense REAL vertical obstacles (never jump on walkable ramps, slopes, stairs, or low pads/curbs!)
+				-- Proactive forward obstacle steering: sense REAL vertical obstacles (disabled during ladder climbs so rungs/walls never trigger sideways detours!)
 				local nowObs = os.clock()
-				if isPlainWalk and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
+				if isPlainWalk and not climbingStep and escapeAttempts == 0 and (nowObs - lastObsProbe) >= 0.09 then
 					lastObsProbe = nowObs
 					local toGoalXZ = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
 					local gDist = toGoalXZ.Magnitude
@@ -16196,7 +16252,7 @@ do
 							local hHit = workspace:Raycast(headO, gDir * math.min(7.5, gDist), rp)
 							if not hHit then
 								-- True low vertical barrier right in front (<= 3.8 st): only hop if solid ground exists ahead (never leap off narrow walkways!)
-								if fHit.Distance <= 3.8 and (nowObs - lastObsHop) >= 1.1 and hum:GetState() == Enum.HumanoidStateType.Running then
+								if fHit.Distance <= 3.8 and (nowObs - lastObsHop) >= 1.1 and curHumSt == Enum.HumanoidStateType.Running then
 									local landFloor = workspace:Raycast(curNow + gDir * 5.5 + Vector3.new(0, 2.5, 0), Vector3.new(0, -9, 0), rp)
 									if landFloor then
 										lastObsHop = nowObs
@@ -16223,7 +16279,6 @@ do
 					end
 				end
 
-				local curHumSt = hum:GetState()
 				local isAirState = curHumSt == Enum.HumanoidStateType.Jumping or curHumSt == Enum.HumanoidStateType.Freefall
 				if (curNow - position2).Magnitude >= 0.1 or isAirState then
 					stuckTime = 0
@@ -16231,49 +16286,67 @@ do
 					stuckTime += dt
 				end
 
+				if climbingStep and (nowObs - lastClimbRefresh) >= 0.35 then
+					lastClimbRefresh = nowObs
+					hum:MoveTo(walkGoalPos)
+				end
+
 				local noProgress = false
-				if os.clock() - progressT >= 0.65 then
-					local movedXZ = Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
-					if movedXZ < 1.8 and not isAirState then
+				local progInterval = climbingStep and 1.15 or 0.65
+				if os.clock() - progressT >= progInterval then
+					-- Measure full 3D progress on ladders so vertical climbing (small dXZ, large dY) never false-triggers stuck escape!
+					local moved = climbingStep
+						and (curNow - progressPos).Magnitude
+						or Vector3.new(curNow.X - progressPos.X, 0, curNow.Z - progressPos.Z).Magnitude
+					if moved < 1.8 and not isAirState then
 						noProgress = true
 					end
 					progressPos = curNow
 					progressT = os.clock()
 				end
 
-				if stuckTime > 0.38 or noProgress then
+				local stuckLimit = climbingStep and 0.75 or 0.38
+				if stuckTime > stuckLimit or noProgress then
 					escapeAttempts += 1
 					stuckTime = 0
 					progressPos = curNow
 					progressT = os.clock()
 
 					if escapeAttempts == 1 then
-						-- Attempt 1: sidestep cleanly around tall walls WITHOUT jumping (prevents bouncing off ledges); only hop real low vertical obstacles
-						local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
-						local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
-						local rp = getNavRayParams()
-						local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.0, rp) ~= nil
-						local lowBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), dir * 5.0, rp)
-						if headBlocked then
-							local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
-							escPrefSide = chosenSide
-							if openDir then
-								hum:MoveTo(curNow + openDir * 12)
-								task.wait(0.32)
-								if not state.break1 and hum.Health > 0 then
-									hum:MoveTo(walkGoalPos)
-								end
-								progressPos = getRootPart().Position
-								progressT = os.clock()
-							else
-								hum:MoveTo(walkGoalPos)
+						if climbingStep then
+							-- Ladder climb attempt 1: stay aligned on ladder center instead of sidestepping off into thin air; gentle hop only if standing at bottom/lip
+							if curHumSt == Enum.HumanoidStateType.Running then
+								disableJumpRequests()
 							end
-						elseif lowBlocked and math.abs(lowBlocked.Normal.Y) < 0.40 then
-							disableJumpRequests()
 							hum:MoveTo(walkGoalPos)
 						else
-							-- No vertical obstacle blocking us (likely a turn/lip): re-issue MoveTo cleanly without spurious jump
-							hum:MoveTo(walkGoalPos)
+							-- Attempt 1: sidestep cleanly around tall walls WITHOUT jumping (prevents bouncing off ledges); only hop real low vertical obstacles
+							local toWp = Vector3.new(walkGoalPos.X - curNow.X, 0, walkGoalPos.Z - curNow.Z)
+							local dir = toWp.Magnitude > 0.1 and toWp.Unit or Vector3.new(1, 0, 0)
+							local rp = getNavRayParams()
+							local headBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y + 3.2, curNow.Z), dir * 7.0, rp) ~= nil
+							local lowBlocked = workspace:Raycast(Vector3.new(curNow.X, curNow.Y - 0.5, curNow.Z), dir * 5.0, rp)
+							if headBlocked then
+								local openDir, _, chosenSide = probeOpenSide(curNow, dir, rp, 14)
+								escPrefSide = chosenSide
+								if openDir then
+									hum:MoveTo(curNow + openDir * 12)
+									task.wait(0.32)
+									if not state.break1 and hum.Health > 0 then
+										hum:MoveTo(walkGoalPos)
+									end
+									progressPos = getRootPart().Position
+									progressT = os.clock()
+								else
+									hum:MoveTo(walkGoalPos)
+								end
+							elseif lowBlocked and math.abs(lowBlocked.Normal.Y) < 0.40 then
+								disableJumpRequests()
+								hum:MoveTo(walkGoalPos)
+							else
+								-- No vertical obstacle blocking us (likely a turn/lip): re-issue MoveTo cleanly without spurious jump
+								hum:MoveTo(walkGoalPos)
+							end
 						end
 					elseif escapeAttempts == 2 or escapeAttempts == 3 then
 						-- Attempt 2: sidestep without jumping; Attempt 3: sidestep opposite side + hop if truly wedged
@@ -16346,6 +16419,9 @@ do
 			end
 			if lastNavFailPos and getRootPart() and (getRootPart().Position - lastNavFailPos).Magnitude > 20 then
 				navConsecFails = 0
+			end
+			if fellReplan then
+				continue
 			end
 			if caughtAirIdx then
 				if state.break1 or hum.Health == 0 or distanceTo(to) <= 10 then
@@ -47917,7 +47993,7 @@ do
 		[1949] = Vector3.new(-384, 44, 277),
 		[1950] = Vector3.new(-384, 44, 290),
 		[1951] = Vector3.new(-384, 44, 303),
-		[1952] = Vector3.new(-371, 44, 264),
+		[1952] = Vector3.new(-367, 44, 264),
 		[1953] = Vector3.new(-371, 44, 277),
 		[1954] = Vector3.new(-371, 44, 290),
 		[1955] = Vector3.new(-371, 44, 303),
@@ -48726,7 +48802,7 @@ do
 		[2852] = Vector3.new(-256, 17, 337),
 		[2853] = Vector3.new(-265, 17, 343),
 		[2854] = Vector3.new(56, 5, 218),
-		[2855] = Vector3.new(104, 34, 180),
+		[2855] = Vector3.new(108, 32, 180),
 		[2856] = Vector3.new(78, 23, 149),
 		[2857] = Vector3.new(256, 34, 156),
 		[2858] = Vector3.new(259, 33, 184),

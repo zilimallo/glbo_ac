@@ -1453,11 +1453,17 @@
 				end
 			end
 
-			-- Leave buffer before any special waypoint (Jump / Glide / Cannon) right after this straight run
-			if endIdx < total and (path[endIdx + 1].Label or "") ~= "" and endIdx > firstIdx then
-				endIdx -= 1
-				local pEnd = path[endIdx].Position
-				runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
+			-- Leave buffer before any special waypoint (Jump / Glide / Cannon) OR steep climb/ladder right after this straight run
+			if endIdx < total and endIdx > firstIdx then
+				local nxtWp = path[endIdx + 1]
+				local curEndPos = path[endIdx].Position
+				local isSpecialNext = (nxtWp.Label or "") ~= ""
+				local isClimbNext = nxtWp.Position and curEndPos and (nxtWp.Position.Y - curEndPos.Y) > 5
+				if isSpecialNext or isClimbNext then
+					endIdx -= 1
+					local pEnd = path[endIdx].Position
+					runDist = (pEnd.X - cur.X) * dirX + (pEnd.Z - cur.Z) * dirZ
+				end
 			end
 
 			if runDist < 32 then
@@ -1506,11 +1512,12 @@
 
 			local rayParams = makeObstacleRayParams()
 
-			-- 1. Headroom check at takeoff AND 10 st ahead (avoids Stockings fireplace overhangs, shop awnings, gates, caves)
-			if not hasOpenHeadroom(cur, peakH + 3.5, rayParams) then
+			-- 1. Headroom check at takeoff AND 10 st ahead (55 st blocks indoor hops in Red HQ / Blue HQ / caves, awnings, overhangs)
+			local headroomH = math.max(55, peakH + 3.5)
+			if not hasOpenHeadroom(cur, headroomH, rayParams) then
 				return nil
 			end
-			if not hasOpenHeadroom(cur + Vector3.new(fDirX * 10, 0, fDirZ * 10), peakH + 3.5, rayParams) then
+			if not hasOpenHeadroom(cur + Vector3.new(fDirX * 10, 0, fDirZ * 10), headroomH, rayParams) then
 				return nil
 			end
 
