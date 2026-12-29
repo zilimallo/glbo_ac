@@ -259,7 +259,7 @@
 								anom.phase = "loot"
 								anom.lootUntil = math.max(anom.lootUntil or 0, os.clock() + 10)
 								farmStep({ loot = true, loot2 = true, skipoverlap = true })
-							elseif canClimb then
+							elseif canClimb or (bmState.isUnlocked and #bmState.solidShoots > 0 and #bmState.growingShoots == 0 and bmState.tokenPos ~= nil) then
 								stepBambooClimb(anom, bmState, bambooClimbMem, bfBounds, bmRoute)
 							else
 								setBambooGlider(false)
