@@ -14719,27 +14719,42 @@ do
 	end)
 
 	controls["Stop Everything"] = Home.AddSwitch("Stop Everything", function(stop)
-		if not stop or not threads:Get("Autofarm") then
-			if not stop then
-				for _, amuletName in ipairs({ "Moon Amulet", "Star Amulet", "Mutations", "Royal Jelly", "Gifted Basic", "Hive Leveler", "Hive Combos" }) do
-					if not threads:Get("Auto " .. amuletName) then
-						continue
-					end
-					ui.Notify("Warning", "Auto " .. amuletName .. " is still running")
-					controls["Stop Everything"].Set(true)
-					return
-				end
-
-				if not (not cfg.autofarm.enabled or threads:Get("Autofarm")) then
-					threads:Add("Autofarm", autofarmLoop)
-				end
+		if stop then
+			state.stop = true
+			state.break1 = true
+			if state.gliderNav and state.gliderNav.setGliderState then
+				pcall(state.gliderNav.setGliderState, false)
+			end
+			if threads:Get("Autofarm") then
+				threads:Cancel("Autofarm")
+			end
+			stopMovement()
+			if logger and logger.clearNav then
+				logger.clearNav()
+			end
+			if logger and logger.hudPush then
+				logger.hudPush("Info", "Stopped everything")
 			end
 		else
-			threads:Cancel("Autofarm")
-			stopMovement()
+			for _, amuletName in ipairs({ "Moon Amulet", "Star Amulet", "Mutations", "Royal Jelly", "Gifted Basic", "Hive Leveler", "Hive Combos" }) do
+				if not threads:Get("Auto " .. amuletName) then
+					continue
+				end
+				ui.Notify("Warning", "Auto " .. amuletName .. " is still running")
+				controls["Stop Everything"].Set(true)
+				return
+			end
+
+			state.stop = nil
+			state.break1 = nil
+			if cfg.autofarm.enabled and not threads:Get("Autofarm") then
+				threads:Add("Autofarm", autofarmLoop)
+			end
+			if logger and logger.hudPush then
+				logger.hudPush("Info", "Resumed")
+			end
 		end
 
-		state.stop = stop or nil
 		if state.refreshRunStopButton then
 			state.refreshRunStopButton(true)
 		end
