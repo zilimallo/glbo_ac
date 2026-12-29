@@ -6668,7 +6668,16 @@ input.questionBox = function(owner, answerYes, timeout)
 		return false
 	end
 
-	RunService.Heartbeat:Wait()
+	-- QuestionBox.Ask keeps its input lock active for 0.20s after becoming visible
+	local unlockAt = os.clock() + 0.26
+	while questionBox.Visible and os.clock() < unlockAt do
+		RunService.Heartbeat:Wait()
+	end
+
+	if not questionBox.Visible then
+		return true
+	end
+
 	local targetBtn = answerYes and questionBox.Box.YesButton or questionBox.Box.NoButton
 	if not targetBtn then
 		return false
@@ -6684,57 +6693,27 @@ input.questionBox = function(owner, answerYes, timeout)
 
 	local deadline = os.clock() + 2.5
 	while questionBox.Visible and os.clock() < deadline do
-		-- 1. Direct MouseButton1Click signal (avoids identity-downgrade failures)
-		if firesignal then
-			pcall(firesignal, targetBtn.MouseButton1Click)
-		else
+		-- 1. Same signal path proven working on RewardsPopUp (secureCall -> firesignal)
+		pcall(function()
 			owner:pressButton(targetBtn, true, true)
-		end
-		if waitClose(0.18) then
+		end)
+		if waitClose(0.15) then
 			return true
 		end
 
-		-- 2. Direct getconnections fallback on MouseButton1Click
+		-- 2. Direct MouseButton1Click callback invocation (never shadowed by a stub conn.Fire)
 		if getconnections then
 			pcall(function()
 				for _, conn in ipairs(getconnections(targetBtn.MouseButton1Click)) do
-					if conn and conn.Enabled then
-						if conn.Fire then
-							pcall(conn.Fire, conn)
-						elseif conn.Function then
+					if conn and conn.Enabled ~= false and type(conn.Function) == "function" then
+						local ok = pcall(secureCall, conn.Function)
+						if not ok then
 							pcall(conn.Function)
 						end
 					end
 				end
 			end)
-			if waitClose(0.18) then
-				return true
-			end
-		end
-
-		-- 3. Activated / MouseButton1Down+Up signal fallback
-		if firesignal then
-			pcall(firesignal, targetBtn.Activated)
-			pcall(firesignal, targetBtn.MouseButton1Down)
-			pcall(firesignal, targetBtn.MouseButton1Up)
-			if waitClose(0.18) then
-				return true
-			end
-		end
-
-		-- 4. Real-input fallback at exact button center + GuiService:GetGuiInset() (handles Mobile/MuMu touch UI)
-		local okPos, ap, as = pcall(function()
-			return targetBtn.AbsolutePosition, targetBtn.AbsoluteSize
-		end)
-		if okPos and ap and as and as.X > 0 and as.Y > 0 then
-			local gs = getService("GuiService")
-			local insTL = gs and gs:GetGuiInset() or Vector2.zero
-			local cx = ap.X + as.X * 0.5 + insTL.X
-			local cy = ap.Y + as.Y * 0.5 + insTL.Y
-			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 1)
-			RunService.Heartbeat:Wait()
-			VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 1)
-			if waitClose(0.24) then
+			if waitClose(0.15) then
 				return true
 			end
 		end
@@ -9693,8 +9672,8 @@ do
 						input:pressButton(rewardsPopUp.YesButton, true, true)
 					end
 
-					while questionBox.Visible and os.clock() < deadline do
-						input:pressButton(questionBox.Box.YesButton, true, true)
+					if questionBox.Visible then
+						input:questionBox(true, math.max(0.5, deadline - os.clock()))
 					end
 				else
 					while rewardsPopUp.Visible and os.clock() < deadline do
