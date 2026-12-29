@@ -207,6 +207,9 @@ local cfg = {
 		stickersources = false,
 		stickerextremelyrare = false,
 		stickerplanter = false,
+		stickerplanterslots = 1,
+		stickerplantermaxuse = 0,
+		stickerplanterkeep = 0,
 		stickermaxmins = 20,
 		stickerpriority = "After Normal Tasks",
 		allowedplanters = false,
@@ -16075,13 +16078,25 @@ which bees and get all 3 targets if
 				}, nil, nil, "autoquest", "stickersources", {
 					Multiple = true,
 					Width = 250,
-					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters only, max 1 slot; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
+					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters, respects Max Sticker Planter Slots; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
 				})
 				stickerQuestFolder.AddSwitch("Allow Extremely Rare+", nil, "autoquest", "stickerextremelyrare", {
 					Tooltip = "OFF (recommended): skips Extremely Rare / Nearly Impossible\nsticker sources so Auto Quest never gets stuck for hours",
 				})
 				stickerQuestFolder.AddSwitch("Allow Sticker Planter", nil, "autoquest", "stickerplanter", {
 					Tooltip = "OFF (recommended): prevents Auto Quest from planting\nSticker Planter (long growth / may conflict with Nectar)",
+				})
+				stickerQuestFolder.AddSlider("Max Sticker Planter Slots", nil, 1, 3, "autoquest", "stickerplanterslots", {
+					Left = true,
+					Tooltip = "Max concurrent planter slots Auto Quest can use for Sticker Quests\n(1-3 different planter types at once; BSS allows max 1 of each type)",
+				})
+				stickerQuestFolder.AddSlider("Max Sticker Planters to Use", nil, 0, 50, "autoquest", "stickerplantermaxuse", {
+					Left = true,
+					Tooltip = "Max consumable Sticker Planters Auto Quest can plant this session\n(0 = unlimited)",
+				})
+				stickerQuestFolder.AddSlider("Keep Min Sticker Planters", nil, 0, 50, "autoquest", "stickerplanterkeep", {
+					Left = true,
+					Tooltip = "Minimum Sticker Planters to keep in inventory\nAuto Quest stops planting Sticker Planter at or below this count",
 				})
 				stickerQuestFolder.AddSlider("Max Sticker Farm Time (mins)", nil, 0, 120, "autoquest", "stickermaxmins", {
 					Left = true,

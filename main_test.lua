@@ -207,6 +207,9 @@ local cfg = {
 		stickersources = false,
 		stickerextremelyrare = false,
 		stickerplanter = false,
+		stickerplanterslots = 1,
+		stickerplantermaxuse = 0,
+		stickerplanterkeep = 0,
 		stickermaxmins = 20,
 		stickerpriority = "After Normal Tasks",
 		allowedplanters = false,
@@ -63321,16 +63324,19 @@ end
 				end
 			end
 
-			local activeStickerSlot = state.stickerPlanterSlot
-			if activeStickerSlot then
-				local planted = findPlanter(activeStickerSlot.name)
-				if not planted or planted.field ~= activeStickerSlot.field then
-					state.stickerPlanterSlot = nil
-				elseif planted.percent.Value == 1 then
-					state.stickerPlanterSlot = nil
-					harvestPlanter(planted)
-				else
-					busyPlanters[planted.name] = true
+			local stickerSlots = state.stickerPlanterSlots
+			if type(stickerSlots) == "table" then
+				for i = #stickerSlots, 1, -1 do
+					local slot = stickerSlots[i]
+					local planted = slot and findPlanter(slot.name) or nil
+					if not planted or planted.field ~= slot.field then
+						table.remove(stickerSlots, i)
+					elseif planted.percent.Value == 1 then
+						table.remove(stickerSlots, i)
+						harvestPlanter(planted)
+					else
+						busyPlanters[planted.name] = true
+					end
 				end
 			end
 
@@ -63772,38 +63778,139 @@ end
 					end
 				end
 
-				-- Auto Quest Sticker Planters (regular Planters or optional Sticker Planter; strictly capped at max 1 of 3 active slots)
+				-- Auto Quest Sticker Planters (multi-slot 1-3 distinct planter types + optional Sticker Planter session cap & inventory reserve)
 				if cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and type(questData.stickerSynergy.planterReqs) == "table" and #questData.stickerSynergy.planterReqs > 0 then
+					state.stickerPlanterSlots = state.stickerPlanterSlots or {}
+					local stickerSlots = state.stickerPlanterSlots
+					local maxSlots = math.clamp(math.floor(tonumber(cfg.autoquest.stickerplanterslots) or 1), 1, 3)
+
+					-- Prune finished/missing tracked sticker planter slots & count live active slots
 					local activeStickerSlots = 0
-					if state.stickerPlanterSlot then
-						local sp = findPlanter(state.stickerPlanterSlot.name)
-						if sp and sp.field == state.stickerPlanterSlot.field then
-							activeStickerSlots = 1
+					local trackedStickerPlanter = false
+					for i = #stickerSlots, 1, -1 do
+						local slot = stickerSlots[i]
+						local sp = slot and findPlanter(slot.name) or nil
+						if sp and sp.field == slot.field then
+							activeStickerSlots += 1
+							if slot.name == "Sticker Planter" then
+								trackedStickerPlanter = true
+							end
 						else
-							state.stickerPlanterSlot = nil
+							table.remove(stickerSlots, i)
 						end
 					end
-					if activeStickerSlots == 0 and findPlanter("Sticker Planter") then
-						activeStickerSlots = 1
+					if not trackedStickerPlanter and findPlanter("Sticker Planter") then
+						activeStickerSlots += 1
 					end
-					if activeStickerSlots < 1 and #tracked.planters < 3 then
-						local allowedReg = (cfg.autoquest.allowedplanters and next(cfg.autoquest.allowedplanters) ~= nil) and cfg.autoquest.allowedplanters
-							or (cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters)
+
+					local function pickStickerField(candidateFields, planterName)
+						local pDef = planterInfo.planters and planterInfo.planters[planterName]
+						local growthTbl = pDef and pDef.GrowthFields or nil
+						local fieldsToTry = {}
+						if candidateFields and #candidateFields > 0 then
+							for _, cf in ipairs(candidateFields) do
+								if availableFields[cf] then
+									table.insert(fieldsToTry, cf)
+								end
+							end
+						else
+							for cf in pairs(availableFields) do
+								table.insert(fieldsToTry, cf)
+							end
+						end
+						local bestField, bestGrowth = nil, -1
+						for _, cf in ipairs(fieldsToTry) do
+							local occupied = false
+							for _, pl in ipairs(tracked.planters) do
+								if pl.field == cf then
+									occupied = true
+									break
+								end
+							end
+							if not occupied then
+								local g = (growthTbl and growthTbl[cf]) or 0
+								if g > bestGrowth then
+									bestGrowth = g
+									bestField = cf
+								end
+							end
+						end
+						if bestField then
+							return planterName, bestField
+						end
+						return nil, nil
+					end
+
+					local function canUseConsumableStickerPlanter()
+						if not cfg.autoquest.stickerplanter or findPlanter("Sticker Planter") then
+							return false
+						end
+						local maxUse = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplantermaxuse) or 0))
+						local used = state.stickerPlanterUsed or 0
+						if maxUse > 0 and used >= maxUse then
+							local capKey = "cap:" .. tostring(maxUse)
+							if state.stickerPlanterLimitLog ~= capKey then
+								state.stickerPlanterLimitLog = capKey
+								logger.log(string.format("Auto Quest: Sticker Planter session cap reached (%d/%d)", used, maxUse))
+							end
+							return false
+						end
+						local liveInv = inventory:Fetch()
+						local owned = tonumber(liveInv and liveInv["Sticker Planter"]) or 0
+						if owned <= 0 then
+							if inventory.planters then
+								inventory.planters["Sticker Planter"] = nil
+							end
+							return false
+						end
+						local keepMin = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplanterkeep) or 0))
+						if owned <= keepMin then
+							local resKey = "keep:" .. tostring(owned) .. ":" .. tostring(keepMin)
+							if state.stickerPlanterLimitLog ~= resKey then
+								state.stickerPlanterLimitLog = resKey
+								logger.log(string.format("Auto Quest: Keeping Sticker Planter reserve (%d owned <= %d min)", owned, keepMin))
+							end
+							return false
+						end
+						state.stickerPlanterLimitLog = nil
+						return true, owned
+					end
+
+					local allowedReg = (cfg.autoquest.allowedplanters and next(cfg.autoquest.allowedplanters) ~= nil) and cfg.autoquest.allowedplanters
+						or (cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters)
+
+					while activeStickerSlots < maxSlots and #tracked.planters < 3 do
+						local plantedOne = false
 						for _, req in ipairs(questData.stickerSynergy.planterReqs) do
+							if activeStickerSlots >= maxSlots or #tracked.planters >= 3 then
+								break
+							end
 							if req.isStickerPlanter then
-								if cfg.autoquest.stickerplanter and not findPlanter("Sticker Planter") and inventory.planters and inventory.planters["Sticker Planter"] then
+								local canUse, ownedBefore = canUseConsumableStickerPlanter()
+								if canUse then
 									local pickedPlanter, fieldName = nil, nil
 									if req.fields and #req.fields > 0 then
-										pickedPlanter, fieldName = pickPlanterField(req.fields, "Sticker Planter")
+										pickedPlanter, fieldName = pickStickerField(req.fields, "Sticker Planter")
 									end
 									if not pickedPlanter then
-										pickedPlanter, fieldName = pickPlanterField(nil, "Sticker Planter")
+										pickedPlanter, fieldName = pickStickerField(nil, "Sticker Planter")
 									end
 									if pickedPlanter and fieldName then
-										if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
-											state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+										local maxUse = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplantermaxuse) or 0))
+										local nextUsed = (state.stickerPlanterUsed or 0) + 1
+										local tag = tostring(req.title) .. ": Sticker " .. tostring(req.sticker)
+										if maxUse > 0 then
+											tag = tag .. string.format(" [%d/%d]", nextUsed, maxUse)
 										end
-										break
+										if plantMonthly(pickedPlanter, fieldName, tag) then
+											state.stickerPlanterUsed = nextUsed
+											if ownedBefore <= 1 and inventory.planters then
+												inventory.planters["Sticker Planter"] = nil
+											end
+											table.insert(stickerSlots, { name = pickedPlanter, field = fieldName, sticker = req.sticker })
+											activeStickerSlots += 1
+											plantedOne = true
+										end
 									end
 								end
 							else
@@ -63812,10 +63919,10 @@ end
 								local pickedPlanter, fieldName = nil, nil
 								if reqP then
 									if (not allowedReg or allowedReg[reqP]) and not findPlanter(reqP) and inventory.planters and inventory.planters[reqP] then
-										pickedPlanter, fieldName = pickPlanterField((req.fields and #req.fields > 0) and req.fields or nil, reqP)
+										pickedPlanter, fieldName = pickStickerField((req.fields and #req.fields > 0) and req.fields or nil, reqP)
 									end
 								else
-									-- Generic "from planters": pick best allowed owned regular planter (excluding consumables)
+									-- Generic "from planters": pick best allowed owned regular planter not already planted
 									local candFields = (req.fields and #req.fields > 0) and req.fields or nil
 									local bestGrowth = -1
 									local fieldsToTry = {}
@@ -63852,11 +63959,15 @@ end
 								end
 								if pickedPlanter and fieldName then
 									if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
-										state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+										table.insert(stickerSlots, { name = pickedPlanter, field = fieldName, sticker = req.sticker })
+										activeStickerSlots += 1
+										plantedOne = true
 									end
-									break
 								end
 							end
+						end
+						if not plantedOne then
+							break
 						end
 					end
 				end
@@ -70647,12 +70758,23 @@ do
 					return nil
 				end
 
-				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter)
+				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter + session max use & inventory reserve)
 				if string.find(low, "sticker planter", 1, true) then
 					if stickerQuests.sourceAllowed("StickerPlanter") then
-						local ownsPlanter = (inventory and inventory.planters and inventory.planters["Sticker Planter"])
-							or (playerData and playerData.Eggs and (playerData.Eggs.StickerPlanter or 0) > 0)
-						if ownsPlanter then
+						local aq = cfg and cfg.autoquest
+						local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
+						local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
+						local used = (state and state.stickerPlanterUsed) or 0
+						local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
+						if ownedCount == 0 and inventory and inventory.Fetch then
+							local okF, inv = pcall(function() return inventory:Fetch() end)
+							if okF and type(inv) == "table" then
+								ownedCount = tonumber(inv["Sticker Planter"]) or 0
+							end
+						end
+						local withinCap = (maxUse == 0 or used < maxUse)
+						local aboveReserve = ownedCount > keepMin
+						if withinCap and aboveReserve then
 							local fields = extractFields(srcText)
 							return {
 								kind = "Planter",
@@ -82472,13 +82594,25 @@ which bees and get all 3 targets if
 				}, nil, nil, "autoquest", "stickersources", {
 					Multiple = true,
 					Width = 250,
-					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters only, max 1 slot; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
+					Tooltip = "Sources Auto Quest is allowed to farm for stickers\n(Planters = regular planters, respects Max Sticker Planter Slots; World Events = Fireflies/Sprouts/Puffshrooms/Meteors/Wealth Clock)",
 				})
 				stickerQuestFolder.AddSwitch("Allow Extremely Rare+", nil, "autoquest", "stickerextremelyrare", {
 					Tooltip = "OFF (recommended): skips Extremely Rare / Nearly Impossible\nsticker sources so Auto Quest never gets stuck for hours",
 				})
 				stickerQuestFolder.AddSwitch("Allow Sticker Planter", nil, "autoquest", "stickerplanter", {
 					Tooltip = "OFF (recommended): prevents Auto Quest from planting\nSticker Planter (long growth / may conflict with Nectar)",
+				})
+				stickerQuestFolder.AddSlider("Max Sticker Planter Slots", nil, 1, 3, "autoquest", "stickerplanterslots", {
+					Left = true,
+					Tooltip = "Max concurrent planter slots Auto Quest can use for Sticker Quests\n(1-3 different planter types at once; BSS allows max 1 of each type)",
+				})
+				stickerQuestFolder.AddSlider("Max Sticker Planters to Use", nil, 0, 50, "autoquest", "stickerplantermaxuse", {
+					Left = true,
+					Tooltip = "Max consumable Sticker Planters Auto Quest can plant this session\n(0 = unlimited)",
+				})
+				stickerQuestFolder.AddSlider("Keep Min Sticker Planters", nil, 0, 50, "autoquest", "stickerplanterkeep", {
+					Left = true,
+					Tooltip = "Minimum Sticker Planters to keep in inventory\nAuto Quest stops planting Sticker Planter at or below this count",
 				})
 				stickerQuestFolder.AddSlider("Max Sticker Farm Time (mins)", nil, 0, 120, "autoquest", "stickermaxmins", {
 					Left = true,

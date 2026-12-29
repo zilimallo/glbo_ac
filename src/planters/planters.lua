@@ -527,16 +527,19 @@
 				end
 			end
 
-			local activeStickerSlot = state.stickerPlanterSlot
-			if activeStickerSlot then
-				local planted = findPlanter(activeStickerSlot.name)
-				if not planted or planted.field ~= activeStickerSlot.field then
-					state.stickerPlanterSlot = nil
-				elseif planted.percent.Value == 1 then
-					state.stickerPlanterSlot = nil
-					harvestPlanter(planted)
-				else
-					busyPlanters[planted.name] = true
+			local stickerSlots = state.stickerPlanterSlots
+			if type(stickerSlots) == "table" then
+				for i = #stickerSlots, 1, -1 do
+					local slot = stickerSlots[i]
+					local planted = slot and findPlanter(slot.name) or nil
+					if not planted or planted.field ~= slot.field then
+						table.remove(stickerSlots, i)
+					elseif planted.percent.Value == 1 then
+						table.remove(stickerSlots, i)
+						harvestPlanter(planted)
+					else
+						busyPlanters[planted.name] = true
+					end
 				end
 			end
 
@@ -978,38 +981,139 @@
 					end
 				end
 
-				-- Auto Quest Sticker Planters (regular Planters or optional Sticker Planter; strictly capped at max 1 of 3 active slots)
+				-- Auto Quest Sticker Planters (multi-slot 1-3 distinct planter types + optional Sticker Planter session cap & inventory reserve)
 				if cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and questData and questData.stickerSynergy and type(questData.stickerSynergy.planterReqs) == "table" and #questData.stickerSynergy.planterReqs > 0 then
+					state.stickerPlanterSlots = state.stickerPlanterSlots or {}
+					local stickerSlots = state.stickerPlanterSlots
+					local maxSlots = math.clamp(math.floor(tonumber(cfg.autoquest.stickerplanterslots) or 1), 1, 3)
+
+					-- Prune finished/missing tracked sticker planter slots & count live active slots
 					local activeStickerSlots = 0
-					if state.stickerPlanterSlot then
-						local sp = findPlanter(state.stickerPlanterSlot.name)
-						if sp and sp.field == state.stickerPlanterSlot.field then
-							activeStickerSlots = 1
+					local trackedStickerPlanter = false
+					for i = #stickerSlots, 1, -1 do
+						local slot = stickerSlots[i]
+						local sp = slot and findPlanter(slot.name) or nil
+						if sp and sp.field == slot.field then
+							activeStickerSlots += 1
+							if slot.name == "Sticker Planter" then
+								trackedStickerPlanter = true
+							end
 						else
-							state.stickerPlanterSlot = nil
+							table.remove(stickerSlots, i)
 						end
 					end
-					if activeStickerSlots == 0 and findPlanter("Sticker Planter") then
-						activeStickerSlots = 1
+					if not trackedStickerPlanter and findPlanter("Sticker Planter") then
+						activeStickerSlots += 1
 					end
-					if activeStickerSlots < 1 and #tracked.planters < 3 then
-						local allowedReg = (cfg.autoquest.allowedplanters and next(cfg.autoquest.allowedplanters) ~= nil) and cfg.autoquest.allowedplanters
-							or (cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters)
+
+					local function pickStickerField(candidateFields, planterName)
+						local pDef = planterInfo.planters and planterInfo.planters[planterName]
+						local growthTbl = pDef and pDef.GrowthFields or nil
+						local fieldsToTry = {}
+						if candidateFields and #candidateFields > 0 then
+							for _, cf in ipairs(candidateFields) do
+								if availableFields[cf] then
+									table.insert(fieldsToTry, cf)
+								end
+							end
+						else
+							for cf in pairs(availableFields) do
+								table.insert(fieldsToTry, cf)
+							end
+						end
+						local bestField, bestGrowth = nil, -1
+						for _, cf in ipairs(fieldsToTry) do
+							local occupied = false
+							for _, pl in ipairs(tracked.planters) do
+								if pl.field == cf then
+									occupied = true
+									break
+								end
+							end
+							if not occupied then
+								local g = (growthTbl and growthTbl[cf]) or 0
+								if g > bestGrowth then
+									bestGrowth = g
+									bestField = cf
+								end
+							end
+						end
+						if bestField then
+							return planterName, bestField
+						end
+						return nil, nil
+					end
+
+					local function canUseConsumableStickerPlanter()
+						if not cfg.autoquest.stickerplanter or findPlanter("Sticker Planter") then
+							return false
+						end
+						local maxUse = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplantermaxuse) or 0))
+						local used = state.stickerPlanterUsed or 0
+						if maxUse > 0 and used >= maxUse then
+							local capKey = "cap:" .. tostring(maxUse)
+							if state.stickerPlanterLimitLog ~= capKey then
+								state.stickerPlanterLimitLog = capKey
+								logger.log(string.format("Auto Quest: Sticker Planter session cap reached (%d/%d)", used, maxUse))
+							end
+							return false
+						end
+						local liveInv = inventory:Fetch()
+						local owned = tonumber(liveInv and liveInv["Sticker Planter"]) or 0
+						if owned <= 0 then
+							if inventory.planters then
+								inventory.planters["Sticker Planter"] = nil
+							end
+							return false
+						end
+						local keepMin = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplanterkeep) or 0))
+						if owned <= keepMin then
+							local resKey = "keep:" .. tostring(owned) .. ":" .. tostring(keepMin)
+							if state.stickerPlanterLimitLog ~= resKey then
+								state.stickerPlanterLimitLog = resKey
+								logger.log(string.format("Auto Quest: Keeping Sticker Planter reserve (%d owned <= %d min)", owned, keepMin))
+							end
+							return false
+						end
+						state.stickerPlanterLimitLog = nil
+						return true, owned
+					end
+
+					local allowedReg = (cfg.autoquest.allowedplanters and next(cfg.autoquest.allowedplanters) ~= nil) and cfg.autoquest.allowedplanters
+						or (cfg.planters and cfg.planters.nectar and cfg.planters.nectar.allowedplanters)
+
+					while activeStickerSlots < maxSlots and #tracked.planters < 3 do
+						local plantedOne = false
 						for _, req in ipairs(questData.stickerSynergy.planterReqs) do
+							if activeStickerSlots >= maxSlots or #tracked.planters >= 3 then
+								break
+							end
 							if req.isStickerPlanter then
-								if cfg.autoquest.stickerplanter and not findPlanter("Sticker Planter") and inventory.planters and inventory.planters["Sticker Planter"] then
+								local canUse, ownedBefore = canUseConsumableStickerPlanter()
+								if canUse then
 									local pickedPlanter, fieldName = nil, nil
 									if req.fields and #req.fields > 0 then
-										pickedPlanter, fieldName = pickPlanterField(req.fields, "Sticker Planter")
+										pickedPlanter, fieldName = pickStickerField(req.fields, "Sticker Planter")
 									end
 									if not pickedPlanter then
-										pickedPlanter, fieldName = pickPlanterField(nil, "Sticker Planter")
+										pickedPlanter, fieldName = pickStickerField(nil, "Sticker Planter")
 									end
 									if pickedPlanter and fieldName then
-										if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
-											state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+										local maxUse = math.max(0, math.floor(tonumber(cfg.autoquest.stickerplantermaxuse) or 0))
+										local nextUsed = (state.stickerPlanterUsed or 0) + 1
+										local tag = tostring(req.title) .. ": Sticker " .. tostring(req.sticker)
+										if maxUse > 0 then
+											tag = tag .. string.format(" [%d/%d]", nextUsed, maxUse)
 										end
-										break
+										if plantMonthly(pickedPlanter, fieldName, tag) then
+											state.stickerPlanterUsed = nextUsed
+											if ownedBefore <= 1 and inventory.planters then
+												inventory.planters["Sticker Planter"] = nil
+											end
+											table.insert(stickerSlots, { name = pickedPlanter, field = fieldName, sticker = req.sticker })
+											activeStickerSlots += 1
+											plantedOne = true
+										end
 									end
 								end
 							else
@@ -1018,10 +1122,10 @@
 								local pickedPlanter, fieldName = nil, nil
 								if reqP then
 									if (not allowedReg or allowedReg[reqP]) and not findPlanter(reqP) and inventory.planters and inventory.planters[reqP] then
-										pickedPlanter, fieldName = pickPlanterField((req.fields and #req.fields > 0) and req.fields or nil, reqP)
+										pickedPlanter, fieldName = pickStickerField((req.fields and #req.fields > 0) and req.fields or nil, reqP)
 									end
 								else
-									-- Generic "from planters": pick best allowed owned regular planter (excluding consumables)
+									-- Generic "from planters": pick best allowed owned regular planter not already planted
 									local candFields = (req.fields and #req.fields > 0) and req.fields or nil
 									local bestGrowth = -1
 									local fieldsToTry = {}
@@ -1058,11 +1162,15 @@
 								end
 								if pickedPlanter and fieldName then
 									if plantMonthly(pickedPlanter, fieldName, tostring(req.title) .. ": Sticker " .. tostring(req.sticker)) then
-										state.stickerPlanterSlot = { name = pickedPlanter, field = fieldName, sticker = req.sticker }
+										table.insert(stickerSlots, { name = pickedPlanter, field = fieldName, sticker = req.sticker })
+										activeStickerSlots += 1
+										plantedOne = true
 									end
-									break
 								end
 							end
+						end
+						if not plantedOne then
+							break
 						end
 					end
 				end

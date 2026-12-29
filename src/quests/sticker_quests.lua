@@ -602,12 +602,23 @@
 					return nil
 				end
 
-				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter)
+				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter + session max use & inventory reserve)
 				if string.find(low, "sticker planter", 1, true) then
 					if stickerQuests.sourceAllowed("StickerPlanter") then
-						local ownsPlanter = (inventory and inventory.planters and inventory.planters["Sticker Planter"])
-							or (playerData and playerData.Eggs and (playerData.Eggs.StickerPlanter or 0) > 0)
-						if ownsPlanter then
+						local aq = cfg and cfg.autoquest
+						local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
+						local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
+						local used = (state and state.stickerPlanterUsed) or 0
+						local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
+						if ownedCount == 0 and inventory and inventory.Fetch then
+							local okF, inv = pcall(function() return inventory:Fetch() end)
+							if okF and type(inv) == "table" then
+								ownedCount = tonumber(inv["Sticker Planter"]) or 0
+							end
+						end
+						local withinCap = (maxUse == 0 or used < maxUse)
+						local aboveReserve = ownedCount > keepMin
+						if withinCap and aboveReserve then
 							local fields = extractFields(srcText)
 							return {
 								kind = "Planter",
