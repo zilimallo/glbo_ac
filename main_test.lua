@@ -235,6 +235,7 @@ local cfg = {
 		rileybee = false,
 		honeybee = false,
 		polarbear = false,
+		stickerseeker = false,
 	},
 	antilag = {
 		tokens = false,
@@ -63064,10 +63065,11 @@ end
 		end
 
 		planterRewards = function()
+			local autoPlantersOn = cfg.planters and cfg.planters.enabled == true
 			local busyPlanters = {}
 			local lastcycle = nil
 
-			if not (not cfg.planters.rewards.enabled or cfg.planters.rewards.smoothie) then
+			if autoPlantersOn and not (not cfg.planters.rewards.enabled or cfg.planters.rewards.smoothie) then
 				local rewards = cfg.planters.rewards
 				local selectedCount = 0
 
@@ -63089,7 +63091,7 @@ end
 				end
 			end
 
-			if cfg.planters.method == "Nectar" then
+			if autoPlantersOn and cfg.planters.method == "Nectar" then
 				local nectar = cfg.planters.nectar
 				local selectedCount = 0
 
@@ -63118,7 +63120,7 @@ end
 				end
 			end
 
-			if cfg.planters.method == "Cycles" then
+			if autoPlantersOn and cfg.planters.method == "Cycles" then
 				local cycles = cfg.planters.cycles
 
 				if not cycles.lastcycle or not cycles.started then
@@ -63194,7 +63196,7 @@ end
 				end
 			end
 
-			if cfg.planters.method == "Manual" then
+			if autoPlantersOn and cfg.planters.method == "Manual" then
 				local anyHarvest = false
 				local anyPlant = false
 
@@ -63248,7 +63250,7 @@ end
 				end
 			end
 
-			if cfg.planters.rewards.enabled then
+			if autoPlantersOn and cfg.planters.rewards.enabled then
 				for i = #tracked.planters, 1, -1 do
 					local trackedPlanter = tracked.planters[i]
 					local swirledInfo = planterInfo.swirled[trackedPlanter.name]
@@ -63302,7 +63304,7 @@ end
 						if not (not quest or not (not quest.Hidden and not ((not autoquest.xmas or quest.Theme ~= "Xmas") and quest.Theme == "Xmas"))) then
 							local npc = quest.NPC
 
-							if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
+							if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear) and (not string.find(npc, "Sticker-Seeker", 1, true) or not autoquest.stickerseeker)) then
 								local progress = secureCall(gameApi.Quests.Progress, nil, quest.Name, questCache)
 
 								if not (not progress or type(progress) ~= "table") then
@@ -63418,7 +63420,19 @@ end
 				end
 			end
 
-			if cfg.planters.method == "Nectar" then
+			-- Also protect & harvest any active Sticker Planter that was planted before rejoin/re-execute
+			if cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and cfg.autoquest.stickerplanter then
+				local liveSP = findPlanter("Sticker Planter")
+				if liveSP then
+					if liveSP.percent.Value == 1 then
+						harvestPlanter(liveSP)
+					else
+						busyPlanters["Sticker Planter"] = true
+					end
+				end
+			end
+
+			if autoPlantersOn and cfg.planters.method == "Nectar" then
 				local nectar = cfg.planters.nectar
 
 				for i = #tracked.planters, 1, -1 do
@@ -63444,7 +63458,7 @@ end
 				end
 			end
 
-			if not (cfg.planters.method ~= "Cycles" or not lastcycle) then
+			if autoPlantersOn and not (cfg.planters.method ~= "Cycles" or not lastcycle) then
 				local cycles = cfg.planters.cycles
 				local cycleCfg = cycles["cycle" .. lastcycle]
 
@@ -63467,7 +63481,7 @@ end
 				end
 			end
 
-			if cfg.planters.method == "Manual" then
+			if autoPlantersOn and cfg.planters.method == "Manual" then
 				for i = 1, 3 do
 					local slotCfg = cfg.planters.manual["planter" .. i]
 
@@ -63504,7 +63518,7 @@ end
 			end
 
 			if #tracked.planters < 3 then
-				if cfg.planters.rewards.enabled then
+				if autoPlantersOn and cfg.planters.rewards.enabled then
 					local rewards = cfg.planters.rewards
 
 					if not (not rewards.swirledwax or not rewards.swirledwaxp) then
@@ -63565,7 +63579,7 @@ end
 							if not (not quest or not (not quest.Hidden and not ((not autoquest.xmas or quest.Theme ~= "Xmas") and quest.Theme == "Xmas"))) then
 								local npc = quest.NPC
 
-								if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
+								if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear) and (not string.find(npc, "Sticker-Seeker", 1, true) or not autoquest.stickerseeker)) then
 									local progress = secureCall(gameApi.Quests.Progress, nil, quest.Name, questCache)
 
 									if not (not progress or type(progress) ~= "table") then
@@ -64050,7 +64064,7 @@ end
 					end
 				end
 
-				if cfg.planters.method == "Nectar" then
+				if autoPlantersOn and cfg.planters.method == "Nectar" then
 					local nectar = cfg.planters.nectar
 					local allowedplanters = nectar.allowedplanters
 					local attempts = 0
@@ -64180,7 +64194,7 @@ end
 					end
 				end
 
-				if not (cfg.planters.method ~= "Cycles" or not lastcycle and not (#tracked.planters < 3)) then
+				if autoPlantersOn and not (cfg.planters.method ~= "Cycles" or not lastcycle and not (#tracked.planters < 3)) then
 					local cycles = cfg.planters.cycles
 					local cycleCfg = lastcycle and cycles["cycle" .. lastcycle] or cycles["cycle" .. cycles.lastcycle]
 
@@ -64210,7 +64224,7 @@ end
 					end
 				end
 
-				if cfg.planters.method == "Manual" then
+				if autoPlantersOn and cfg.planters.method == "Manual" then
 					for i = 1, 3 do
 						local slotCfg = cfg.planters.manual["planter" .. i]
 
@@ -70671,6 +70685,40 @@ do
 				return nil
 			end
 
+			local function makeStickerPlanterPlan(srcText, stickerName, playerData, rarityTier, rarityLabel)
+				if not stickerQuests.sourceAllowed("StickerPlanter") then
+					return nil
+				end
+				local aq = cfg and cfg.autoquest
+				local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
+				local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
+				local used = (state and state.stickerPlanterUsed) or 0
+				local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
+				if ownedCount == 0 and inventory and inventory.Fetch then
+					local okF, inv = pcall(function() return inventory:Fetch() end)
+					if okF and type(inv) == "table" then
+						ownedCount = tonumber(inv["Sticker Planter"]) or 0
+					end
+				end
+				local withinCap = (maxUse == 0 or used < maxUse)
+				local aboveReserve = ownedCount > keepMin
+				if withinCap and aboveReserve then
+					local fields = extractFields(srcText)
+					return {
+						kind = "Planter",
+						isStickerPlanter = true,
+						sticker = stickerName,
+						planter = "Sticker Planter",
+						fields = fields,
+						rarity = rarityTier or 1,
+						rarityLabel = rarityLabel or "Common",
+						score = (rarityTier or 1) * 10 + 9,
+						detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+					}
+				end
+				return nil
+			end
+
 			local function parseOneSource(srcText, stickerName, playerData, missingBeesOut)
 				if type(srcText) ~= "string" or srcText == "" then
 					return nil
@@ -70838,36 +70886,7 @@ do
 
 				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter + session max use & inventory reserve)
 				if string.find(low, "sticker planter", 1, true) then
-					if stickerQuests.sourceAllowed("StickerPlanter") then
-						local aq = cfg and cfg.autoquest
-						local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
-						local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
-						local used = (state and state.stickerPlanterUsed) or 0
-						local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
-						if ownedCount == 0 and inventory and inventory.Fetch then
-							local okF, inv = pcall(function() return inventory:Fetch() end)
-							if okF and type(inv) == "table" then
-								ownedCount = tonumber(inv["Sticker Planter"]) or 0
-							end
-						end
-						local withinCap = (maxUse == 0 or used < maxUse)
-						local aboveReserve = ownedCount > keepMin
-						if withinCap and aboveReserve then
-							local fields = extractFields(srcText)
-							return {
-								kind = "Planter",
-								isStickerPlanter = true,
-								sticker = stickerName,
-								planter = "Sticker Planter",
-								fields = fields,
-								rarity = rarityTier,
-								rarityLabel = rarityLabel,
-								score = rarityTier * 10 + 9,
-								detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
-							}
-						end
-					end
-					return nil
+					return makeStickerPlanterPlan(srcText, stickerName, playerData, rarityTier, rarityLabel)
 				end
 
 				-- 4b) Never burn Ticket / Festive consumable planters automatically
@@ -71177,7 +71196,28 @@ do
 						end
 					end
 				else
-					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker from Planters")
+					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 3 Stickers from Planters")
+					-- For generic "from Planters" quests, prioritize Sticker Planter first when Allow Sticker Planter is enabled,
+					-- and keep regular planters as fallback / extra slots.
+					if string.find(lowDesc, "planter", 1, true) then
+						local isSpecificPlanter = string.find(lowDesc, "sticker planter", 1, true) ~= nil
+							or string.find(lowDesc, "festive planter", 1, true) ~= nil
+							or string.find(lowDesc, "ticket planter", 1, true) ~= nil
+						if not isSpecificPlanter then
+							for _, pName in ipairs(REGULAR_PLANTERS) do
+								if string.find(lowDesc, string.lower(pName), 1, true) then
+									isSpecificPlanter = true
+									break
+								end
+							end
+						end
+						if not isSpecificPlanter then
+							local spPlan = makeStickerPlanterPlan(desc, "Sticker", playerData, 1, "Common")
+							if spPlan then
+								table.insert(candidates, spPlan)
+							end
+						end
+					end
 					local plan = parseOneSource(desc, "Sticker", playerData, missingBees)
 					if plan then
 						table.insert(candidates, plan)
@@ -71970,7 +72010,7 @@ do
 						if not (not v136 or not (not v136.Hidden and not (((not state.beesmas or not autoquest.xmas) or v136.Theme ~= "Xmas") and v136.Theme == "Xmas"))) then
 							local npc = v136.NPC
 
-							if not (not npc or (npc ~= "Black Bear" or not (not v136.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not v136.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
+							if not (not npc or (npc ~= "Black Bear" or not (not v136.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not v136.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear) and (not string.find(npc, "Sticker-Seeker", 1, true) or not autoquest.stickerseeker)) then
 								local v137 = secureCall(gameApi.Quests.Progress, nil, v136.Name, v134)
 
 								if not (not v137 or type(v137) ~= "table") then
@@ -79007,6 +79047,12 @@ do
 
 			local interrupt = toys.interrupt or state.conversions >= toys.conversions
 			local intwhitelist = toys.intwhitelist
+			local needQuestPlanters = cfg.autoquest.enabled and (
+				cfg.autoquest.planters
+				or (cfg.autoquest.stickers and sqSyn and type(sqSyn.planterReqs) == "table" and #sqSyn.planterReqs > 0)
+				or (type(state.stickerPlanterSlots) == "table" and #state.stickerPlanterSlots > 0)
+				or (cfg.autoquest.stickers and cfg.autoquest.stickerplanter and findPlanter("Sticker Planter") ~= nil)
+			)
 
 			if not interrupt and not intwhitelist then
 				if toys.enabled then
@@ -79018,6 +79064,10 @@ do
 						toyUse:Do("Wealth Clock")
 					end
 				end
+
+				if needQuestPlanters and not cfg.planters.enabled then
+					planterRewards()
+				end
 			else
 				if not (not interrupt and not intwhitelist.Combat) then
 					v128()
@@ -79027,7 +79077,7 @@ do
 					remoteData:Handle()
 				end
 
-				if not (not cfg.planters.enabled or not interrupt and not intwhitelist.Planters) then
+				if (cfg.planters.enabled and (interrupt or (intwhitelist and intwhitelist.Planters))) or (needQuestPlanters and (not cfg.planters.enabled or interrupt or (intwhitelist and intwhitelist.Planters))) then
 					planterRewards()
 				end
 
@@ -82804,6 +82854,7 @@ which bees and get all 3 targets if
 					{ "Auto Riley Bee", "rileybee" },
 					{ "Auto Honey Bee", "honeybee" },
 					{ "Auto Polar Bear", "polarbear" },
+					{ "Auto Sticker-Seeker", "stickerseeker" },
 				}) do
 					repeatQuestFolder.AddSwitch(repeatQuestEntry[1], nil, "autoquest", repeatQuestEntry[2])
 				end

@@ -189,10 +189,11 @@
 		end
 
 		planterRewards = function()
+			local autoPlantersOn = cfg.planters and cfg.planters.enabled == true
 			local busyPlanters = {}
 			local lastcycle = nil
 
-			if not (not cfg.planters.rewards.enabled or cfg.planters.rewards.smoothie) then
+			if autoPlantersOn and not (not cfg.planters.rewards.enabled or cfg.planters.rewards.smoothie) then
 				local rewards = cfg.planters.rewards
 				local selectedCount = 0
 
@@ -214,7 +215,7 @@
 				end
 			end
 
-			if cfg.planters.method == "Nectar" then
+			if autoPlantersOn and cfg.planters.method == "Nectar" then
 				local nectar = cfg.planters.nectar
 				local selectedCount = 0
 
@@ -243,7 +244,7 @@
 				end
 			end
 
-			if cfg.planters.method == "Cycles" then
+			if autoPlantersOn and cfg.planters.method == "Cycles" then
 				local cycles = cfg.planters.cycles
 
 				if not cycles.lastcycle or not cycles.started then
@@ -319,7 +320,7 @@
 				end
 			end
 
-			if cfg.planters.method == "Manual" then
+			if autoPlantersOn and cfg.planters.method == "Manual" then
 				local anyHarvest = false
 				local anyPlant = false
 
@@ -373,7 +374,7 @@
 				end
 			end
 
-			if cfg.planters.rewards.enabled then
+			if autoPlantersOn and cfg.planters.rewards.enabled then
 				for i = #tracked.planters, 1, -1 do
 					local trackedPlanter = tracked.planters[i]
 					local swirledInfo = planterInfo.swirled[trackedPlanter.name]
@@ -427,7 +428,7 @@
 						if not (not quest or not (not quest.Hidden and not ((not autoquest.xmas or quest.Theme ~= "Xmas") and quest.Theme == "Xmas"))) then
 							local npc = quest.NPC
 
-							if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
+							if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear) and (not string.find(npc, "Sticker-Seeker", 1, true) or not autoquest.stickerseeker)) then
 								local progress = secureCall(gameApi.Quests.Progress, nil, quest.Name, questCache)
 
 								if not (not progress or type(progress) ~= "table") then
@@ -543,7 +544,19 @@
 				end
 			end
 
-			if cfg.planters.method == "Nectar" then
+			-- Also protect & harvest any active Sticker Planter that was planted before rejoin/re-execute
+			if cfg.autoquest and cfg.autoquest.enabled and cfg.autoquest.stickers and cfg.autoquest.stickerplanter then
+				local liveSP = findPlanter("Sticker Planter")
+				if liveSP then
+					if liveSP.percent.Value == 1 then
+						harvestPlanter(liveSP)
+					else
+						busyPlanters["Sticker Planter"] = true
+					end
+				end
+			end
+
+			if autoPlantersOn and cfg.planters.method == "Nectar" then
 				local nectar = cfg.planters.nectar
 
 				for i = #tracked.planters, 1, -1 do
@@ -569,7 +582,7 @@
 				end
 			end
 
-			if not (cfg.planters.method ~= "Cycles" or not lastcycle) then
+			if autoPlantersOn and not (cfg.planters.method ~= "Cycles" or not lastcycle) then
 				local cycles = cfg.planters.cycles
 				local cycleCfg = cycles["cycle" .. lastcycle]
 
@@ -592,7 +605,7 @@
 				end
 			end
 
-			if cfg.planters.method == "Manual" then
+			if autoPlantersOn and cfg.planters.method == "Manual" then
 				for i = 1, 3 do
 					local slotCfg = cfg.planters.manual["planter" .. i]
 
@@ -629,7 +642,7 @@
 			end
 
 			if #tracked.planters < 3 then
-				if cfg.planters.rewards.enabled then
+				if autoPlantersOn and cfg.planters.rewards.enabled then
 					local rewards = cfg.planters.rewards
 
 					if not (not rewards.swirledwax or not rewards.swirledwaxp) then
@@ -690,7 +703,7 @@
 							if not (not quest or not (not quest.Hidden and not ((not autoquest.xmas or quest.Theme ~= "Xmas") and quest.Theme == "Xmas"))) then
 								local npc = quest.NPC
 
-								if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear)) then
+								if not (not npc or (npc ~= "Black Bear" or not (not quest.Repeatable and autoquest.blackbear)) and (npc ~= "Mother Bear" or not autoquest.motherbear) and (npc ~= "Panda Bear" or not autoquest.pandabear) and (npc ~= "Science Bear" or not autoquest.sciencebear) and (npc ~= "Dapper Bear" or not autoquest.dapperbear) and (npc ~= "Onett" or not autoquest.onett) and (npc ~= "Spirit Bear" or not autoquest.spiritbear) and (npc ~= "Black Bear" or not quest.Repeatable or not autoquest.blackbear2) and (npc ~= "Brown Bear" or not autoquest.brownbear) and (npc ~= "Bucko Bee" or not autoquest.buckobee) and (npc ~= "Riley Bee" or not autoquest.rileybee) and (npc ~= "Honey Bee" or not autoquest.honeybee) and (npc ~= "Polar Bear" or not autoquest.polarbear) and (npc ~= "Stick Bug" or not autoquest.stickbug) and (not string.find(npc, "Gummy Bear") or not autoquest.gummybear) and (not string.find(npc, "Bee Bear") or not autoquest.beebear) and (not string.find(npc, "Sticker-Seeker", 1, true) or not autoquest.stickerseeker)) then
 									local progress = secureCall(gameApi.Quests.Progress, nil, quest.Name, questCache)
 
 									if not (not progress or type(progress) ~= "table") then
@@ -1175,7 +1188,7 @@
 					end
 				end
 
-				if cfg.planters.method == "Nectar" then
+				if autoPlantersOn and cfg.planters.method == "Nectar" then
 					local nectar = cfg.planters.nectar
 					local allowedplanters = nectar.allowedplanters
 					local attempts = 0
@@ -1305,7 +1318,7 @@
 					end
 				end
 
-				if not (cfg.planters.method ~= "Cycles" or not lastcycle and not (#tracked.planters < 3)) then
+				if autoPlantersOn and not (cfg.planters.method ~= "Cycles" or not lastcycle and not (#tracked.planters < 3)) then
 					local cycles = cfg.planters.cycles
 					local cycleCfg = lastcycle and cycles["cycle" .. lastcycle] or cycles["cycle" .. cycles.lastcycle]
 
@@ -1335,7 +1348,7 @@
 					end
 				end
 
-				if cfg.planters.method == "Manual" then
+				if autoPlantersOn and cfg.planters.method == "Manual" then
 					for i = 1, 3 do
 						local slotCfg = cfg.planters.manual["planter" .. i]
 

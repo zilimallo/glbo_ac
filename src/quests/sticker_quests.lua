@@ -437,6 +437,40 @@
 				return nil
 			end
 
+			local function makeStickerPlanterPlan(srcText, stickerName, playerData, rarityTier, rarityLabel)
+				if not stickerQuests.sourceAllowed("StickerPlanter") then
+					return nil
+				end
+				local aq = cfg and cfg.autoquest
+				local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
+				local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
+				local used = (state and state.stickerPlanterUsed) or 0
+				local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
+				if ownedCount == 0 and inventory and inventory.Fetch then
+					local okF, inv = pcall(function() return inventory:Fetch() end)
+					if okF and type(inv) == "table" then
+						ownedCount = tonumber(inv["Sticker Planter"]) or 0
+					end
+				end
+				local withinCap = (maxUse == 0 or used < maxUse)
+				local aboveReserve = ownedCount > keepMin
+				if withinCap and aboveReserve then
+					local fields = extractFields(srcText)
+					return {
+						kind = "Planter",
+						isStickerPlanter = true,
+						sticker = stickerName,
+						planter = "Sticker Planter",
+						fields = fields,
+						rarity = rarityTier or 1,
+						rarityLabel = rarityLabel or "Common",
+						score = (rarityTier or 1) * 10 + 9,
+						detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
+					}
+				end
+				return nil
+			end
+
 			local function parseOneSource(srcText, stickerName, playerData, missingBeesOut)
 				if type(srcText) ~= "string" or srcText == "" then
 					return nil
@@ -604,36 +638,7 @@
 
 				-- 4a) Consumable Sticker Planter (explicitly gated by Allow Sticker Planter + session max use & inventory reserve)
 				if string.find(low, "sticker planter", 1, true) then
-					if stickerQuests.sourceAllowed("StickerPlanter") then
-						local aq = cfg and cfg.autoquest
-						local maxUse = math.max(0, math.floor(tonumber(aq and aq.stickerplantermaxuse) or 0))
-						local keepMin = math.max(0, math.floor(tonumber(aq and aq.stickerplanterkeep) or 0))
-						local used = (state and state.stickerPlanterUsed) or 0
-						local ownedCount = (playerData and playerData.Eggs and tonumber(playerData.Eggs.StickerPlanter)) or 0
-						if ownedCount == 0 and inventory and inventory.Fetch then
-							local okF, inv = pcall(function() return inventory:Fetch() end)
-							if okF and type(inv) == "table" then
-								ownedCount = tonumber(inv["Sticker Planter"]) or 0
-							end
-						end
-						local withinCap = (maxUse == 0 or used < maxUse)
-						local aboveReserve = ownedCount > keepMin
-						if withinCap and aboveReserve then
-							local fields = extractFields(srcText)
-							return {
-								kind = "Planter",
-								isStickerPlanter = true,
-								sticker = stickerName,
-								planter = "Sticker Planter",
-								fields = fields,
-								rarity = rarityTier,
-								rarityLabel = rarityLabel,
-								score = rarityTier * 10 + 9,
-								detail = "Sticker Planter" .. (#fields > 0 and (" @ " .. fields[1]) or ""),
-							}
-						end
-					end
-					return nil
+					return makeStickerPlanterPlan(srcText, stickerName, playerData, rarityTier, rarityLabel)
 				end
 
 				-- 4b) Never burn Ticket / Festive consumable planters automatically
@@ -943,7 +948,28 @@
 						end
 					end
 				else
-					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 1 Sticker from Planters")
+					-- Generic sticker quest (e.g., "Find 3 Hidden Stickers", "Collect 2 Stickers from Leaves", "Collect 3 Stickers from Planters")
+					-- For generic "from Planters" quests, prioritize Sticker Planter first when Allow Sticker Planter is enabled,
+					-- and keep regular planters as fallback / extra slots.
+					if string.find(lowDesc, "planter", 1, true) then
+						local isSpecificPlanter = string.find(lowDesc, "sticker planter", 1, true) ~= nil
+							or string.find(lowDesc, "festive planter", 1, true) ~= nil
+							or string.find(lowDesc, "ticket planter", 1, true) ~= nil
+						if not isSpecificPlanter then
+							for _, pName in ipairs(REGULAR_PLANTERS) do
+								if string.find(lowDesc, string.lower(pName), 1, true) then
+									isSpecificPlanter = true
+									break
+								end
+							end
+						end
+						if not isSpecificPlanter then
+							local spPlan = makeStickerPlanterPlan(desc, "Sticker", playerData, 1, "Common")
+							if spPlan then
+								table.insert(candidates, spPlan)
+							end
+						end
+					end
 					local plan = parseOneSource(desc, "Sticker", playerData, missingBees)
 					if plan then
 						table.insert(candidates, plan)

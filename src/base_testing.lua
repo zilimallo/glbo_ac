@@ -235,6 +235,7 @@ local cfg = {
 		rileybee = false,
 		honeybee = false,
 		polarbear = false,
+		stickerseeker = false,
 	},
 	antilag = {
 		tokens = false,
@@ -14164,6 +14165,12 @@ end
 
 			local interrupt = toys.interrupt or state.conversions >= toys.conversions
 			local intwhitelist = toys.intwhitelist
+			local needQuestPlanters = cfg.autoquest.enabled and (
+				cfg.autoquest.planters
+				or (cfg.autoquest.stickers and sqSyn and type(sqSyn.planterReqs) == "table" and #sqSyn.planterReqs > 0)
+				or (type(state.stickerPlanterSlots) == "table" and #state.stickerPlanterSlots > 0)
+				or (cfg.autoquest.stickers and cfg.autoquest.stickerplanter and findPlanter("Sticker Planter") ~= nil)
+			)
 
 			if not interrupt and not intwhitelist then
 				if toys.enabled then
@@ -14175,6 +14182,10 @@ end
 						toyUse:Do("Wealth Clock")
 					end
 				end
+
+				if needQuestPlanters and not cfg.planters.enabled then
+					planterRewards()
+				end
 			else
 				if not (not interrupt and not intwhitelist.Combat) then
 					v128()
@@ -14184,7 +14195,7 @@ end
 					remoteData:Handle()
 				end
 
-				if not (not cfg.planters.enabled or not interrupt and not intwhitelist.Planters) then
+				if (cfg.planters.enabled and (interrupt or (intwhitelist and intwhitelist.Planters))) or (needQuestPlanters and (not cfg.planters.enabled or interrupt or (intwhitelist and intwhitelist.Planters))) then
 					planterRewards()
 				end
 
@@ -16243,6 +16254,7 @@ which bees and get all 3 targets if
 					{ "Auto Riley Bee", "rileybee" },
 					{ "Auto Honey Bee", "honeybee" },
 					{ "Auto Polar Bear", "polarbear" },
+					{ "Auto Sticker-Seeker", "stickerseeker" },
 				}) do
 					repeatQuestFolder.AddSwitch(repeatQuestEntry[1], nil, "autoquest", repeatQuestEntry[2])
 				end
