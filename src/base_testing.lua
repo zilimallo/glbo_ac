@@ -11877,31 +11877,51 @@ discord.status("GumTune graph","Sending")
 			..chunk("PLTE",table.concat(palette))..chunk("IDAT",table.concat(parts))..chunk("IEND","")
 	end
 	
-	-- Only JSON is read remotely. The renderer below is embedded from src/graph/renderer.lua.
-	function discord.chartAssets()
-		if discord.chartCache then return discord.chartCache end
-		if os.clock()<(discord.nextChartLoad or 0) then return nil end
-		discord.nextChartLoad=os.clock()+60
-		local bases={
+	-- Standalone HD 24-bit renderer (graph/renderer.luau) and assets are lazy-loaded only when sending a report.
+	function discord.chartAssets(forceReload)
+		if discord.chartCache and not forceReload then return discord.chartCache end
+		if not forceReload and os.clock()<(discord.nextChartLoad or 0) then return nil end
+		discord.nextChartLoad=os.clock()+30
+		local rawBases={
 			getUrl("graph/"),
 			"https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/graph/",
 		}
-		local function fetch(base,name)
-			local okReq,response=pcall(http_request,{Method="GET",Url=base..name..".json?v=2"})
-			if not okReq or type(response)~="table" or tonumber(response.StatusCode)~=200 or type(response.Body)~="string" or #response.Body>500000 then return nil end
-			local okDec,decoded=pcall(HttpService.JSONDecode,HttpService,response.Body)
+		local bases,seenBases={},{}
+		for _,b in ipairs(rawBases) do
+			if type(b)=="string" and b~="" and not seenBases[b] then
+				seenBases[b]=true
+				table.insert(bases,b)
+			end
+		end
+		local function fetchRaw(base,path,maxBytes)
+			local okReq,response=pcall(http_request,{Method="GET",Url=base..path.."?v=4"})
+			if not okReq or type(response)~="table" or tonumber(response.StatusCode)~=200 or type(response.Body)~="string" or #response.Body>(maxBytes or 600000) then return nil end
+			return response.Body
+		end
+		local function fetchJson(base,name)
+			local body=fetchRaw(base,name..".json",600000)
+			if not body then return nil end
+			local okDec,decoded=pcall(HttpService.JSONDecode,HttpService,body)
 			if okDec and type(decoded)=="table" then return decoded end
+			return nil
 		end
 		for _,base in ipairs(bases) do
-			if type(base)=="string" and base~="" then
-				local config=fetch(base,"graph")
-				if config and config.version==1 then
-					local icons=fetch(base,"icons")
-					if icons and icons.version==1 and icons.size==48 then
-						local fonts=fetch(base,"fonts")
-						if fonts and fonts["14"] then
-							discord.chartCache={config=config,icons=icons,fonts=fonts}
-							return discord.chartCache
+			local config=fetchJson(base,"graph")
+			if config and config.version==1 then
+				local icons=fetchJson(base,"icons")
+				if icons and icons.version==3 and type(icons.images)=="table" then
+					local fonts=fetchJson(base,"fonts")
+					if fonts and fonts["14"] then
+						local rendererSrc=fetchRaw(base,"renderer.luau",300000)
+						if type(rendererSrc)=="string" and #rendererSrc>1000 then
+							local chunk=loadstring(rendererSrc)
+							if type(chunk)=="function" then
+								local okInit,renderFn=pcall(chunk)
+								if okInit and type(renderFn)=="function" then
+									discord.chartCache={config=config,icons=icons,fonts=fonts,render=renderFn}
+									return discord.chartCache
+								end
+							end
 						end
 					end
 				end
@@ -11910,14 +11930,10 @@ discord.status("GumTune graph","Sending")
 		return nil
 	end
 
-	discord.renderReport = (function()
-		-- @include src/graph/renderer.lua
-	end)()
-
-	function discord.makeChart(payload,seconds,series)
-		local assets=discord.chartAssets()
-		if not assets then return nil end
-		return discord.renderReport(assets.config,assets.fonts,assets.icons,payload,seconds,series)
+	function discord.makeChart(payload,seconds,series,isTest)
+		local assets=discord.chartAssets(isTest and not discord.chartCache)
+		if not assets or type(assets.render)~="function" then return nil end
+		return assets.render(assets.config,assets.fonts,assets.icons,payload,seconds,series)
 	end
 
 	function discord.resolveGraphWebhookUrl()
@@ -12217,9 +12233,14 @@ discord.status("GumTune graph","Sending")
 		local destination=graphUrl
 		discord.status("Discord graph","Rendering")
 		local series={current=value,extra=graph.buff_values2,rates=graph.honeyRates or {}}
-		local rendered,graphImage=pcall(discord.makeChart,payload,intervalEnd,series)
-		local basic=not rendered or type(graphImage)~="string"
+		local rendered,graphImage=pcall(discord.makeChart,payload,intervalEnd,series,isTest)
+		local basic=not rendered or type(graphImage)~="string" or graphImage:sub(1,8)~="\137PNG\r\n\26\n"
 		if basic then
+			if not rendered then
+				logger.warn("Discord graph HD renderer error, falling back to basic:",tostring(graphImage))
+			else
+				logger.warn("Discord graph HD assets unavailable, falling back to basic.")
+			end
 			discord.chartCache=nil
 			rendered,graphImage=pcall(discord.renderGraph,payload,intervalEnd)
 		end
