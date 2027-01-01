@@ -2866,9 +2866,9 @@ do
 				title2.Text = text
 				clone5.Parent = box
 
-				if options and (options.Icon or options.IconType) and uiIcons then
+				if options and (options.Icon or options.IconType) and ui.Icons then
 					local iconTarget = type(options.Icon) == "string" and options.Icon or text
-					local swImg, swCol, swBg = uiIcons.resolve(iconTarget, options.IconType or "Auto")
+					local swImg, swCol, swBg = ui.Icons.resolve(iconTarget, options.IconType or "Auto")
 					if swImg then
 						local swIcon = Instance.new("ImageLabel")
 						swIcon.Name = "SwitchIcon"
@@ -2876,7 +2876,7 @@ do
 						swIcon.Position = UDim2.new(1, 5, 0.5, -7.5)
 						swIcon.Size = UDim2.new(0, 15, 0, 15)
 						swIcon.Parent = switch
-						uiIcons.applyToImage(swIcon, swImg, swCol, swBg)
+						ui.Icons.applyToImage(swIcon, swImg, swCol, swBg)
 						title2.Position = UDim2.new(1, 24, 0, 0)
 					end
 				end
@@ -3111,7 +3111,7 @@ do
 				headerIcon.Parent = textButton2
 
 				local function resolveItemIcon(itemName)
-					if (not iconType and not iconMap) or not uiIcons then
+					if (not iconType and not iconMap) or not ui.Icons then
 						return nil
 					end
 					local hint = nil
@@ -3120,7 +3120,7 @@ do
 					elseif itemsAreKeyed and type(items) == "table" and items[itemName] ~= nil then
 						hint = items[itemName]
 					end
-					return uiIcons.resolve(itemName, iconType or "Auto", hint)
+					return ui.Icons.resolve(itemName, iconType or "Auto", hint)
 				end
 
 				local function updateHeader(valOverride)
@@ -3145,7 +3145,7 @@ do
 					end
 					local hImg, hCol, hBg = resolveItemIcon(tostring(currentSingleValue))
 					if hImg then
-						uiIcons.applyToImage(headerIcon, hImg, hCol, hBg)
+						ui.Icons.applyToImage(headerIcon, hImg, hCol, hBg)
 						headerIcon.Visible = true
 						textButton2.Text = "       " .. dropdownTitle .. ": " .. tostring(currentSingleValue)
 					else
@@ -3226,7 +3226,7 @@ do
 						ImageLabel5.Size = UDim2.new(0, 15, 0, 15)
 						ImageLabel5.Parent = TextButton3
 						ImageLabel5.ZIndex = 2
-						uiIcons.applyToImage(ImageLabel5, itemImg, itemCol, itemBg)
+						ui.Icons.applyToImage(ImageLabel5, itemImg, itemCol, itemBg)
 					end
 
 					TextButton3.Name = "DropdownButton"
@@ -3913,9 +3913,9 @@ do
 			local switch = clone2.Switch
 			switch.Title.Text = itemInfo and itemInfo[1] or itemName
 
-			if uiIcons and (text == "Materials" or text == "RBC Materials" or text == "BQs To Buy" or text == "BQs To Delete") then
+			if ui.Icons and (text == "Materials" or text == "RBC Materials" or text == "BQs To Buy" or text == "BQs To Delete") then
 				local mCat = (text == "BQs To Buy" or text == "BQs To Delete") and "Beequip" or "Item"
-				local mImg, mCol, mBg = uiIcons.resolve(itemName, mCat)
+				local mImg, mCol, mBg = ui.Icons.resolve(itemName, mCat)
 				if mImg then
 					local mIcon = Instance.new("ImageLabel")
 					mIcon.Name = "ItemIcon"
@@ -3923,7 +3923,7 @@ do
 					mIcon.Position = UDim2.new(1, 5, 0.5, -8)
 					mIcon.Size = UDim2.new(0, 16, 0, 16)
 					mIcon.Parent = switch
-					uiIcons.applyToImage(mIcon, mImg, mCol, mBg)
+					ui.Icons.applyToImage(mIcon, mImg, mCol, mBg)
 					switch.Title.Position = UDim2.new(1, 25, 0, 0)
 				end
 			end

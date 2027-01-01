@@ -1,4 +1,4 @@
-	do
+	do (function()
 		-- Compact, calm floating Quick Dock: [Toggle UI] | [Run / Stop]
 		if ScreenGui:FindFirstChild("Button") then
 			ScreenGui.Button:Destroy()
@@ -261,4 +261,4 @@
 				task.wait(0.25)
 			end
 		end)
-	end
+	end)() end

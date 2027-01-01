@@ -1,4 +1,4 @@
-	do
+	do (function()
 		-- Compact, calm, draggable Activity & Debug HUD (toggleable via Debug > Show Activity HUD)
 		if ScreenGui:FindFirstChild("ActivityHud") then
 			ScreenGui.ActivityHud:Destroy()
@@ -2114,4 +2114,4 @@
 				task.wait(0.2)
 			end
 		end)
-	end
+	end)() end

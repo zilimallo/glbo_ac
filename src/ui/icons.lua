@@ -4,8 +4,8 @@
 	--    Buffs, PassiveTile, Accessories/Collectors/Beequips) + verified static tables.
 	--  * Zero external disk/network downloads; shares Roblox client texture cache.
 	-- ============================================================================
-	local uiIcons = {}
-	do
+	do (function()
+		local uiIcons = {}
 		local loadedRuntime = false
 		local eggMap = {}
 		local stickerMap = {}
@@ -606,5 +606,6 @@
 				imgLabel.BackgroundTransparency = 1
 			end
 		end
-	end
-	ui.Icons = uiIcons
+
+		ui.Icons = uiIcons
+	end)() end
