@@ -1679,7 +1679,7 @@ do
 		["Rose Field"] = "rbxassetid://2908818982",
 		["Mountain Top Field"] = "rbxassetid://2908769086",
 		["Coconut Field"] = "rbxassetid://2908769010",
-		["Pepper Patch"] = "http://www.roblox.com/asset/?id=3835712489",
+		["Pepper Patch"] = "rbxassetid://3835712489",
 		None = "rbxassetid://10747384394",
 	}
 
@@ -7879,25 +7879,29 @@ do
 	buffs = {}
 
 	do
-		local fieldByImage = {
-			["rbxassetid://2908769047"] = "Dandelion Field",
-			["rbxassetid://2908769405"] = "Sunflower Field",
-			["rbxassetid://2908769124"] = "Mushroom Field",
-			["rbxassetid://2908768973"] = "Clover Field",
-			["rbxassetid://2908768899"] = "Blue Flower Field",
-			["rbxassetid://2908768829"] = "Bamboo Field",
-			["rbxassetid://2908769301"] = "Spider Field",
-			["rbxassetid://2908769330"] = "Strawberry Field",
-			["rbxassetid://2908769153"] = "Pineapple Patch",
-			["rbxassetid://2908769372"] = "Stump Field",
-			["rbxassetid://2908768937"] = "Cactus Field",
-			["rbxassetid://2908769220"] = "Pumpkin Patch",
-			["rbxassetid://2908769190"] = "Pine Tree Forest",
-			["rbxassetid://2908818982"] = "Rose Field",
-			["rbxassetid://2908769086"] = "Mountain Top Field",
-			["rbxassetid://2908769010"] = "Coconut Field",
-			["http://www.roblox.com/asset/?id=3835712489"] = "Pepper Patch",
+		local fieldById = {
+			["2908769047"] = "Dandelion Field",
+			["2908769405"] = "Sunflower Field",
+			["2908769124"] = "Mushroom Field",
+			["2908768973"] = "Clover Field",
+			["2908768899"] = "Blue Flower Field",
+			["2908768829"] = "Bamboo Field",
+			["2908769301"] = "Spider Field",
+			["2908769330"] = "Strawberry Field",
+			["2908769153"] = "Pineapple Patch",
+			["2908769372"] = "Stump Field",
+			["2908768937"] = "Cactus Field",
+			["2908769220"] = "Pumpkin Patch",
+			["2908769190"] = "Pine Tree Forest",
+			["2908818982"] = "Rose Field",
+			["2908769086"] = "Mountain Top Field",
+			["2908769010"] = "Coconut Field",
+			["3835712489"] = "Pepper Patch",
 		}
+		local function fieldFromIcon(image, iconId)
+			local id = iconId or (type(image) == "string" and string.match(image, "%d+"))
+			return id and fieldById[id] or nil
+		end
 
 		local buffIcons = {}
 
@@ -8037,14 +8041,17 @@ do
 						buffs.Nectar[nectarKey] = child.BG.Bar
 					elseif child.BG.Bar.BackgroundColor3 ~= Color3.fromRGB(255, 228, 81) then
 						if child.BG.Bar.BackgroundColor3 == Color3.fromRGB(231, 248, 255) then
-							local winds = buffs.Winds
-							local windField = fieldByImage[image]
-							local tonumber_ = tonumber
-							local amountText = string.gsub(child.BG.Text.Text, "x", "")
-							winds[windField] = tonumber_(amountText) or 1
+							local windField = fieldFromIcon(image, iconId)
+							if windField then
+								local amountText = string.gsub(child.BG.Text.Text, "x", "")
+								buffs.Winds[windField] = tonumber(amountText) or 1
+							end
 						end
 					else
-						buffs.Fields[fieldByImage[image]] = { Text = child.BG.Text, Percent = child.BG.Bar }
+						local boostField = fieldFromIcon(image, iconId)
+						if boostField then
+							buffs.Fields[boostField] = { Text = child.BG.Text, Percent = child.BG.Bar }
+						end
 					end
 				end
 			end
@@ -8121,10 +8128,16 @@ do
 						buffs.Nectar[nectarKey] = nil
 					elseif child.BG.Bar.BackgroundColor3 ~= Color3.fromRGB(255, 228, 81) then
 						if child.BG.Bar.BackgroundColor3 == Color3.fromRGB(231, 248, 255) then
-							buffs.Winds[fieldByImage[image]] = nil
+							local windField = fieldFromIcon(image, iconId)
+							if windField then
+								buffs.Winds[windField] = nil
+							end
 						end
 					else
-						buffs.Fields[fieldByImage[image]] = nil
+						local boostField = fieldFromIcon(image, iconId)
+						if boostField then
+							buffs.Fields[boostField] = nil
+						end
 					end
 				end
 			end
@@ -8197,7 +8210,7 @@ do
 						buffs.Nectar[nectarKey] = child.BG.Bar
 					elseif child.BG.Bar.BackgroundColor3 ~= Color3.fromRGB(255, 228, 81) then
 						if child.BG.Bar.BackgroundColor3 == Color3.fromRGB(231, 248, 255) then
-							local imageField = fieldByImage[image]
+							local imageField = fieldFromIcon(image, iconId)
 
 							if imageField then
 								local winds = buffs.Winds
@@ -8206,7 +8219,7 @@ do
 							end
 						end
 					else
-						local imageField = fieldByImage[image]
+						local imageField = fieldFromIcon(image, iconId)
 
 						if imageField then
 							buffs.Fields[imageField] = { Text = child.BG.Text, Percent = child.BG.Bar }
@@ -8215,9 +8228,36 @@ do
 				end
 			end
 		end
+
+		buffs.refreshFields = function()
+			if not state.boostsgrid then return end
+			local liveFields, liveWinds = {}, {}
+			for _, child in ipairs(state.boostsgrid:GetChildren()) do
+				local bg = child:FindFirstChild("BG")
+				local ic = bg and bg:FindFirstChild("Icon")
+				local bar = bg and bg:FindFirstChild("Bar")
+				local txt = bg and bg:FindFirstChild("Text")
+				if ic and bar and txt then
+					local imageField = fieldFromIcon(ic.Image)
+					if imageField then
+						if bar.BackgroundColor3 == Color3.fromRGB(255, 228, 81) then
+							liveFields[imageField] = { Text = txt, Percent = bar }
+						elseif bar.BackgroundColor3 == Color3.fromRGB(231, 248, 255) then
+							local amountText = string.gsub(txt.Text, "x", "")
+							liveWinds[imageField] = tonumber(amountText) or 1
+						end
+					end
+				end
+			end
+			buffs.Fields = liveFields
+			buffs.Winds = liveWinds
+		end
 	end
 
 	local function getBoostedFields()
+		if buffs.refreshFields then
+			buffs.refreshFields()
+		end
 		local boostedList = {}
 
 		for k, field in pairs(buffs.Fields) do
@@ -8299,6 +8339,9 @@ do
 		end
 		if fieldName == "Coconut Field" and monsterSpawners and monsterSpawners.CoconutCrab and not mobCooldown(monsterSpawners.CoconutCrab) then
 			return false
+		end
+		if buffs and buffs.refreshFields then
+			buffs.refreshFields()
 		end
 		local fieldBuff = buffs and buffs.Fields and buffs.Fields[fieldName]
 		if not fieldBuff or not fieldBuff.Text then
@@ -9354,7 +9397,7 @@ do
 						end
 					end
 
-					if chosenBooster == "Loaded Dice" or not (not chosenBooster or not inventory:Has({ Glitter = 1, ["Field Dice"] = 1 }, true, true)) then
+					if chosenBooster == "Loaded Dice" or (chosenBooster and inventory:Has({ [chosenBooster] = 1 }, true, true)) then
 						if chosenBooster == "Glitter" or chosenBooster == "Loaded Dice" then
 							setField(field)
 							goToField()
