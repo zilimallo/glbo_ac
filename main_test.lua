@@ -54885,7 +54885,7 @@ discord.status("GumTune graph","Sending")
 			end
 		end
 		hex(37,26,9,4) hex(54,36,9,4) hex(37,46,9,6)
-		text(80,23,p.hidebranding and "STATS" or "ATLAS",4,4)
+		text(80,23,p.hidebranding and "NATRO MACRO" or "Z1 DASHBOARD",4,4)
 		text(220,30,"HONEY REPORT",2)
 		text(928,30,os.date("%Y-%m-%d  %H:%M",p.time),3,2,true)
 		for i,item in ipairs({{"HONEY / HOUR",fmt(p.honey_average),4},{"SESSION HONEY",fmt(p.session_total),5},{"UPTIME",duration(p.session_time),2}}) do
@@ -55039,17 +55039,17 @@ discord.status("GumTune graph","Sending")
 			..chunk("PLTE",table.concat(palette))..chunk("IDAT",table.concat(parts))..chunk("IEND","")
 	end
 	
-	-- Only JSON is read remotely. The renderer below is embedded from graph/renderer.luau.
+	-- Only JSON is read remotely. The renderer below is embedded from src/graph/renderer.lua.
 	function discord.chartAssets()
 		if discord.chartCache then return discord.chartCache end
 		if os.clock()<(discord.nextChartLoad or 0) then return nil end
 		discord.nextChartLoad=os.clock()+60
 		local bases={
 			getUrl("graph/"),
-			"https://raw.githubusercontent.com/zilimallo/testing_codex/6d5955f5c71d53cedaaf764be57142a2e21b4b34/graph/",
+			"https://raw.githubusercontent.com/zilimallo/glbo_ac/refs/heads/main/graph/",
 		}
 		local function fetch(base,name)
-			local okReq,response=pcall(http_request,{Method="GET",Url=base..name..".json"})
+			local okReq,response=pcall(http_request,{Method="GET",Url=base..name..".json?v=2"})
 			if not okReq or type(response)~="table" or tonumber(response.StatusCode)~=200 or type(response.Body)~="string" or #response.Body>500000 then return nil end
 			local okDec,decoded=pcall(HttpService.JSONDecode,HttpService,response.Body)
 			if okDec and type(decoded)=="table" then return decoded end
@@ -55072,429 +55072,1298 @@ discord.status("GumTune graph","Sending")
 		return nil
 	end
 
-	discord.renderReport = function(config,glyphs,icons,p,seconds,series)
-	local W,H=1600,1552
-	local stride=W+1
-	local pixels=buffer.create(stride*H)
-	local floor,round,max,min,abs=math.floor,math.round,math.max,math.min,math.abs
-	local paletteRGB,lookup={},{}
+	discord.renderReport = (function()
+-- Modern z1 Dashboard / Natro Macro local indexed-PNG Hourly Report renderer.
+-- Runs cleanly in Roblox Luau (with buffer + task.wait) and standalone luau.exe.
+return function(config, glyphs, icons, p, seconds, series)
+	local floor, round, ceil, max, min, abs, sqrt = math.floor, math.round, math.ceil, math.max, math.min, math.abs, math.sqrt
+	local clamp = math.clamp
+	local yieldFn = type(task) == "table" and task.wait or nil
+
+	local span = max(10, floor(tonumber(seconds) or 3600))
+	local nowTs = tonumber(p.time) or os.time()
+	local startTs = nowTs - span
+	local extra = (series and series.extra) or {}
+	local ratesMap = (series and series.rates) or {}
+	local currentHoney = (series and tonumber(series.current)) or 0
+	local bv = p.buff_values or {}
+	local sbv = p.static_buff_values or {}
+
+	-- Safe palette manager (max 256 indexed PNG colors; nearest-RGB fallback prevents overflow).
+	local paletteRGB, lookup = {}, {}
 	local function color(rgb)
-		if lookup[rgb] then return lookup[rgb] end
-		local i=#paletteRGB
-		assert(i<256,"palette overflow")
-		lookup[rgb]=i
-		paletteRGB[i+1]=rgb
-		return i
-	end
-	local function tone(k) return color(tonumber(config.colors[k]:sub(2),16)) end
-	local bg,card,inner,plot,grid,white,ink,muted,green,slate,gold,blue,red,pink,purple,aqua,orange,teal,dim,black= tone("bg"),tone("card"),tone("inner"),tone("plot"),tone("grid"),tone("white"),tone("ink"),tone("muted"),tone("green"),tone("slate"),tone("gold"),tone("blue"),tone("red"),tone("pink"),tone("purple"),tone("aqua"),tone("orange"),tone("teal"),tone("dim"),tone("black")
-	local function mix(a,b,t)
-		local x,y=paletteRGB[a+1],paletteRGB[b+1]
-		local value=0
-		for _,base in ipairs({65536,256,1}) do
-			value+=round(floor(x/base)%256*(1-t)+floor(y/base)%256*t)*base
+		rgb = floor(rgb) % 0x1000000
+		local existing = lookup[rgb]
+		if existing then return existing end
+		local count = #paletteRGB
+		if count < 256 then
+			lookup[rgb] = count
+			paletteRGB[count + 1] = rgb
+			return count
 		end
-		return color(value)
+		local r1 = floor(rgb / 65536) % 256
+		local g1 = floor(rgb / 256) % 256
+		local b1 = rgb % 256
+		local bestIdx, bestDist = 0, math.huge
+		for i = 1, count do
+			local c2 = paletteRGB[i]
+			local dr = r1 - (floor(c2 / 65536) % 256)
+			local dg = g1 - (floor(c2 / 256) % 256)
+			local db = b1 - (c2 % 256)
+			local d = dr * dr * 2 + dg * dg * 4 + db * db * 3
+			if d < bestDist then
+				bestDist = d
+				bestIdx = i - 1
+			end
+		end
+		lookup[rgb] = bestIdx
+		return bestIdx
 	end
-	local function box(x,y,w,h,c)
-		x,y,w,h=round(x),round(y),round(w),round(h)
-		if w<1 or h<1 then return end
-		assert(x>=0 and y>=0 and x+w<=W and y+h<=H, "bounds "..x..","..y)
-		for row=y,y+h-1 do buffer.fill(pixels,row*stride+1+x,c,w) end
-	end
-	local function panel(x,y,w,h,r,c)
-		box(x,y+r,w,h-2*r,c)
-		for i=0,r-1 do
-			local pad=round(r-math.sqrt(r*r-(r-i-.5)^2))
-			box(x+pad,y+i,w-2*pad,1,c)
-			box(x+pad,y+h-1-i,w-2*pad,1,c)
+
+	local C = {}
+	do
+		local DEFAULT_HEX = {
+			bg = "#101012", card = "#18181c", border = "#26262d", inner = "#202026",
+			plot = "#141418", plotDim = "#1a1a21", grid = "#26262e",
+			white = "#f2f3f5", ink = "#d2d3d9", muted = "#9a9ca8", dim = "#6e707c",
+			green = "#6fd87c", greenBright = "#94e480", slate = "#7c8c9e",
+			gold = "#e8b84a", khaki = "#c9b468", blue = "#59a7ea",
+			red = "#dc5858", crimson = "#c95462", pink = "#d884b4",
+			purple = "#9f85e8", aqua = "#6cc7d4", orange = "#de8f45",
+			brown = "#a67449", teal = "#55c48c", black = "#0d0e11",
+		}
+		local cfgColors = (config and config.colors) or {}
+		for k, defHex in pairs(DEFAULT_HEX) do
+			local hex = cfgColors[k] or defHex
+			C[k] = color(tonumber(tostring(hex):sub(2), 16) or 0x888888)
 		end
 	end
-	local function disk(x,y,r,c)
-		for j=-r,r do
-			local a=round(math.sqrt(r*r-j*j))
-			box(x-a,y+j,a*2+1,1,c)
+
+	local mixCache = {}
+	local function mix(a, b, t)
+		local qt = round(clamp(t, 0, 1) * 16)
+		local mk = a * 4352 + b * 17 + qt
+		local cached = mixCache[mk]
+		if cached then return cached end
+		local ft = qt / 16
+		local x, y = paletteRGB[a + 1], paletteRGB[b + 1]
+		local r = round((floor(x / 65536) % 256) * (1 - ft) + (floor(y / 65536) % 256) * ft)
+		local g = round((floor(x / 256) % 256) * (1 - ft) + (floor(y / 256) % 256) * ft)
+		local bl = round((x % 256) * (1 - ft) + (y % 256) * ft)
+		local res = color(r * 65536 + g * 256 + bl)
+		mixCache[mk] = res
+		return res
+	end
+
+	local pal = {}
+	if icons and icons.palette then
+		for i, rgb in ipairs(icons.palette) do
+			pal[i + 34] = color(rgb)
 		end
 	end
-	local function line(x,y,u,v,c,width)
-		local n=max(abs(u-x),abs(v-y),1)
-		for i=0,n do box(x+(u-x)*i/n,y+(v-y)*i/n,width or 1,width or 1,c) end
+
+	-- Formatting helpers grouped in a table to minimize registers
+	local F = {}
+	function F.fmt(n, lowerUnits)
+		if n == nil then return "-" end
+		local sign = n < 0 and "-" or ""
+		local a = abs(n)
+		local units = lowerUnits and { "", "k", "m", "b", "t", "q", "qt" } or { "", "K", "M", "B", "T", "Q", "Qt" }
+		local u = 1
+		while a >= 1000 and u < 7 do
+			a /= 1000
+			u += 1
+		end
+		if u == 1 then return sign .. tostring(round(a)) end
+		if a >= 100 then return sign .. string.format("%.1f%s", a, units[u]) end
+		if a >= 10 then return sign .. string.format("%.2f%s", a, units[u]) end
+		return sign .. string.format("%.3f%s", a, units[u])
 	end
-	local function len(s,size)
-		local w=0
-		for i=1,#s do w+=glyphs[tostring(size)][s:byte(i)-31][1] end
-		return w
+
+	function F.axis(n)
+		if n == nil then return "0" end
+		local a = abs(n)
+		local units = { "", "k", "m", "b", "t", "q", "qt" }
+		local u = 1
+		while a >= 1000 and u < 7 do
+			a /= 1000
+			u += 1
+		end
+		if u == 1 then return tostring(round(n)) end
+		local s = a >= 100 and string.format("%.0f", a) or (a >= 10 and string.format("%.1f", a) or string.format("%.2f", a))
+		s = s:gsub("%.0+$", ""):gsub("(%.%d-)0+$", "%1")
+		return s .. units[u]
 	end
-	local function txt(x,y,s,size,c,align,under)
-		s=tostring(s):gsub("[^ -~]","?")
-		local w=len(s,size)
-		if align=="c" then x-=round(w/2) elseif align=="r" then x-=w end
-		local ramp={}
-		for a=1,15 do ramp[a]=mix(under or card,c,round(a*7/15)/7) end
-		for i=1,#s do
-			local g=glyphs[tostring(size)][s:byte(i)-31]
-			local step=g[1]+5
-			for k=1,#g[2] do
-				local ch=g[2]:byte(k)
-				if ch~=48 then
-					local a=ch>57 and ch-87 or ch-48
-					buffer.writeu8(pixels,(y+floor((k-1)/step))*stride+x-1+(k-1)%step,ramp[a])
+
+	function F.durShort(sec)
+		sec = max(0, floor(sec or 0))
+		local h = floor(sec / 3600)
+		local m = floor(sec / 60) % 60
+		local s = sec % 60
+		if h > 0 then return string.format("%dh %dm", h, m) end
+		if m > 0 then return string.format("%dm %ds", m, s) end
+		return string.format("%ds", s)
+	end
+
+	function F.mmss(sec)
+		sec = max(0, floor(sec or 0))
+		return string.format("%02d:%02d", floor(sec / 60), sec % 60)
+	end
+
+	function F.clock(ts)
+		return os.date("%H:%M", floor(ts))
+	end
+
+	function F.stackVal(v)
+		if v >= 100 then return tostring(round(v)) end
+		if abs(v - round(v)) < 0.05 then return tostring(round(v)) end
+		return string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")
+	end
+
+	-- Parsed time-series data container
+	local D = {}
+	do
+		local statuses = {}
+		if type(p.status_changes) == "table" then
+			for t, v in pairs(p.status_changes) do
+				local tn = tonumber(t)
+				if tn then table.insert(statuses, { clamp(tn, 0, span), tonumber(v) or 3 }) end
+			end
+		end
+		table.sort(statuses, function(a, b) return a[1] < b[1] end)
+		if #statuses == 0 then
+			statuses = { { 0, 3 } }
+		elseif statuses[1][1] > 0 then
+			table.insert(statuses, 1, { 0, statuses[1][2] })
+		end
+		D.statuses = statuses
+
+		local statusSegs = {}
+		for i = 1, #statuses do
+			local t0 = statuses[i][1]
+			local t1 = (i < #statuses) and statuses[i + 1][1] or span
+			local st = statuses[i][2]
+			if t1 > t0 then
+				local prev = statusSegs[#statusSegs]
+				if prev and prev[3] == st then
+					prev[2] = t1
+				else
+					table.insert(statusSegs, { t0, t1, st })
 				end
 			end
-			x+=g[1]
+		end
+		D.statusSegs = statusSegs
+
+		function D.statusAt(sec)
+			for i = #statuses, 1, -1 do
+				if statuses[i][1] <= sec then return statuses[i][2] end
+			end
+			return 3
+		end
+
+		local fieldEvents = {}
+		if type(p.field) == "table" then
+			for t, name in pairs(p.field) do
+				local tn = tonumber(t)
+				if tn and type(name) == "string" and name ~= "" then
+					table.insert(fieldEvents, { clamp(tn, 0, span), name })
+				end
+			end
+		end
+		table.sort(fieldEvents, function(a, b) return a[1] < b[1] end)
+
+		local fieldSegs = {}
+		for i = 1, #fieldEvents do
+			local t0 = fieldEvents[i][1]
+			local t1 = (i < #fieldEvents) and fieldEvents[i + 1][1] or span
+			local nm = fieldEvents[i][2]
+			if t1 > t0 then
+				local prev = fieldSegs[#fieldSegs]
+				if prev and prev[3] == nm then
+					prev[2] = t1
+				else
+					table.insert(fieldSegs, { t0, t1, nm })
+				end
+			end
+		end
+		D.fieldSegs = fieldSegs
+
+		local gatherByFieldMap = {}
+		for _, sSeg in ipairs(statusSegs) do
+			if sSeg[3] == 1 then
+				for _, fSeg in ipairs(fieldSegs) do
+					local a = max(sSeg[1], fSeg[1])
+					local b = min(sSeg[2], fSeg[2])
+					if b > a then
+						gatherByFieldMap[fSeg[3]] = (gatherByFieldMap[fSeg[3]] or 0) + (b - a)
+					end
+				end
+			end
+		end
+		local gatherByField = {}
+		for nm, secs in pairs(gatherByFieldMap) do
+			if secs >= 1 then table.insert(gatherByField, { name = nm, secs = secs }) end
+		end
+		table.sort(gatherByField, function(a, b) return a.secs > b.secs end)
+		D.gatherByField = gatherByField
+
+		local buffCount = max(1, floor(span / 6))
+		D.buffCount = buffCount
+		local function buffSeries(key)
+			local src = bv[key] or extra[key]
+			local arr, peak, sumPos, nonZero, atCap, total = {}, 0, 0, 0, 0, 0
+			if type(src) == "table" then
+				for i = 0, buffCount do
+					local v = tonumber(src[tostring(i)]) or 0
+					if v < 0 then v = 0 end
+					arr[i + 1] = v
+					total += 1
+					if v > 0 then
+						nonZero += 1
+						sumPos += v
+						if v > peak then peak = v end
+						if v >= 10 then atCap += 1 end
+					end
+				end
+			else
+				for i = 0, buffCount do
+					arr[i + 1] = 0
+					total += 1
+				end
+			end
+			return {
+				arr = arr,
+				peak = peak,
+				uptime = total > 0 and (nonZero / total * 100) or 0,
+				avg = nonZero > 0 and (sumPos / nonZero) or 0,
+				at10 = total > 0 and (atCap / total * 100) or 0,
+				active = peak > 0,
+			}
+		end
+
+		local activePassive = p.passive or "popstar"
+		local passiveMeta = {
+			scorchingstar = { label = "Scorching Star", color = C.red, icon = "scorchingstar" },
+			popstar = { label = "Pop Star", color = C.blue, icon = "popstar" },
+			gummystar = { label = "Gummy Star", color = C.pink, icon = "gummystar" },
+		}
+		local starInfo = passiveMeta[activePassive] or passiveMeta.popstar
+		D.redBoost = buffSeries("redboost")
+		D.blueBoost = buffSeries("blueboost")
+
+		local numericDefs = {
+			{ kind = "boosts", key = "redboost", label = "Boosts", icon = "redboost", color = C.red, h = 58, always = true },
+			{ kind = "val", key = "balloonpollen", label = "Balloon Pollen", icon = "balloonaura", color = C.aqua, h = 52 },
+			{ kind = "star", key = activePassive, label = starInfo.label, icon = starInfo.icon, color = starInfo.color, h = 54 },
+			{ kind = "stack10", key = "haste", label = "Haste", icon = "haste", color = C.ink, h = 54, cap = 10 },
+			{ kind = "stack10", key = "focus", label = "Focus", icon = "focus", color = C.green, h = 54, cap = 10 },
+			{ kind = "stack10", key = "precision", label = "Precision", icon = "precision", color = C.purple, h = 54, cap = 10 },
+			{ kind = "stack", key = "inspire", label = "Inspire", icon = "inspire", color = C.gold, h = 52 },
+			{ kind = "stack10", key = "bombcombo", label = "Bomb Combo", icon = "bombcombo", color = C.white, h = 54, cap = 10 },
+			{ kind = "stack", key = "balloonaura", label = "Balloon Aura", icon = "balloonaura", color = C.blue, h = 52, cap = 10 },
+			{ kind = "stack", key = "flameheat", label = "Flame Heat", icon = "flameheat", color = C.red, h = 52 },
+			{ kind = "val", key = "fieldcorruption", label = "Field Corruption", icon = "fieldcorruption", color = C.purple, h = 52 },
+		}
+		local stripDefs = {
+			{ kind = "mark", key = "honeymark", label = "Honey Mark", icon = "honeymark", color = C.gold, h = 34 },
+			{ kind = "mark", key = "pollenmark", label = "Pollen Mark", icon = "pollenmark", color = C.khaki, h = 34 },
+			{ kind = "mark", key = "precisemark", label = "Precise Mark", icon = "precisemark", color = C.crimson, h = 34 },
+			{ kind = "strip", key = "melody", label = "Melody", icon = "melody", color = C.ink, h = 34 },
+			{ kind = "strip", key = "bear", label = "Bear Morph", icon = "bear", color = C.brown, h = 34 },
+			{ kind = "strip", key = "babylove", label = "Baby Love", icon = "babylove", color = C.aqua, h = 34 },
+			{ kind = "strip", key = "jbshare", label = "Jelly Beans Share", icon = "jbshare", color = C.pink, h = 34 },
+			{ kind = "strip", key = "guiding", label = "Guiding Star", icon = "guiding", color = C.khaki, h = 34 },
+			{ kind = "strip", key = "festivemark", label = "Festive Mark", icon = "festivemark", color = C.teal, h = 34 },
+			{ kind = "strip", key = "reindeerfetch", label = "Reindeer Fetch", icon = "reindeerfetch", color = C.crimson, h = 34 },
+		}
+
+		local activeBuffRows, inactiveNames = {}, {}
+		for _, def in ipairs(numericDefs) do
+			local st = (def.kind == "boosts") and D.redBoost or buffSeries(def.key)
+			if def.always or st.active or (def.kind == "boosts" and D.blueBoost.active) then
+				def.stats = st
+				table.insert(activeBuffRows, def)
+			else
+				table.insert(inactiveNames, def.label)
+			end
+		end
+		for _, def in ipairs(stripDefs) do
+			local st = buffSeries(def.key)
+			if st.active then
+				def.stats = st
+				table.insert(activeBuffRows, def)
+			else
+				table.insert(inactiveNames, def.label)
+			end
+		end
+		D.activeBuffRows = activeBuffRows
+		D.inactiveNames = inactiveNames
+
+		D.rateCount = min(59, max(0, floor(span / 60)))
+		D.tickCount = 6
+		D.tickLabels = {}
+		for i = 0, D.tickCount do
+			local ts = startTs + round(span * i / D.tickCount)
+			D.tickLabels[i + 1] = span < 360 and os.date("%H:%M:%S", ts) or F.clock(ts)
 		end
 	end
-	local function star(x,y,r,c)
-		for i=-r,r do
-			local a=round(r*(1-abs(i)/r)^2)
-			box(x-a,y+i,a*2+1,1,c)
+
+	-- Layout table computed dynamically BEFORE allocating pixel buffer
+	local L = {}
+	do
+		L.W = 1640
+		L.padX = 20
+		L.leftX, L.leftW = L.padX, 1230
+		L.sideX = L.leftX + L.leftW + 14
+		L.sideW = L.W - L.padX - L.sideX
+		L.plotX, L.plotW = L.leftX + 178, 862
+		L.statX = L.plotX + L.plotW + 16
+		L.kpiY, L.kpiH = 62, 92
+		L.bodyTopY = L.kpiY + L.kpiH + 14
+		L.actCardY, L.actCardH = L.bodyTopY + 20, 80
+		L.coreCardY = L.actCardY + L.actCardH + 10
+		L.hpsH, L.totalHoneyH, L.bagH = 152, 86, 98
+		L.coreCardH = L.hpsH + L.totalHoneyH + L.bagH + 16
+		L.buffStartY = L.coreCardY + L.coreCardH + 18
+
+		local cur = L.buffStartY
+		L.buffRowYs, L.buffAxisYs = {}, {}
+		for i, def in ipairs(D.activeBuffRows) do
+			L.buffRowYs[i] = cur
+			cur += def.h + 4
+			if i + 2 <= #D.activeBuffRows and (i == 6 or i == 12 or i == 18) then
+				table.insert(L.buffAxisYs, cur + 2)
+				cur += 22
+			end
+		end
+		L.bottomAxisY = cur + 4
+		L.footerY = L.bottomAxisY + 24
+		local leftEndY = L.footerY + (#D.inactiveNames > 0 and 22 or 4)
+
+		L.rTimeY, L.rTimeH = L.bodyTopY, 168
+		L.rHighY, L.rHighH = L.rTimeY + L.rTimeH + 12, 152
+		L.rBuffY, L.rBuffH = L.rHighY + L.rHighH + 12, 206
+		L.rStatY, L.rStatH = L.rBuffY + L.rBuffH + 12, 290
+		L.rPlanY = L.rStatY + L.rStatH + 12
+		L.rPlanH = max(124, 56 + max(1, min(3, #(p.planters or {}))) * 52)
+		L.rFieldY = L.rPlanY + L.rPlanH + 12
+		L.rFieldH = max(92, 56 + max(1, min(6, #D.gatherByField)) * 34)
+		local rightEndY = L.rFieldY + L.rFieldH
+
+		L.H = max(leftEndY, rightEndY) + 20
+		L.stride = L.W + 1
+	end
+
+	local pixels = buffer.create(L.stride * L.H)
+	for row = 0, L.H - 1 do
+		buffer.fill(pixels, row * L.stride + 1, C.bg, L.W)
+	end
+
+	-- Drawing primitives grouped in G table
+	local G = {}
+	do
+		local W, H, stride = L.W, L.H, L.stride
+		function G.box(x, y, w, h, c)
+			x, y, w, h = round(x), round(y), round(w), round(h)
+			local x0, x1 = max(0, x), min(W, x + w)
+			local y0, y1 = max(0, y), min(H, y + h)
+			if x1 <= x0 or y1 <= y0 then return end
+			local spanW = x1 - x0
+			for row = y0, y1 - 1 do
+				buffer.fill(pixels, row * stride + 1 + x0, c, spanW)
+			end
+		end
+
+		function G.putPx(x, y, c)
+			x, y = round(x), round(y)
+			if x >= 0 and x < W and y >= 0 and y < H then
+				buffer.writeu8(pixels, y * stride + 1 + x, c)
+			end
+		end
+
+		function G.panel(x, y, w, h, r, fill, edge)
+			x, y, w, h = round(x), round(y), round(w), round(h)
+			r = min(r or 0, floor(min(w, h) / 2))
+			if edge then
+				G.box(x, y + r, w, h - 2 * r, edge)
+				for i = 0, r - 1 do
+					local pad = round(r - sqrt(max(0, r * r - (r - i - 0.5) ^ 2)))
+					G.box(x + pad, y + i, w - 2 * pad, 1, edge)
+					G.box(x + pad, y + h - 1 - i, w - 2 * pad, 1, edge)
+				end
+				local ir = max(0, r - 1)
+				x, y, w, h = x + 1, y + 1, w - 2, h - 2
+				G.box(x, y + ir, w, h - 2 * ir, fill)
+				for i = 0, ir - 1 do
+					local pad = round(ir - sqrt(max(0, ir * ir - (ir - i - 0.5) ^ 2)))
+					G.box(x + pad, y + i, w - 2 * pad, 1, fill)
+					G.box(x + pad, y + h - 1 - i, w - 2 * pad, 1, fill)
+				end
+			else
+				G.box(x, y + r, w, h - 2 * r, fill)
+				for i = 0, r - 1 do
+					local pad = round(r - sqrt(max(0, r * r - (r - i - 0.5) ^ 2)))
+					G.box(x + pad, y + i, w - 2 * pad, 1, fill)
+					G.box(x + pad, y + h - 1 - i, w - 2 * pad, 1, fill)
+				end
+			end
+		end
+
+		function G.disk(cx, cy, r, c)
+			cx, cy = round(cx), round(cy)
+			for j = -r, r do
+				local a = round(sqrt(max(0, r * r - j * j)))
+				G.box(cx - a, cy + j, a * 2 + 1, 1, c)
+			end
+		end
+
+		function G.triUp(cx, cy, sz, c)
+			for k = 0, sz do
+				local hw = floor(k * 0.6)
+				G.box(cx - hw, cy + k, hw * 2 + 1, 1, c)
+			end
+		end
+
+		function G.triDown(cx, cy, sz, c)
+			for k = 0, sz do
+				local hw = floor((sz - k) * 0.6)
+				G.box(cx - hw, cy + k, hw * 2 + 1, 1, c)
+			end
+		end
+
+		local FONT_FALLBACK = {
+			["28"] = { "28", "21", "18", "16", "14" },
+			["21"] = { "21", "18", "16", "14" },
+			["18"] = { "18", "16", "14" },
+			["16b"] = { "16b", "16", "18", "14" },
+			["16"] = { "16", "14" },
+			["14b"] = { "14b", "14", "16" },
+			["14"] = { "14", "16" },
+			["12"] = { "12", "14" },
+		}
+		local function getFont(size)
+			local key = tostring(size)
+			if glyphs[key] then return glyphs[key] end
+			local fb = FONT_FALLBACK[key]
+			if fb then
+				for _, k in ipairs(fb) do
+					if glyphs[k] then return glyphs[k] end
+				end
+			end
+			return glyphs["14"]
+		end
+
+		function G.textLen(s, size)
+			local tbl = getFont(size)
+			local w = 0
+			for i = 1, #s do
+				local g = tbl[s:byte(i) - 31] or tbl[32]
+				w += g[1]
+			end
+			return w
+		end
+
+		local rampCache = {}
+		local function getRamp(under, c)
+			local rk = under * 256 + c
+			local r = rampCache[rk]
+			if r then return r end
+			r = {}
+			for a = 1, 15 do
+				local q = round(a * 4 / 15) / 4
+				r[a] = q <= 0 and under or mix(under, c, q)
+			end
+			rampCache[rk] = r
+			return r
+		end
+
+		function G.txt(x, y, s, size, c, align, under, maxW)
+			s = tostring(s or ""):gsub("[^ -~]", "?")
+			local tbl = getFont(size)
+			if maxW and maxW > 12 and G.textLen(s, size) > maxW then
+				local ew = G.textLen("...", size)
+				while #s > 1 and G.textLen(s, size) + ew > maxW do
+					s = s:sub(1, #s - 1)
+				end
+				s = s .. "..."
+			end
+			local w = G.textLen(s, size)
+			if align == "c" then x -= round(w / 2) elseif align == "r" then x -= w end
+			x, y = round(x), round(y)
+			local ramp = getRamp(under or C.card, c)
+			for i = 1, #s do
+				local g = tbl[s:byte(i) - 31] or tbl[32]
+				local step = g[1] + 5
+				local data = g[2]
+				for k = 1, #data do
+					local ch = data:byte(k)
+					if ch ~= 48 then
+						local a = ch > 57 and (ch - 87) or (ch - 48)
+						local px = x - 1 + (k - 1) % step
+						local py = y + floor((k - 1) / step)
+						if px >= 0 and px < W and py >= 0 and py < H then
+							buffer.writeu8(pixels, py * stride + 1 + px, ramp[a])
+						end
+					end
+				end
+				x += g[1]
+			end
+			return w
+		end
+
+		function G.icon(group, key, cx, cy, sz)
+			local grp = icons and icons.groups and icons.groups[group]
+			local id = grp and grp[key]
+			local img = id and icons.images and icons.images[id]
+			if not img then
+				if key == "fieldcorruption" then
+					G.disk(cx, cy, floor(sz * 0.42), C.purple)
+					G.disk(cx, cy, floor(sz * 0.28), C.plot)
+					G.disk(cx - 3, cy - 1, 2, C.pink)
+					G.disk(cx + 3, cy - 1, 2, C.pink)
+				elseif key == "balloonpollen" then
+					G.disk(cx, cy - 2, floor(sz * 0.36), C.aqua)
+					G.box(cx, cy + floor(sz * 0.25), 1, floor(sz * 0.22), C.muted)
+				else
+					G.disk(cx, cy, floor(sz * 0.36), C.gold)
+				end
+				return
+			end
+			local side = icons.size or 48
+			local left, top = round(cx - floor(sz / 2)), round(cy - floor(sz / 2))
+			for j = 0, sz - 1 do
+				local py = top + j
+				if py >= 0 and py < H then
+					local row = floor((j + 0.5) * side / sz) * side
+					local baseOff = py * stride + 1
+					for i = 0, sz - 1 do
+						local px = left + i
+						if px >= 0 and px < W then
+							local index = pal[img:byte(row + 1 + floor((i + 0.5) * side / sz))]
+							if index then
+								buffer.writeu8(pixels, baseOff + px, index)
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local FIELD_COLORS = {
+			["Pepper Patch"] = C.red, ["Strawberry Field"] = C.red, ["Rose Field"] = C.crimson, ["Mushroom Field"] = C.red,
+			["Pine Tree Forest"] = C.blue, ["Blue Flower Field"] = C.blue, ["Bamboo Field"] = C.aqua, ["Stump Field"] = C.teal,
+			["Spider Field"] = C.ink, ["Coconut Field"] = C.gold, ["Pineapple Patch"] = C.gold, ["Dandelion Field"] = C.khaki,
+			["Sunflower Field"] = C.gold, ["Pumpkin Patch"] = C.orange, ["Cactus Field"] = C.green, ["Clover Field"] = C.greenBright,
+			["Mountain Top Field"] = C.purple, ["Ant Field"] = C.red, ["Hub Field"] = C.gold,
+		}
+		function G.fieldColor(name)
+			return FIELD_COLORS[name] or C.green
+		end
+
+		function G.timeAxis(y, bgCol)
+			for i = 1, D.tickCount - 1 do
+				local px = L.plotX + round(L.plotW * i / D.tickCount)
+				G.txt(px, y, D.tickLabels[i + 1], 12, C.muted, "c", bgCol or C.bg)
+			end
+		end
+
+		function G.plotBg(x, y, w, h, shadeNonGather)
+			G.box(x, y, w, h, C.plot)
+			if shadeNonGather then
+				for _, seg in ipairs(D.statusSegs) do
+					if seg[3] ~= 1 then
+						local sx0 = x + round(w * seg[1] / span)
+						local sx1 = x + round(w * seg[2] / span)
+						if sx1 > sx0 then G.box(sx0, y, sx1 - sx0, h, C.plotDim) end
+					end
+				end
+			end
+			for i = 1, D.tickCount - 1 do
+				G.box(x + round(w * i / D.tickCount), y, 1, h, C.grid)
+			end
+		end
+
+		function G.curve(x, y, w, h, arr, limit, lineCol, fillCol, modeByStatus)
+			local nArr = #arr
+			if nArr < 1 then return end
+			local lim = max(limit or 1, 1e-6)
+			local prevY
+			local gFill = modeByStatus and mix(C.plot, C.green, 0.35) or fillCol
+			local cFill = modeByStatus and mix(C.plot, C.gold, 0.35) or fillCol
+			local oFill = modeByStatus and mix(C.plot, C.slate, 0.30) or fillCol
+			for i = 0, w - 1 do
+				local f = nArr > 1 and (i * (nArr - 1) / max(1, w - 1)) or 0
+				local j = floor(f) + 1
+				local v0 = arr[j] or 0
+				local v1 = arr[j + 1] or v0
+				local val = v0 + (v1 - v0) * (f % 1)
+				local py = y + h - 1 - round(clamp(val / lim, 0, 1) * (h - 2))
+				local col, body = lineCol, fillCol
+				if modeByStatus then
+					local st = D.statusAt(span * i / max(1, w - 1))
+					if st == 1 then col, body = C.green, gFill
+					elseif st == 2 then col, body = C.gold, cFill
+					else col, body = C.slate, oFill end
+				end
+				if body and py < y + h - 1 then
+					G.box(x + i, py, 1, y + h - py, body)
+				end
+				local yTop = min(py, prevY or py)
+				local segH = abs(py - (prevY or py)) + 2
+				G.box(x + i, yTop, 1, min(segH, y + h - yTop), col)
+				prevY = py
+			end
 		end
 	end
-	local function petal(x,y,r,c)
-		for j=0,4 do
-			local a=j*math.pi*2/5-1.57
-			disk(x+round(r*.58*math.cos(a)),y+round(r*.58*math.sin(a)),round(.4*r),c)
+
+	-- 1. Header & 5 Top KPI Cards
+	local function drawHeaderAndKpi()
+		local titleW = G.txt(L.padX, 14, "Hourly report", 28, C.white, nil, C.bg)
+		local dateSub = os.date("%A %d %B %Y, %H:%M", startTs) .. " - " .. os.date("%H:%M", nowTs)
+		G.txt(L.padX + titleW + 14, 24, dateSub, 14, C.muted, nil, C.bg)
+		G.txt(L.W - L.padX, 24, p.hidebranding and "Natro Macro" or "z1 Dashboard", 14, C.muted, "r", C.bg)
+
+		local earned = tonumber(p.honey_earned) or 0
+		local spent = tonumber(p.honey_spent) or 0
+		local sessionAvg = tonumber(p.honey_average) or 0
+		local sessionTotal = tonumber(p.session_total) or 0
+		local sessionTime = max(1, tonumber(p.session_time) or 1)
+		local honeyAtStart = tonumber(p.honey_at_start)
+		local kpiGap = 12
+		local kpiCardW = floor((L.W - L.padX * 2 - kpiGap * 4) / 5)
+
+		local kpiCards = {
+			{
+				label = "Honey this hour",
+				val = F.fmt(abs(earned), true),
+				color = earned >= 0 and C.green or C.red,
+				arrow = earned >= 0 and "up" or "down",
+				sub = spent > 0 and ("after spending " .. F.fmt(spent, true)) or (span < 3500 and ("in " .. F.durShort(span)) or "net gain this hour"),
+				subCol = C.muted,
+			},
+			{
+				label = "Session average",
+				val = F.fmt(sessionAvg, true) .. "/h",
+				color = C.purple,
+				sub = (type(p.honey_change) == "string" and p.honey_change ~= "" and p.honey_change ~= "(+0%)") and ("vs last hour " .. p.honey_change) or "hourly pace",
+				subCol = C.muted,
+			},
+			{
+				label = "Session honey",
+				val = F.fmt(sessionTotal, true),
+				color = C.green,
+				sub = "in " .. F.durShort(sessionTime),
+				subCol = C.muted,
+			},
+			{
+				label = "Current honey",
+				val = F.fmt(currentHoney, true),
+				color = C.gold,
+				sub = (honeyAtStart and honeyAtStart > 0) and string.format("%+d%%", round(sessionTotal / honeyAtStart * 100)) or "current balance",
+				subCol = (honeyAtStart and honeyAtStart > 0 and sessionTotal >= 0) and C.green or C.muted,
+			},
+			{
+				label = "In a day at this pace",
+				val = F.fmt(sessionAvg * 24, true),
+				color = C.white,
+				sub = "24 hours at the session average",
+				subCol = C.muted,
+			},
+		}
+
+		for i, kc in ipairs(kpiCards) do
+			local cx = L.padX + (i - 1) * (kpiCardW + kpiGap)
+			local cw = (i == 5) and (L.W - L.padX - cx) or kpiCardW
+			G.panel(cx, L.kpiY, cw, L.kpiH, 10, C.card, C.border)
+			G.txt(cx + 16, L.kpiY + 12, kc.label, 12, C.muted, nil, C.card)
+			local valX = cx + 16
+			if kc.arrow == "up" then
+				G.triUp(valX + 7, L.kpiY + 37, 11, kc.color)
+				valX += 20
+			elseif kc.arrow == "down" then
+				G.triDown(valX + 7, L.kpiY + 37, 11, kc.color)
+				valX += 20
+			end
+			G.txt(valX, L.kpiY + 30, kc.val, 28, kc.color, nil, C.card, cw - (valX - cx) - 14)
+			G.txt(cx + 16, L.kpiY + 69, kc.sub, 12, kc.subCol, nil, C.card, cw - 32)
 		end
-		disk(x,y,round(r*.32),gold)
 	end
-	local function up(x,y,c)
-		for k=0,7 do box(x-floor(k*.65),y+k,2*floor(k*.65)+1,1,c) end
-	end
-	local function finish()
-		-- PNG chunks with CRC32, stored DEFLATE blocks and Adler32.
-		local function be(n) return string.char(floor(n/16777216)%256,floor(n/65536)%256,floor(n/256)%256,n%256) end
-		local bxor,rshift,band=bit32.bxor,bit32.rshift,bit32.band
-		local crc={}
-		for i=0,255 do
-			local n=i
-			for j=1,8 do n=bxor(rshift(n,1),n%2==1 and 0xedb88320 or 0) end
-			crc[i]=n
+
+	-- 2. Activity & Field Timeline Card
+	local function drawActivityAndField()
+		G.timeAxis(L.bodyTopY + 2, C.bg)
+		G.panel(L.leftX, L.actCardY, L.leftW, L.actCardH, 10, C.card, C.border)
+
+		local actRowY = L.actCardY + 10
+		G.txt(L.leftX + 16, actRowY + 7, "Activity", 14, C.ink, nil, C.card)
+		G.panel(L.plotX, actRowY + 3, L.plotW, 24, 4, C.plot)
+		for _, seg in ipairs(D.statusSegs) do
+			local sx0 = L.plotX + round(L.plotW * seg[1] / span)
+			local sx1 = L.plotX + round(L.plotW * seg[2] / span)
+			local sw = sx1 - sx0
+			if sw >= 1 then
+				local segCol = seg[3] == 1 and C.greenBright or (seg[3] == 2 and C.gold or C.slate)
+				G.box(sx0, actRowY + 3, max(1, sw - 1), 24, segCol)
+				if sw >= 44 then
+					G.txt(sx0 + floor(sw / 2), actRowY + 9, F.mmss(seg[2] - seg[1]), 12, C.black, "c", segCol)
+				end
+			end
 		end
-		local function chunk(kind,data)
-			local hash=4294967295
+
+		G.box(L.leftX + 12, L.actCardY + 41, L.leftW - 24, 1, C.border)
+
+		local fldRowY = L.actCardY + 48
+		G.txt(L.leftX + 16, fldRowY + 6, "Field", 14, C.ink, nil, C.card)
+		G.panel(L.plotX, fldRowY + 2, L.plotW, 24, 4, C.plot)
+		if #D.fieldSegs == 0 then
+			G.txt(L.plotX + 12, fldRowY + 8, "No field data recorded", 12, C.dim, nil, C.plot)
+		else
+			for _, seg in ipairs(D.fieldSegs) do
+				local sx0 = L.plotX + round(L.plotW * seg[1] / span)
+				local sx1 = L.plotX + round(L.plotW * seg[2] / span)
+				local sw = sx1 - sx0
+				if sw >= 2 then
+					G.panel(sx0, fldRowY + 2, max(2, sw - 2), 24, 4, C.inner, C.border)
+					if sw >= 44 then
+						G.box(sx0 + 7, fldRowY + 9, 8, 8, G.fieldColor(seg[3]))
+						G.txt(sx0 + 20, fldRowY + 8, seg[3], 12, C.ink, nil, C.inner, sw - 26)
+					end
+				end
+			end
+		end
+	end
+
+	-- 3. Core Metrics Card (Honey/sec, Total honey, Backpack)
+	local function drawCoreMetrics()
+		local earned = tonumber(p.honey_earned) or 0
+		local spent = tonumber(p.honey_spent) or 0
+		G.panel(L.leftX, L.coreCardY, L.leftW, L.coreCardH, 10, C.card, C.border)
+
+		-- Honey per second
+		local hpsY = L.coreCardY + 12
+		local hpsPlotY, hpsPlotH = hpsY + 6, L.hpsH - 18
+		G.txt(L.leftX + 16, hpsY + 24, "Honey per second", "14b", C.white, nil, C.card)
+		G.disk(L.leftX + 20, hpsY + 52, 3, C.green)
+		G.txt(L.leftX + 29, hpsY + 46, "Gather", 12, C.muted, nil, C.card)
+		G.disk(L.leftX + 20, hpsY + 68, 3, C.gold)
+		G.txt(L.leftX + 29, hpsY + 62, "Convert", 12, C.muted, nil, C.card)
+		G.disk(L.leftX + 20, hpsY + 84, 3, C.slate)
+		G.txt(L.leftX + 29, hpsY + 78, "Other", 12, C.muted, nil, C.card)
+
+		local hpsArr, hpsPeak, hpsPeakIdx, hpsSum = {}, 0, 0, 0
+		for i = 0, D.rateCount do
+			local v = max(0, tonumber(ratesMap[tostring(i)]) or 0)
+			hpsArr[i + 1] = v
+			hpsSum += v
+			if v > hpsPeak then
+				hpsPeak = v
+				hpsPeakIdx = i
+			end
+		end
+		local hpsLimit = max(hpsPeak, 1)
+		local hpsAvg = earned > 0 and (earned / max(1, span)) or (hpsSum / max(1, #hpsArr))
+
+		G.plotBg(L.plotX, hpsPlotY, L.plotW, hpsPlotH, false)
+		for i = 0, 2 do
+			local gy = hpsPlotY + round(hpsPlotH * i / 2)
+			G.box(L.plotX, gy, L.plotW, 1, C.grid)
+			G.txt(L.plotX - 8, gy - 6, i == 2 and "0" or F.axis(hpsLimit * (2 - i) / 2), 12, C.dim, "r", C.card)
+		end
+		G.curve(L.plotX, hpsPlotY, L.plotW, hpsPlotH, hpsArr, hpsLimit, C.green, nil, true)
+
+		local avgW = G.txt(L.statX, hpsPlotY + floor(hpsPlotH / 2) - 16, F.fmt(hpsAvg, true), "16b", C.white, nil, C.card)
+		G.txt(L.statX + avgW + 6, hpsPlotY + floor(hpsPlotH / 2) - 13, "average", 12, C.muted, nil, C.card)
+		G.txt(L.statX, hpsPlotY + floor(hpsPlotH / 2) + 4, F.fmt(hpsPeak, true) .. " peak, at " .. F.clock(startTs + hpsPeakIdx * 60), 12, C.muted, nil, C.card, L.leftX + L.leftW - L.statX - 10)
+
+		-- Total honey
+		local totY = L.coreCardY + L.hpsH + 4
+		G.box(L.leftX + 12, totY - 4, L.leftW - 24, 1, C.border)
+		local totPlotY, totPlotH = totY + 8, L.totalHoneyH - 18
+		G.txt(L.leftX + 16, totPlotY + floor(totPlotH / 2) - 8, "Total honey", "14b", C.ink, nil, C.card)
+		local totArr, totMin, totMax = {}, nil, nil
+		for i = 0, D.rateCount do
+			local v = tonumber(p.honey_values and p.honey_values[tostring(i)])
+			if v then
+				table.insert(totArr, v)
+				totMin = min(totMin or v, v)
+				totMax = max(totMax or v, v)
+			end
+		end
+		G.plotBg(L.plotX, totPlotY, L.plotW, totPlotH, true)
+		G.box(L.plotX, totPlotY, L.plotW, 1, C.grid)
+		G.box(L.plotX, totPlotY + totPlotH - 1, L.plotW, 1, C.grid)
+		if #totArr >= 1 then
+			if totMin == totMax then totMax = totMin + 1 end
+			G.txt(L.plotX - 8, totPlotY - 4, F.fmt(totMax, true), 12, C.dim, "r", C.card)
+			G.txt(L.plotX - 8, totPlotY + totPlotH - 11, F.fmt(totMin, true), 12, C.dim, "r", C.card)
+			local normArr = {}
+			for i, v in ipairs(totArr) do normArr[i] = v - totMin end
+			G.curve(L.plotX, totPlotY, L.plotW, totPlotH, normArr, totMax - totMin, C.green, mix(C.plot, C.green, 0.22), false)
+		end
+		local ew = G.txt(L.statX, totPlotY + floor(totPlotH / 2) - 14, (earned >= 0 and "+" or "-") .. F.fmt(abs(earned), true), "16b", C.white, nil, C.card)
+		G.txt(L.statX + ew + 6, totPlotY + floor(totPlotH / 2) - 11, "this hour", 12, C.muted, nil, C.card)
+		if spent > 0 then
+			G.txt(L.statX, totPlotY + floor(totPlotH / 2) + 6, F.fmt(spent, true) .. " spent", 12, C.muted, nil, C.card)
+		end
+
+		-- Backpack
+		local bagY = totY + L.totalHoneyH + 4
+		G.box(L.leftX + 12, bagY - 4, L.leftW - 24, 1, C.border)
+		local bagPlotY, bagPlotH = bagY + 8, L.bagH - 18
+		G.txt(L.leftX + 16, bagPlotY + floor(bagPlotH / 2) - 8, "Backpack", "14b", C.ink, nil, C.card)
+		G.plotBg(L.plotX, bagPlotY, L.plotW, bagPlotH, false)
+		for i, lbl in ipairs({ "100%", "50%", "0%" }) do
+			local gy = bagPlotY + round(bagPlotH * (i - 1) / 2)
+			G.box(L.plotX, gy, L.plotW, 1, C.grid)
+			G.txt(L.plotX - 8, gy - 6, lbl, 12, C.dim, "r", C.card)
+		end
+
+		local bagGrad = {}
+		local darkForest = color(0x1f4d36)
+		for j = 1, 20 do
+			local frac = (j - 1) / 19
+			if frac < 0.45 then
+				bagGrad[j] = mix(darkForest, C.teal, frac / 0.45)
+			elseif frac < 0.68 then
+				bagGrad[j] = mix(C.teal, C.gold, (frac - 0.45) / 0.23)
+			elseif frac < 0.85 then
+				bagGrad[j] = mix(C.gold, C.orange, (frac - 0.68) / 0.17)
+			else
+				bagGrad[j] = mix(C.orange, C.red, (frac - 0.85) / 0.15)
+			end
+		end
+
+		local bpMap = p.backpack_values or {}
+		local fullSecs, fullGatherSecs = 0, 0
+		for s = 0, span do
+			local v = tonumber(bpMap[tostring(s)])
+			if v and v >= 98 then
+				fullSecs += 1
+				if D.statusAt(s) == 1 then fullGatherSecs += 1 end
+			end
+		end
+		local prevBp = 0
+		for i = 0, L.plotW - 1 do
+			local v = tonumber(bpMap[tostring(round(i * span / max(1, L.plotW - 1)))])
+			if v then prevBp = clamp(v, 0, 100) end
+			local barH = round(prevBp * bagPlotH / 100)
+			for j = 1, barH do
+				G.putPx(L.plotX + i, bagPlotY + bagPlotH - j, bagGrad[clamp(ceil((j / bagPlotH) * 20), 1, 20)])
+			end
+		end
+
+		local fw = G.txt(L.statX, bagPlotY + floor(bagPlotH / 2) - 14, F.durShort(fullSecs), "16b", C.white, nil, C.card)
+		G.txt(L.statX + fw + 6, bagPlotY + floor(bagPlotH / 2) - 11, "full", 12, C.muted, nil, C.card)
+		G.txt(L.statX, bagPlotY + floor(bagPlotH / 2) + 6, F.durShort(fullGatherSecs) .. " of it while gathering", 12, C.muted, nil, C.card, L.leftX + L.leftW - L.statX - 10)
+	end
+
+	-- 4. Adaptive Buff Rows
+	local function drawBuffRows()
+		G.timeAxis(L.buffStartY - 16, C.bg)
+		for _, ay in ipairs(L.buffAxisYs) do
+			G.timeAxis(ay, C.bg)
+		end
+
+		for i, def in ipairs(D.activeBuffRows) do
+			local ry, rh = L.buffRowYs[i], def.h
+			G.panel(L.leftX, ry, L.leftW, rh, 8, C.card, C.border)
+
+			local midY = ry + floor(rh / 2)
+			if def.icon == "bear" then
+				G.icon("bearVariants", "bear1", L.leftX + 24, midY, 24)
+			elseif def.kind == "boosts" then
+				G.icon("buffs", "redboost", L.leftX + 21, midY - 3, 22)
+				G.icon("buffs", "blueboost", L.leftX + 29, midY + 7, 16)
+			else
+				G.icon("buffs", def.icon, L.leftX + 24, midY, rh >= 48 and 26 or 22)
+			end
+
+			local lbl = def.label
+			if G.textLen(lbl, 12) > 96 and lbl:find(" ") then
+				local sp = lbl:find(" ")
+				G.txt(L.leftX + 44, midY - 13, lbl:sub(1, sp - 1), 12, C.ink, nil, C.card, 100)
+				G.txt(L.leftX + 44, midY + 1, lbl:sub(sp + 1), 12, C.ink, nil, C.card, 100)
+			else
+				G.txt(L.leftX + 44, midY - 7, lbl, 12, C.ink, nil, C.card, 104)
+			end
+
+			local py, ph = ry + 6, rh - 12
+			G.plotBg(L.plotX, py, L.plotW, ph, true)
+
+			local st = def.stats
+			if def.kind == "boosts" then
+				local lim = max(10, D.redBoost.peak, D.blueBoost.peak)
+				for t = 0, 2 do
+					local gy = py + round(ph * t / 2)
+					G.box(L.plotX, gy, L.plotW, 1, C.grid)
+					G.txt(L.plotX - 8, gy - 6, tostring(round(lim * (2 - t) / 2)), 12, C.dim, "r", C.card)
+				end
+				if D.redBoost.active then
+					G.curve(L.plotX, py, L.plotW, ph, D.redBoost.arr, lim, C.red, mix(C.plot, C.red, 0.24), false)
+				end
+				if D.blueBoost.active then
+					G.curve(L.plotX, py, L.plotW, ph, D.blueBoost.arr, lim, C.blue, mix(C.plot, C.blue, 0.20), false)
+				end
+				local c1, c2 = L.statX + 94, L.statX + 148
+				G.txt(c1, ry + 7, "uptime", 12, C.dim, "r", C.card)
+				G.txt(c2, ry + 7, "at x10", 12, C.dim, "r", C.card)
+				G.disk(L.statX + 4, ry + 28, 3, C.blue)
+				G.txt(L.statX + 12, ry + 22, "Blue", 12, C.ink, nil, C.card)
+				G.txt(c1, ry + 22, round(D.blueBoost.uptime) .. "%", "14b", C.white, "r", C.card)
+				G.txt(c2, ry + 22, round(D.blueBoost.at10) .. "%", "14b", C.white, "r", C.card)
+				G.disk(L.statX + 4, ry + 44, 3, C.red)
+				G.txt(L.statX + 12, ry + 38, "Red", 12, C.ink, nil, C.card)
+				G.txt(c1, ry + 38, round(D.redBoost.uptime) .. "%", "14b", C.white, "r", C.card)
+				G.txt(c2, ry + 38, round(D.redBoost.at10) .. "%", "14b", C.white, "r", C.card)
+			elseif def.kind == "val" or def.kind == "star" or def.kind == "stack10" or def.kind == "stack" then
+				local lim = max(def.cap or 1, st.peak)
+				if def.kind == "val" then lim = max(st.peak, 1)
+				elseif def.key == "flameheat" and st.peak <= 2 then lim = 2 end
+				G.box(L.plotX, py, L.plotW, 1, C.grid)
+				G.box(L.plotX, py + ph - 1, L.plotW, 1, C.grid)
+				G.txt(L.plotX - 8, py - 4, F.axis(lim), 12, C.dim, "r", C.card)
+				G.txt(L.plotX - 8, py + ph - 11, "0", 12, C.dim, "r", C.card)
+				G.curve(L.plotX, py, L.plotW, ph, st.arr, lim, def.color, mix(C.plot, def.color, 0.24), false)
+
+				local maxStatW = L.leftX + L.leftW - L.statX - 8
+				if def.key == "balloonpollen" then
+					local w1 = G.txt(L.statX, midY - 14, F.fmt(st.avg, true), "16b", C.white, nil, C.card)
+					G.txt(L.statX + w1 + 5, midY - 11, "average", 12, C.muted, nil, C.card)
+					G.txt(L.statX, midY + 4, F.fmt(st.peak, true) .. " peak", 12, C.muted, nil, C.card, maxStatW)
+				elseif def.kind == "stack10" then
+					local w1 = G.txt(L.statX, midY - 14, round(st.uptime) .. "%", "16b", C.white, nil, C.card)
+					G.txt(L.statX + w1 + 5, midY - 11, "uptime", 12, C.muted, nil, C.card)
+					G.txt(L.statX, midY + 4, "x" .. F.stackVal(st.avg) .. " avg, x10 for " .. round(st.at10) .. "%", 12, C.muted, nil, C.card, maxStatW)
+				elseif def.kind == "stack" then
+					local w1 = G.txt(L.statX, midY - 14, round(st.uptime) .. "%", "16b", C.white, nil, C.card)
+					G.txt(L.statX + w1 + 5, midY - 11, "uptime", 12, C.muted, nil, C.card)
+					G.txt(L.statX, midY + 4, "x" .. F.stackVal(st.avg) .. " avg, x" .. F.stackVal(st.peak) .. " peak", 12, C.muted, nil, C.card, maxStatW)
+				else
+					local w1 = G.txt(L.statX, midY - 14, round(st.uptime) .. "%", "16b", C.white, nil, C.card)
+					G.txt(L.statX + w1 + 5, midY - 11, "uptime", 12, C.muted, nil, C.card)
+					G.txt(L.statX, midY + 4, F.stackVal(st.avg) .. " avg, " .. F.stackVal(st.peak) .. " peak", 12, C.muted, nil, C.card, maxStatW)
+				end
+			elseif def.kind == "mark" then
+				local lim = max(1, st.peak)
+				local barCol = mix(C.plot, def.color, 0.78)
+				for xOff = 0, L.plotW - 1 do
+					local v = st.arr[1 + round(xOff * D.buffCount / max(1, L.plotW - 1))] or 0
+					if v > 0 then
+						local bh = max(4, round(clamp(v / lim, 0, 1) * (ph - 2)))
+						G.box(L.plotX + xOff, py + ph - bh, 1, bh, barCol)
+					end
+				end
+				local w1 = G.txt(L.statX, midY - 8, round(st.uptime) .. "%", "14b", C.white, nil, C.card)
+				G.txt(L.statX + w1 + 5, midY - 7, "uptime", 12, C.muted, nil, C.card)
+			else
+				local barCol = mix(C.plot, def.color, 0.75)
+				for xOff = 0, L.plotW - 1 do
+					if (st.arr[1 + round(xOff * D.buffCount / max(1, L.plotW - 1))] or 0) > 0 then
+						G.box(L.plotX + xOff, py + 2, 1, ph - 4, barCol)
+					end
+				end
+				local w1 = G.txt(L.statX, midY - 8, round(st.uptime) .. "%", "14b", C.white, nil, C.card)
+				G.txt(L.statX + w1 + 5, midY - 7, "uptime", 12, C.muted, nil, C.card)
+			end
+		end
+
+		G.timeAxis(L.bottomAxisY, C.bg)
+		if #D.inactiveNames > 0 then
+			G.txt(L.leftX + 4, L.footerY, "Not active this hour: " .. table.concat(D.inactiveNames, ", "), 12, C.dim, nil, C.bg, L.leftW - 8)
+		end
+	end
+
+	-- 5. Right Sidebar (6 Cards)
+	local function drawSidebar()
+		local sx, sw = L.sideX, L.sideW
+		local function sideCard(y, h, title, rightHdr1, rightHdr2)
+			G.panel(sx, y, sw, h, 10, C.card, C.border)
+			G.txt(sx + 16, y + 12, title, "16b", C.white, nil, C.card)
+			if rightHdr1 then
+				G.txt(sx + sw - (rightHdr2 and 78 or 16), y + 15, rightHdr1, 12, C.muted, "r", C.card)
+			end
+			if rightHdr2 then
+				G.txt(sx + sw - 16, y + 15, rightHdr2, 12, C.muted, "r", C.card)
+			end
+		end
+
+		-- Time Card
+		sideCard(L.rTimeY, L.rTimeH, "Time", "This hour", "Session")
+		local hg = tonumber(p.hourGatherTime) or 0
+		local hc = tonumber(p.hourConvertTime) or 0
+		local ho = tonumber(p.hourOtherTime) or 0
+		local hTot = max(1, hg + hc + ho)
+		local sg = tonumber(p.gatherTime) or 0
+		local sc = tonumber(p.convertTime) or 0
+		local so = tonumber(p.otherTime) or 0
+		local sTot = max(1, sg + sc + so)
+
+		local hgp = round(hg / hTot * 100)
+		local hcp = min(100 - hgp, round(hc / hTot * 100))
+		local sgp = round(sg / sTot * 100)
+		local scp = min(100 - sgp, round(sc / sTot * 100))
+
+		local pieCX, pieCY, pieR = sx + 64, L.rTimeY + 98, 43
+		local gFrac, cFrac = hg / hTot, hc / hTot
+		for j = -pieR - 1, pieR + 1 do
+			for i = -pieR - 1, pieR + 1 do
+				local dist = sqrt(i * i + j * j)
+				if dist <= pieR + 0.5 then
+					local ang = (math.atan2(i, -j) / (math.pi * 2) + 1) % 1
+					local col = ang < gFrac and C.greenBright or (ang < gFrac + cFrac and C.gold or C.slate)
+					if dist > pieR - 0.5 then
+						col = mix(C.card, col, clamp(pieR + 0.5 - dist, 0, 1))
+					end
+					G.putPx(pieCX + i, pieCY + j, col)
+				end
+			end
+		end
+
+		for i, tr in ipairs({
+			{ "Gather", C.greenBright, hgp, hg, sgp, sg },
+			{ "Convert", C.gold, hcp, hc, scp, sc },
+			{ "Other", C.slate, max(0, 100 - hgp - hcp), ho, max(0, 100 - sgp - scp), so },
+		}) do
+			local ty = L.rTimeY + 46 + (i - 1) * 38
+			G.disk(sx + 124, ty + 7, 3, tr[2])
+			G.txt(sx + 134, ty + 1, tr[1], 12, C.ink, nil, C.card)
+			G.txt(sx + sw - 78, ty, tr[3] .. "%", "14b", C.white, "r", C.card)
+			G.txt(sx + sw - 78, ty + 16, F.durShort(tr[4]), 12, C.dim, "r", C.card)
+			G.txt(sx + sw - 16, ty, tr[5] .. "%", "14b", C.white, "r", C.card)
+			G.txt(sx + sw - 16, ty + 16, F.durShort(tr[6]), 12, C.dim, "r", C.card)
+		end
+
+		-- Highlights Card
+		sideCard(L.rHighY, L.rHighH, "Highlights")
+		local earned = tonumber(p.honey_earned) or 0
+		local gatherRate = hg >= 10 and (earned / hg * 3600) or nil
+		local best10Delta, best10At = nil, nil
+		if type(p.honey_values) == "table" then
+			for m = 0, D.rateCount do
+				local vStart = tonumber(p.honey_values[tostring(m)])
+				local mEnd = min(D.rateCount, m + 10)
+				local vEnd = tonumber(p.honey_values[tostring(mEnd)])
+				if vStart and vEnd and mEnd > m then
+					local d = vEnd - vStart
+					if not best10Delta or d > best10Delta then
+						best10Delta = d
+						best10At = startTs + m * 60
+					end
+				end
+			end
+		end
+		local longestGather, longestGatherAt, longestOther, longestOtherAt = 0, nil, 0, nil
+		for _, seg in ipairs(D.statusSegs) do
+			local d = seg[2] - seg[1]
+			if seg[3] == 1 and d > longestGather then
+				longestGather, longestGatherAt = d, startTs + seg[1]
+			elseif seg[3] == 3 and d > longestOther then
+				longestOther, longestOtherAt = d, startTs + seg[1]
+			end
+		end
+
+		for i, hr in ipairs({
+			{ "Honey per hour of gathering", gatherRate and F.fmt(gatherRate, true) or "-", "" },
+			{ "Best 10 minutes", best10Delta and F.fmt(best10Delta, true) or "-", best10At and ("at " .. F.clock(best10At)) or "" },
+			{ "Longest gathering", longestGather > 0 and F.durShort(longestGather) or "-", longestGatherAt and ("at " .. F.clock(longestGatherAt)) or "" },
+			{ "Longest other activity", longestOther > 0 and F.durShort(longestOther) or "-", longestOtherAt and ("at " .. F.clock(longestOtherAt)) or "" },
+		}) do
+			local hy = L.rHighY + 42 + (i - 1) * 26
+			G.txt(sx + 16, hy, hr[1], 12, C.muted, nil, C.card)
+			if hr[3] ~= "" then
+				G.txt(sx + sw - 16, hy, hr[3], 12, C.dim, "r", C.card)
+				G.txt(sx + sw - 76, hy - 1, hr[2], "14b", C.white, "r", C.card)
+			else
+				G.txt(sx + sw - 16, hy - 1, hr[2], "14b", C.white, "r", C.card)
+			end
+		end
+
+		-- Buffs Card (static buffs + vertical-fill nectar tiles)
+		sideCard(L.rBuffY, L.rBuffH, "Buffs")
+		local tileW, tileGap = 62, 5
+		local tileStartX = sx + floor((sw - (tileW * 5 + tileGap * 4)) / 2)
+		for i, stTile in ipairs({
+			{ key = "clock", l1 = "Wealth", l2 = "Clock", c = C.gold },
+			{ key = "blessing", l1 = "Balloon", l2 = "Blessing", c = C.blue },
+			{ key = "bloat", l1 = "Bubble", l2 = "Bloat", c = C.aqua },
+			{ key = "tideblessing", l1 = "Tide", l2 = "Blessing", c = C.teal },
+			{ key = "mondo", l1 = "Mondo", l2 = "Blessing", c = C.orange },
+		}) do
+			local tx = tileStartX + (i - 1) * (tileW + tileGap)
+			local ty = L.rBuffY + 42
+			local count = tonumber(sbv[stTile.key]) or 0
+			G.panel(tx, ty, tileW, 48, 8, count > 0 and mix(C.inner, stTile.c, 0.28) or C.inner, C.border)
+			G.icon("buffs", stTile.key, tx + floor(tileW / 2) - 2, ty + 23, 34)
+			G.panel(tx + tileW - 26, ty + 31, 24, 15, 3, C.plot)
+			G.txt(tx + tileW - 4, ty + 32, "x" .. count, 12, count > 0 and C.white or C.muted, "r", C.plot)
+			G.txt(tx + floor(tileW / 2), ty + 52, stTile.l1, 12, C.muted, "c", C.card)
+			G.txt(tx + floor(tileW / 2), ty + 64, stTile.l2, 12, C.muted, "c", C.card)
+		end
+
+		for i, nt in ipairs({
+			{ name = "Comforting", c = C.blue },
+			{ name = "Motivating", c = C.purple },
+			{ name = "Satisfying", c = C.pink },
+			{ name = "Refreshing", c = C.green },
+			{ name = "Invigorating", c = C.red },
+		}) do
+			local tx = tileStartX + (i - 1) * (tileW + tileGap)
+			local ty = L.rBuffY + 124
+			local pct = clamp(round(tonumber(sbv[nt.name:lower()]) or 0), 0, 100)
+			G.panel(tx, ty, tileW, 56, 8, C.inner, C.border)
+			local fillH = round(pct * 52 / 100)
+			if fillH >= 2 then
+				G.box(tx + 2, ty + 54 - fillH, tileW - 4, fillH, mix(C.inner, nt.c, 0.62))
+			end
+			G.icon("nectars", nt.name, tx + floor(tileW / 2), ty + 21, 24)
+			local pctBg = fillH >= 16 and mix(C.inner, nt.c, 0.62) or C.inner
+			G.txt(tx + tileW - 5, ty + 40, pct .. "%", 12, C.white, "r", pctBg)
+			G.txt(tx + floor(tileW / 2), ty + 60, nt.name, 12, C.muted, "c", C.card, tileW + 3)
+		end
+
+		-- Stats Card
+		sideCard(L.rStatY, L.rStatH, "Stats", "Session", "This hour")
+		local statsNow, statsOld = p.stats or {}, p.statsold
+		for i, sr in ipairs({
+			{ "Quests Done", "Quests done" },
+			{ "Total Boss Kills", "Boss kills" },
+			{ "Total Bug Kills", "Bug kills" },
+			{ "Total Vicious Kills", "Vicious Bee kills" },
+			{ "Total Windy Kills", "Windy Bee kills" },
+			{ "Total Sprouts", "Sprouts" },
+			{ "Total Planters", "Planters" },
+			{ "Collected Tickets", "Tickets" },
+			{ "Disconnects", "Disconnects" },
+		}) do
+			local sy = L.rStatY + 42 + (i - 1) * 26
+			if i > 1 then G.box(sx + 16, sy - 4, sw - 32, 1, C.border) end
+			local totalVal = tonumber(statsNow[sr[1]]) or 0
+			local deltaVal = statsOld and (totalVal - (tonumber(statsOld[sr[1]]) or 0)) or nil
+			G.txt(sx + 16, sy + 1, sr[2], 12, C.muted, nil, C.card)
+			G.txt(sx + sw - 78, sy, F.fmt(totalVal), "14b", C.white, "r", C.card)
+			if deltaVal and deltaVal > 0 then
+				G.txt(sx + sw - 16, sy, "+" .. F.fmt(deltaVal), "14b", C.green, "r", C.card)
+			else
+				G.txt(sx + sw - 16, sy + 1, "-", 12, C.dim, "r", C.card)
+			end
+		end
+
+		-- Planters Card
+		sideCard(L.rPlanY, L.rPlanH, "Planters", "Ready")
+		local planters = p.planters or {}
+		if #planters == 0 then
+			G.txt(sx + floor(sw / 2), L.rPlanY + floor(L.rPlanH / 2), "No active planters", 14, C.muted, "c", C.card)
+		else
+			for i = 1, min(3, #planters) do
+				local item = planters[i]
+				local py = L.rPlanY + 46 + (i - 1) * 52
+				if i > 1 then G.box(sx + 16, py - 6, sw - 32, 1, C.border) end
+				local pName = tostring(item.name or "Planter")
+				local iconKey = pName
+				if icons and icons.groups and icons.groups.planters and not icons.groups.planters[iconKey] then
+					local target = pName:lower():gsub("[^a-z]", "")
+					for k in pairs(icons.groups.planters) do
+						if k:lower():gsub("[^a-z]", "") == target then iconKey = k break end
+					end
+				end
+				G.icon("planters", iconKey, sx + 34, py + 18, 36)
+				G.txt(sx + 60, py + 4, pName, "14b", C.white, nil, C.card, sw - 144)
+				local subInfo = tostring(item.field or "")
+				if item.nectar and item.nectar ~= "" and item.nectar ~= "Unknown" then
+					subInfo = subInfo .. ", " .. tostring(item.nectar)
+				end
+				G.txt(sx + 60, py + 22, subInfo, 12, C.muted, nil, C.card, sw - 144)
+
+				local remSec = tonumber(item.remaining)
+				if remSec and remSec > 0 then
+					G.txt(sx + sw - 16, py + 4, F.clock(nowTs + remSec), "14b", C.white, "r", C.card)
+					G.txt(sx + sw - 16, py + 22, "in " .. F.durShort(remSec), 12, C.dim, "r", C.card)
+				else
+					G.txt(sx + sw - 16, py + 4, tostring(item.time or "-"), "14b", C.white, "r", C.card)
+				end
+			end
+		end
+
+		-- Gathering by field Card
+		sideCard(L.rFieldY, L.rFieldH, "Gathering by field")
+		if #D.gatherByField == 0 then
+			G.txt(sx + floor(sw / 2), L.rFieldY + floor(L.rFieldH / 2) + 4, "No field gathering yet", 12, C.muted, "c", C.card)
+		else
+			local topSecs = max(1, D.gatherByField[1].secs)
+			for i = 1, min(6, #D.gatherByField) do
+				local gf = D.gatherByField[i]
+				local fy = L.rFieldY + 46 + (i - 1) * 34
+				G.box(sx + 16, fy + 3, 10, 10, G.fieldColor(gf.name))
+				G.txt(sx + 32, fy + 1, gf.name, 12, C.ink, nil, C.card, sw - 114)
+				G.txt(sx + sw - 16, fy, F.durShort(gf.secs), "14b", C.white, "r", C.card)
+				local trackW = sw - 32
+				G.box(sx + 16, fy + 20, trackW, 4, C.inner)
+				G.box(sx + 16, fy + 20, max(3, round(trackW * gf.secs / topSecs)), 4, C.greenBright)
+			end
+		end
+	end
+
+	-- 6. Encode 8-bit Indexed PNG (CRC32 + Stored DEFLATE + Adler32)
+	local function encodePng()
+		local function be(n)
+			return string.char(floor(n / 16777216) % 256, floor(n / 65536) % 256, floor(n / 256) % 256, n % 256)
+		end
+		local bxor, rshift, band = bit32.bxor, bit32.rshift, bit32.band
+		local crc = {}
+		for i = 0, 255 do
+			local n = i
+			for _ = 1, 8 do
+				n = bxor(rshift(n, 1), n % 2 == 1 and 0xedb88320 or 0)
+			end
+			crc[i] = n
+		end
+		local function chunk(kind, data)
+			local hash = 4294967295
 			local function update(s)
-				for i=1,#s do
-					hash=bxor(rshift(hash,8),crc[band(bxor(hash,string.byte(s,i)),255)])
-					if i%131072==0 then task.wait() end
+				for i = 1, #s do
+					hash = bxor(rshift(hash, 8), crc[band(bxor(hash, string.byte(s, i)), 255)])
+					if yieldFn and i % 131072 == 0 then yieldFn() end
 				end
 			end
 			update(kind)
 			update(data)
-			return be(#data)..kind..data..be(bit32.bnot(hash))
+			return be(#data) .. kind .. data .. be(bit32.bnot(hash))
 		end
-		local palette={}
-		for _,c in ipairs(paletteRGB) do
-			table.insert(palette,be(c):sub(2))
+		local palette = {}
+		for _, c in ipairs(paletteRGB) do
+			table.insert(palette, be(c):sub(2))
 		end
-		local parts={string.char(120,1)}
-		local total=buffer.len(pixels)
-		local a,b=1,0
-		for start=0,total-1,65535 do
-			local len=min(total-start,65535)
-			local lo,hi=len%256,floor(len/256)
-			table.insert(parts,string.char(start+len==total and 1 or 0,lo,hi,255-lo,255-hi))
-			table.insert(parts,buffer.readstring(pixels,start,len))
-			for i=start,start+len-1 do
-				a+=buffer.readu8(pixels,i)
-				b+=a
+		local parts = { string.char(120, 1) }
+		local total = buffer.len(pixels)
+		local a, b = 1, 0
+		for start = 0, total - 1, 65535 do
+			local len = min(total - start, 65535)
+			local lo, hi = len % 256, floor(len / 256)
+			table.insert(parts, string.char(start + len == total and 1 or 0, lo, hi, 255 - lo, 255 - hi))
+			table.insert(parts, buffer.readstring(pixels, start, len))
+			for i = start, start + len - 1 do
+				a += buffer.readu8(pixels, i)
+				b += a
 			end
-			a,b=a%65521,b%65521
-			if start%131070==0 then task.wait() end
+			a, b = a % 65521, b % 65521
+			if yieldFn and start % 131070 == 0 then yieldFn() end
 		end
-		table.insert(parts,be(b*65536+a))
-		return "\137PNG\r\n\26\n"..chunk("IHDR",be(W)..be(H)..string.char(8,3,0,0,0))
-			..chunk("PLTE",table.concat(palette))..chunk("IDAT",table.concat(parts))..chunk("IEND","")
+		table.insert(parts, be(b * 65536 + a))
+		return "\137PNG\r\n\26\n"
+			.. chunk("IHDR", be(L.W) .. be(L.H) .. string.char(8, 3, 0, 0, 0))
+			.. chunk("PLTE", table.concat(palette))
+			.. chunk("IDAT", table.concat(parts))
+			.. chunk("IEND", "")
 	end
 
-	local pal={}
-	for i,rgb in ipairs(icons.palette) do pal[i+34]=color(rgb) end
-	local function icon(group,key,x,y,sz)
-		local id=icons.groups[group][key]
-		local img=icons.images[id]
-		if not img then star(x,y,9,gold) return end
-		local side=icons.size
-		local left,top=x-floor(sz/2),y-floor(sz/2)
-		for j=0,sz-1 do
-			local row=floor((j+.5)*side/sz)*side
-			for i=0,sz-1 do
-				local index=pal[img:byte(row+1+floor((i+.5)*side/sz))]
-				if index then buffer.writeu8(pixels,(top+j)*stride+1+left+i,index) end
-			end
-		end
-	end
-	local function fmt(n)
-		if not n then return "-" end
-		local unit=1
-		while abs(n)>=1000 and unit<7 do n/=1000 unit+=1 end
-		if unit==1 then return tostring(round(n)) end
-		return string.format(abs(n)>=100 and "%.1f %s" or "%.2f %s",n,({"","K","M","B","T","Q","Qt"})[unit])
-	end
-	local function duration(n)
-		n=max(0,floor(n))
-		return string.format("%02d:%02d:%02d",floor(n/3600),floor(n/60)%60,n%60)
-	end
-	local function stamp(offset) return os.date("%H:%M",p.time-round(offset)) end
-	local times={}
-	for i=0,6 do times[i+1]=seconds<360 and os.date("%H:%M:%S",p.time-round(seconds*(6-i)/6)) or stamp(seconds*(6-i)/6) end
-	local function samples(src,k)
-		local list,peak={},0
-		for i=0,k do
-			local v=tonumber(src[tostring(i)]) or 0
-			list[i+1]=max(0,v)
-			peak=max(peak,v)
-		end
-		return list,max(peak,1)
-	end
-	local function axis(y,x,w,labels)
-		for i=0,6 do
-			local px=x+round(w*i/6)
-			box(px,y-9,1,7,dim)
-			txt(px,y,labels[i+1],14,ink,"c")
-		end
-	end
-	local function gridlines(x,y,w,h)
-		box(x,y,w+1,h,plot)
-		for i=0,6 do box(x+w*i/6,y,1,h,grid) end
-	end
-	local function frame(y,h,title)
-		panel(30,y,1090,h,title.radius,card)
-		txt(575,y+6,title.title,21,white,"c")
-	end
-	local x,w=148,936
-
-	local statuses={}
-	for t,v in pairs(p.status_changes) do table.insert(statuses,{tonumber(t),v}) end
-	table.sort(statuses,function(a,b)return a[1]<b[1] end)
-	local function activity(t)
-		for i=#statuses,1,-1 do if statuses[i][1]<=seconds*t then return statuses[i][2]==1 end end
-		return false
-	end
-	local honey,peak=samples(series.rates,min(59,floor(seconds/60)))
-	local function curve(x,y,w,h,arr,limit,c,fill,second)
-		local prev
-		for i=0,w do
-			local f=i*(#arr-1)/w
-			local j=floor(f)+1
-			local value=arr[j]+((arr[j+1] or arr[j])-arr[j])*(f%1)
-			local py=y+h-round(math.clamp(value/limit,0,1)*h)
-			if fill then
-				local body=second and not activity(i/w) and second or fill
-				box(x+i,py,1,y+h-py,body)
-				if i%3==0 then
-					for l=1,3 do
-						local gy=round(y+h*l/4)
-						if gy>=py then box(x+i,gy,1,1,dim) end
-					end
-				end
-			end
-			box(x+i,min(py,prev or py),1,abs(py-(prev or py))+2,c)
-			prev=py
-		end
-	end
-	frame(30,292,config.panels.rate)
-	gridlines(x,72,w,206)
-
-	for i=0,4 do
-		local y=round(72+206*i/4)
-		box(x,y,w,1,grid)
-		txt(128,y-10,fmt(peak*(4-i)/4),14,ink,"r")
-	end
-	curve(x,72,w,206,honey,peak,green,color(0x537944),color(0x505860))
-	axis(292,x,w,times)
-	frame(346,186,config.panels.bag)
-	gridlines(x,386,w,104)
-	for i,v in ipairs({"100%","50%","0%"}) do
-		local y=386+(i-1)*52
-		box(x,y,w,1,grid)
-		txt(128,y-10,v,14,ink,"r")
-	end
-	local bagColors={}
-	for j=0,19 do
-		bagColors[j+1]=j<11 and mix(teal,green,j/11) or (j<15 and mix(green,gold,(j-11)/4) or mix(gold,red,(j-15)/4))
-	end
-
-	local prev=0
-	for i=0,w do
-		local v=tonumber(p.backpack_values[tostring(round(i*seconds/w))])
-		if v then prev=math.clamp(v,0,100) end
-		local n=round(prev*1.04)
-		box(x+i,490-n,1,n,color(0x265037))
-		for j=1,n do
-			if j>n-3 or i%2==0 and j>50 then
-				box(x+i,490-j,1,1,bagColors[math.ceil(j/5.2)])
-			end
-		end
-	end
-	axis(502,x,w,times)
-	frame(556,966,config.panels.uptime)
-
-	local top=600
-	for k,item in ipairs(config.buffs) do
-		local h=k<=7 and 88 or 30
-		local mid=top+floor(h/2)
-		gridlines(x,top,w,h-3)
-		local key,label=item.key,item.label
-		if key=="scorchingstar" then
-			key=p.passive
-			label=({scorchingstar="Scorch",gummystar="Gummy",popstar="Pop"})[key] or "Star"
-		end
-		local c=key=="popstar" and blue or key=="gummystar" and pink or tone(item.color)
-		if key=="bear" then icon("bearVariants","bear1",53,mid,27)
-		else icon("buffs",key,53,mid,k<=7 and 34 or 26) end
-		txt(77,mid-10,label,14,ink)
-		local count=floor(seconds/6)
-		local arr,limit=samples(p.buff_values[key] or series.extra[key] or {},count)
-		if k<=7 then
-			if k==1 then
-				local blueData,bluePeak=samples(p.buff_values.blueboost or {},count)
-				limit=max(limit,bluePeak)
-				curve(x,top+5,w,h-12,arr,limit,c,mix(plot,c,.18))
-				curve(x,top+5,w,h-12,blueData,limit,blue)
-				icon("buffs","blueboost",53,mid+23,18)
-			else
-				curve(x,top+5,w,h-12,arr,limit,c,mix(plot,c,.18))
-			end
-		else
-			local shade=mix(plot,c,.72)
-			for i=0,w-1 do
-				if arr[1+round(i*count/w)]>0 then box(x+i,top+2,1,h-7,shade) end
-			end
-		end
-		top+=h
-	end
-	axis(1494,x,w,times)
-	local sx=1144
-	panel(sx,30,426,1492,10,card)
-	local function rightPanel(y,h,title)
-		panel(1166,y,382,h,title.radius,inner)
-		txt(1357,y+8,title.title,21,white,"c",inner)
-	end
-	local function pie(cx,cy,r,percent,conv)
-		for j=-r,r do
-			local lim=floor(math.sqrt(r*r-j*j))
-			for i=-lim,lim do
-				local p=(math.atan2(i,-j)/(math.pi*2)+1)%1
-				box(cx+i,cy+j,1,1,p<percent and green or (p<percent+conv and gold or slate))
-			end
-		end
-	end
-	local function stat(y,a,b)
-		txt(1342,y,a,18,ink,"r",inner)
-		txt(1362,y,b,18,white,nil,inner)
-	end
-	local function breakdown(y,g,c,times)
-		pie(1240,y,47,g/100,c/100)
-		for i,v in ipairs({"Gather","Convert","Other"}) do
-			local yy=y-40+(i-1)*30
-			box(1311,yy+5,12,12,({green,gold,slate})[i])
-			txt(1331,yy,v,16,ink,nil,inner)
-			txt(1476,yy,times[i],16,white,"r",inner)
-			txt(1531,yy,({g,c,100-g-c})[i].."%",16,ink,"r",inner)
-		end
-	end
-
-	local function splitTime(y,g,c,o)
-		local total=max(1,g+c+o)
-		local gp=round(100*g/total)
-		breakdown(y,gp,min(100-gp,round(100*c/total)),{duration(g),duration(c),duration(o)})
-	end
-	local function mini(y,session)
-		local xx,ww,hh=1251,276,119
-		gridlines(xx,y,ww,hh)
-		local arr={}
-		local maxIndex=session and 180 or floor(seconds/60)
-		local src=session and p.honey_12h or p.honey_values
-		local high,low
-		for i=0,maxIndex do
-			local n=tonumber(src[tostring(i)])
-			if n then
-				if not session then n-=p.honey_values["0"] end
-				table.insert(arr,n)
-				high=max(high or n,n)
-				low=min(low or n,n)
-			end
-		end
-		if #arr==0 then txt(xx+ww/2,y+45,"No history",16,ink,"c",plot) return end
-		if low==high then low=min(0,low) high=max(low+1,high) end
-		for i,v in ipairs(arr) do arr[i]=v-low end
-		for i=0,4 do
-			local yy=y+round(i*hh/4)
-			box(xx,yy,ww,1,grid)
-			txt(1240,yy-10,fmt(high-(high-low)*i/4),14,ink,"r",inner)
-		end
-		if #arr==1 then disk(xx+ww,y+hh-round(arr[1]/(high-low)*hh),3,blue)
-		else curve(xx,y,ww,hh,arr,high-low,session and blue or green,session and color(0x114773) or color(0x476636),not session and dim or nil) end
-		local span=session and min(p.session_time,(#arr-1)*240) or seconds
-		for i=0,3 do txt(xx+ww*i/3,y+125,stamp(span*(3-i)/3),14,ink,"c",inner) end
-	end
-	rightPanel(52,402,config.panels.hour)
-	stat(96,"Honey Earned",fmt(p.honey_earned))
-	stat(124,"Session / hour",fmt(p.honey_average))
-	splitTime(210,p.hourGatherTime,p.hourConvertTime,p.hourOtherTime)
-	mini(286,false)
-	rightPanel(474,426,config.panels.session)
-	stat(519,"Current Honey",fmt(series.current))
-	stat(546,"Session Honey",fmt(p.session_total))
-	stat(573,"Session Time",duration(p.session_time))
-	splitTime(660,p.gatherTime,p.convertTime,p.otherTime)
-	mini(734,true)
-	rightPanel(920,206,config.panels.buffs)
-	for i,key in ipairs({"clock","blessing","bloat","tideblessing","mondo"}) do
-		local xx=1205+(i-1)*76
-		local c=({gold,blue,aqua,teal,orange})[i]
-		panel(xx-30,961,60,50,6,i==1 and gold or mix(inner,c,.24))
-		icon("buffs",key,xx-3,984,43)
-		panel(xx+2,989,29,21,3,plot)
-		txt(xx+28,989,"x"..(p.static_buff_values[key] or 0),14,white,"r",plot)
-		local name=({"Comforting","Motivating","Satisfying","Refreshing","Invigorating"})[i]
-		local v=math.clamp(round(p.static_buff_values[name:lower()] or 0),0,100)
-		disk(xx,1055,27,dim)
-		if v>0 then
-			for j=0,round(v*2) do
-				local a=j*math.pi/100
-				disk(xx+round(24*math.sin(a)),1055-round(24*math.cos(a)),3,c)
-			end
-		end
-		disk(xx,1055,20,inner)
-		txt(xx,1045,v.."%",14,white,"c",inner)
-
-		icon("nectars",name,xx-19,1099,20)
-		txt(xx+8,1089,name:sub(1,3):upper(),14,ink,"c",inner)
-	end
-	rightPanel(1146,151,config.panels.planters)
-	if not p.planters[1] then txt(1357,1220,"No active planters",18,ink,"c",inner) end
-	for i=1,min(3,#p.planters) do
-		local item=p.planters[i]
-		local xx=1231+(i-1)*126
-		local planterName=tostring(item.name)
-		if not icons.groups.planters[planterName] then
-			for name in pairs(icons.groups.planters) do
-				if name:lower():gsub("[^a-z]","")==planterName:lower():gsub("[^a-z]","") then planterName=name break end
-			end
-		end
-		icon("planters",planterName,xx,1214,49)
-		local field=tostring(item.field):gsub(" Field$",""):gsub(" Patch$",""):gsub(" Forest$","")
-		txt(xx,1240,field:sub(1,12),14,white,"c",inner)
-		txt(xx,1264,tostring(item.time):sub(1,12),14,ink,"c",inner)
-	end
-	rightPanel(1317,183,config.panels.stats)
-	local stats={"Collected Tickets","Total Boss Kills","Quests Done","Total Bug Kills","Total Planters","Total Sprouts","Total Vicious Kills","Total Windy Kills"}
-	for i,name in ipairs(stats) do
-		local total=tonumber(p.stats[name]) or 0
-		local row={({"Tickets","Boss kills","Quests","Bug kills","Planters","Sprouts","Vicious","Windy"})[i]}
-		row[2]=fmt(total)
-		row[3]=p.statsold and total-(tonumber(p.statsold[name]) or 0) or 0
-		local xx=1181+floor((i-1)/4)*185
-		local yy=1362+((i-1)%4)*30
-		txt(xx,yy,row[1],16,ink,nil,inner)
-		txt(xx+118,yy,row[2],16,white,"r",inner)
-		if row[3]>0 then
-			up(xx+128,yy+8,green)
-			txt(xx+166,yy,fmt(row[3]),14,green,"r",inner)
-		else txt(xx+150,yy,"-",16,ink,"r",inner) end
-	end
-	return finish()
-	end
+	drawHeaderAndKpi()
+	drawActivityAndField()
+	drawCoreMetrics()
+	drawBuffRows()
+	drawSidebar()
+	return encodePng()
+end
+	end)()
 
 	function discord.makeChart(payload,seconds,series)
 		local assets=discord.chartAssets()
@@ -55502,13 +56371,64 @@ discord.status("GumTune graph","Sending")
 		return discord.renderReport(assets.config,assets.fonts,assets.icons,payload,seconds,series)
 	end
 
+	function discord.resolveGraphWebhookUrl()
+		if type(cfg.webhook.graphurl) == "string" and cfg.webhook.graphurl ~= "" then
+			return cfg.webhook.graphurl
+		end
+		if type(cfg.webhook.url) == "string" and cfg.webhook.url ~= "" then
+			return cfg.webhook.url
+		end
+		return ""
+	end
+
+	function discord.planterRemainingSeconds(planter)
+		if not planter then return nil end
+		local pct = planter.percent and tonumber(planter.percent.Value)
+		local totalHours = planterInfo[planter.name]
+		if cfg.planters.method == "Nectar" and cfg.planters.nectar.harvestaftertime and totalHours and pct then
+			return math.max(0, (cfg.planters.nectar.timetoharvest - pct * totalHours) * 3600)
+		elseif cfg.planters.method == "Cycles" and cfg.planters.cycles.lastcycle then
+			local cycleConfig = cfg.planters.cycles["cycle" .. cfg.planters.cycles.lastcycle]
+			if cycleConfig and cycleConfig.harvestaftertime and cfg.planters.cycles.started then
+				return math.max(0, cycleConfig.timetoharvest * 3600 - (os.time() - cfg.planters.cycles.started))
+			end
+		end
+		if pct and totalHours then
+			return math.max(0, (1 - pct) * totalHours * 3600)
+		end
+		return nil
+	end
+
 	discord.SendGraph = function(v121,isTest,dashboardOnly)
+		local graphUrl = discord.resolveGraphWebhookUrl()
 		local toDashboard=(not isTest or dashboardOnly) and cfg.webhook.dashboard and cfg.webhook.key~=""
-		local toDiscord=not dashboardOnly and cfg.webhook.graph and cfg.webhook.graphurl~=""
+		local toDiscord=not dashboardOnly and (cfg.webhook.graph or isTest) and graphUrl~=""
+		local fallbackFromDashboard=false
 		if state.disconnect then return false,"Disconnected" end
-		if not toDiscord and not toDashboard then return false,"Enable the destination and check its settings" end
-		if not v121.graph or not v121.hourstart then return false,"Waiting for graph samples" end
-		local graph=isTest and deepCopy(v121.graph) or v121.graph
+		if not toDiscord and not toDashboard then return false,"Enable the destination or set a Discord Webhook URL" end
+		local graph
+		if v121.graph and v121.hourstart then
+			graph = isTest and deepCopy(v121.graph) or v121.graph
+		elseif isTest and not dashboardOnly then
+			-- Allow one-click preview even before Graph sampling toggle is enabled.
+			graph = deepCopy(v121.default_graph)
+			local curVal = localPlayer.CoreStats.Honey.Value
+			graph.honey_values["0"] = curVal
+			graph.status_changes["0"] = discord.laststatus or 3
+			if discord.lastfield or currentField then
+				graph.field["0"] = discord.lastfield or currentField
+			end
+			for _, buffName in ipairs({ "clock", "blessing", "bloat", "tideblessing", "mondo" }) do
+				local bt = buffs.Graph[buffName]
+				graph.static_buff_values[buffName] = bt and (tonumber(string.gsub(bt.Text, "x", "")) or 0) or 0
+			end
+			for _, nectarName in ipairs({ "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }) do
+				local nb = buffs.Nectar[nectarName]
+				graph.static_buff_values[string.lower(nectarName)] = nb and math.floor(nb.Size.Y.Scale * 100) or 0
+			end
+		else
+			return false,"Waiting for graph samples"
+		end
 		local value = localPlayer.CoreStats.Honey.Value
 
 		if not graph.honey_values["0"] then
@@ -55516,12 +56436,16 @@ discord.status("GumTune graph","Sending")
 		end
 
 		if not graph.status_changes["0"] then
-			graph.status_changes["0"] = 3
+			graph.status_changes["0"] = discord.laststatus or 3
+		end
+
+		if not graph.field["0"] and (discord.lastfield or currentField) then
+			graph.field["0"] = discord.lastfield or currentField
 		end
 
 		local now = os.time()
-		local start = v121.start
-		local sessionSeconds = math.max(1,now - (start or now))
+		local start = v121.start or (now - math.max(1, math.floor(os.clock() - (state.start or os.clock()))))
+		local sessionSeconds = math.max(1,now - start)
 		local sessionHoney = value - state.honeyatstart
 		local improved = value - graph.honey_values["0"] > (state.honey_earned or 0)
 		local averageDelta = state.honey_average and state.honey_average~=0 and sessionHoney / sessionSeconds * 3600 - state.honey_average or 0
@@ -55551,15 +56475,19 @@ discord.status("GumTune graph","Sending")
 				field = planter.field,
 				nectar = nectarType or "Unknown",
 				time = string.gsub(planterTimeLeft(planter, nil, cfg.webhook.natro), " left", ""),
+				remaining = discord.planterRemainingSeconds(planter),
 			})
 		end
 
 		local payload = {
 			time = os.time(),
 			status_changes = graph.status_changes,
+			field = graph.field,
 			hidebranding = cfg.webhook.natro,
 			honey_12h = graph.honey_12h,
 			honey_values = graph.honey_values,
+			honey_spent = graph.honey_spent or 0,
+			honey_at_start = state.honeyatstart,
 			backpack_values = graph.backpack_values,
 			static_buff_values = graph.static_buff_values,
 			buff_values = table.clone(graph.buff_values),
@@ -55615,7 +56543,7 @@ discord.status("GumTune graph","Sending")
 
 		table.sort(statusTimes)
 
-		local intervalEnd=isTest and math.clamp(now-v121.hourstart,0,3600) or 3600
+		local intervalEnd=isTest and math.clamp(now-(v121.hourstart or now),10,3600) or 3600
 		for i, statusTime in ipairs(statusTimes) do
 			local status = payload.status_changes[tostring(statusTime)]
 			local nextTime = statusTimes[i + 1] or intervalEnd
@@ -55649,6 +56577,11 @@ discord.status("GumTune graph","Sending")
 				copy.honey_12h=discord.honeySeries(graph.honey_12h)
 				copy.roblox_account_id = tostring(localPlayer.UserId)
 				copy.hidebranding = nil
+				copy.honey_spent = nil
+				copy.honey_at_start = nil
+				for _, pl in ipairs(copy.planters or {}) do
+					pl.remaining = nil
+				end
 
 				if not copy.statsold then
 					copy.statsold = discord.stats
@@ -55663,6 +56596,8 @@ discord.status("GumTune graph","Sending")
 
 				if hasField then
 					copy.field = graph.field
+				else
+					copy.field = nil
 				end
 
 				for _, buffName in ipairs({ "balloonpollen", "fieldcorruption", "flameheat", "precision", "precisemark" }) do
@@ -55693,6 +56628,7 @@ discord.status("GumTune graph","Sending")
 				}, "Failed to send graph to dashboard:",dashboardOnly)
 			end)
 
+			local dashFailed = (not ok) or (not result)
 			if dashboardOnly then
 				if not ok then return false,"Could not prepare graph" end
 				return result,reason
@@ -55704,11 +56640,18 @@ discord.status("GumTune graph","Sending")
 				if #errMsg > 120 then errMsg = errMsg:sub(1, 120) .. "..." end
 				logger.warn("Dashboard graph: Could not prepare data (" .. errMsg .. ")")
 			end
+			-- Automatic fallback: if Dashboard graph fails on scheduled send and a Discord webhook exists,
+			-- render the local z1 Dashboard PNG and post to Discord so hourly telemetry is never lost.
+			if dashFailed and not toDiscord and graphUrl ~= "" then
+				toDiscord = true
+				fallbackFromDashboard = true
+				logger.warn("Dashboard graph failed (" .. tostring(reason or result or "error") .. "), falling back to Discord PNG.")
+			end
 		end
 
 		if not toDiscord then return end
 		local function failed(message)
-discord.status("Discord graph",discord.statusResult(false,message))
+			discord.status("Discord graph",discord.statusResult(false,message))
 			if not isTest then logger.warn("Discord graph:",message) end
 			return false,message
 		end
@@ -55722,7 +56665,7 @@ discord.status("Discord graph",discord.statusResult(false,message))
 		end
 		if discord.renderingGraph then return failed("Graph already rendering") end
 		discord.renderingGraph=true
-local destination=cfg.webhook.graphurl
+		local destination=graphUrl
 		discord.status("Discord graph","Rendering")
 		local series={current=value,extra=graph.buff_values2,rates=graph.honeyRates or {}}
 		local rendered,graphImage=pcall(discord.makeChart,payload,intervalEnd,series)
@@ -55733,41 +56676,43 @@ local destination=cfg.webhook.graphurl
 		end
 		discord.renderingGraph=false
 		if not rendered then return failed("Local PNG generation failed. Check Luau buffer support.") end
-		if state.disconnect or not cfg.webhook.graph or cfg.webhook.graphurl~=destination then return false,"Discord settings changed" end
+		if state.disconnect or (not fallbackFromDashboard and not isTest and not cfg.webhook.graph) or discord.resolveGraphWebhookUrl()~=destination then return false,"Discord settings changed" end
 		if type(graphImage)~="string" or graphImage:sub(1,8)~="\137PNG\r\n\26\n" then
 			return failed("Renderer did not return a PNG")
 		end
-			local message = {
-				username = "Atlas BSS",
-				embeds = {
-					{
-						author = {
-							name = (isTest and "Graph Test" or "Honey Report")..(basic and " (Basic)" or ""),
-						},
-						image = { url = "attachment://image.png" },
+		local brandName = cfg.webhook.natro and "Natro Macro" or "z1 Dashboard"
+		local reportTitle = (isTest and "Hourly Report (Test)" or (fallbackFromDashboard and "Hourly Report (Fallback)" or "Hourly Report")) .. (basic and " (Basic)" or "")
+		local message = {
+			username = brandName,
+			embeds = {
+				{
+					author = {
+						name = reportTitle,
 					},
+					image = { url = "attachment://image.png" },
 				},
-			}
-local boundary="AtlasGraph"..tostring(os.time())
-local crlf="\r\n"
-local body=table.concat({
-	"--"..boundary,
-	'Content-Disposition: form-data; name="payload_json"',
-	"Content-Type: application/json","",HttpService:JSONEncode(message),
-	"--"..boundary,
-	'Content-Disposition: form-data; name="files[0]"; filename="image.png"',
-	"Content-Type: image/png","",graphImage,"--"..boundary.."--",""
-},crlf)
-discord.status("Discord graph","Sending")
-local sent,reason=post({
-	Method="POST",Url=destination,
-	Headers={["Content-Type"]="multipart/form-data; boundary="..boundary},
-	Body=body,
-})
-if cfg.webhook.graphurl~=destination or not cfg.webhook.graph then return false,"Discord settings changed" end
-if not sent then return failed("Discord: "..reason) end
-discord.status("Discord graph",basic and "Basic HTTP OK" or "HTTP OK")
-return true
+			},
+		}
+		local boundary="Z1Graph"..tostring(os.time())
+		local crlf="\r\n"
+		local body=table.concat({
+			"--"..boundary,
+			'Content-Disposition: form-data; name="payload_json"',
+			"Content-Type: application/json","",HttpService:JSONEncode(message),
+			"--"..boundary,
+			'Content-Disposition: form-data; name="files[0]"; filename="image.png"',
+			"Content-Type: image/png","",graphImage,"--"..boundary.."--",""
+		},crlf)
+		discord.status("Discord graph","Sending")
+		local sent,reason=post({
+			Method="POST",Url=destination,
+			Headers={["Content-Type"]="multipart/form-data; boundary="..boundary},
+			Body=body,
+		})
+		if (not fallbackFromDashboard and not isTest and not cfg.webhook.graph) or discord.resolveGraphWebhookUrl()~=destination then return false,"Discord settings changed" end
+		if not sent then return failed("Discord: "..reason) end
+		discord.status("Discord graph",fallbackFromDashboard and "Fallback OK" or (basic and "Basic HTTP OK" or "HTTP OK"))
+		return true
 	end
 
 	discord.GraphStart = function(v121, enabled)
@@ -55777,6 +56722,10 @@ return true
 			end
 		else
 			v121.graph = deepCopy(v121.default_graph)
+			v121.graph.status_changes["0"] = discord.laststatus or 3
+			if discord.lastfield or currentField then
+				v121.graph.field["0"] = discord.lastfield or currentField
+			end
 
 			threads:Add("webhookgraph", function()
 				v121.hourstart = os.time()
@@ -55794,6 +56743,12 @@ return true
 					if pollenPercent > 100 then
 						pollenPercent = 100
 					end
+
+					-- Track honey spent during the hour (sum of negative honey deltas).
+					if graph.lastHoney and value < graph.lastHoney then
+						graph.honey_spent = (graph.honey_spent or 0) + (graph.lastHoney - value)
+					end
+					graph.lastHoney = value
 
 					-- Average observed honey gain per second in each minute. Never send this series to GumTune.
 					if not graph.honeyRates then
@@ -55899,6 +56854,10 @@ return true
 					copy.gatherTime = graph.gatherTime
 					copy.convertTime = graph.convertTime
 					copy.otherTime = graph.otherTime
+					copy.status_changes["0"] = discord.laststatus or 3
+					if discord.lastfield or currentField then
+						copy.field["0"] = discord.lastfield or currentField
+					end
 					v121.graph = copy
 				end
 			end)

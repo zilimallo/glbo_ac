@@ -1,58 +1,64 @@
 {
   "version": 1,
   "colors": {
-    "bg": "#111113",
-    "card": "#201e21",
-    "inner": "#2b292c",
-    "plot": "#19181b",
-    "grid": "#36343c",
-    "white": "#f9f8fa",
-    "ink": "#e2e1e4",
-    "muted": "#aba9b4",
-    "green": "#abfc7b",
-    "slate": "#8b9daf",
-    "gold": "#ffcc40",
-    "blue": "#59b6ff",
-    "red": "#ff6258",
-    "pink": "#f687ba",
-    "purple": "#b3a1ff",
-    "aqua": "#68e0dc",
-    "orange": "#ff9a39",
-    "teal": "#52db92",
-    "dim": "#49464c",
-    "black": "#10151b"
+    "bg": "#101012",
+    "card": "#18181c",
+    "border": "#26262d",
+    "inner": "#202026",
+    "plot": "#141418",
+    "plotDim": "#1a1a21",
+    "grid": "#26262e",
+    "white": "#f2f3f5",
+    "ink": "#d2d3d9",
+    "muted": "#9a9ca8",
+    "dim": "#6e707c",
+    "green": "#6fd87c",
+    "greenBright": "#94e480",
+    "slate": "#7c8c9e",
+    "gold": "#e8b84a",
+    "khaki": "#c9b468",
+    "blue": "#59a7ea",
+    "red": "#dc5858",
+    "crimson": "#c95462",
+    "pink": "#d884b4",
+    "purple": "#9f85e8",
+    "aqua": "#6cc7d4",
+    "orange": "#de8f45",
+    "brown": "#a67449",
+    "teal": "#55c48c",
+    "black": "#0d0e11"
   },
   "panels": {
     "rate": {
-      "title": "HONEY / SEC",
+      "title": "Honey per second",
       "radius": 10
     },
     "bag": {
-      "title": "BACKPACK",
+      "title": "Backpack",
       "radius": 10
     },
     "hour": {
-      "title": "LAST HOUR",
-      "radius": 8
+      "title": "Time",
+      "radius": 10
     },
     "session": {
-      "title": "SESSION",
-      "radius": 8
+      "title": "Highlights",
+      "radius": 10
     },
     "buffs": {
-      "title": "BUFFS",
-      "radius": 8
+      "title": "Buffs",
+      "radius": 10
     },
     "planters": {
-      "title": "PLANTERS",
-      "radius": 8
+      "title": "Planters",
+      "radius": 10
     },
     "stats": {
-      "title": "SESSION STATS",
-      "radius": 8
+      "title": "Stats",
+      "radius": 10
     },
     "uptime": {
-      "title": "BUFF UPTIME",
+      "title": "Buffs",
       "radius": 10
     }
   },
@@ -69,12 +75,12 @@
     },
     {
       "label": "Focus",
-      "color": "teal",
+      "color": "green",
       "key": "focus"
     },
     {
       "label": "Inspire",
-      "color": "white",
+      "color": "gold",
       "key": "inspire"
     },
     {
@@ -89,22 +95,22 @@
     },
     {
       "label": "Bomb",
-      "color": "orange",
+      "color": "ink",
       "key": "bombcombo"
     },
     {
       "label": "Pollen",
-      "color": "gold",
+      "color": "khaki",
       "key": "pollenmark"
     },
     {
       "label": "Festive",
-      "color": "green",
+      "color": "teal",
       "key": "festivemark"
     },
     {
       "label": "Precise",
-      "color": "pink",
+      "color": "crimson",
       "key": "precisemark"
     },
     {
@@ -119,22 +125,22 @@
     },
     {
       "label": "Bear",
-      "color": "orange",
+      "color": "brown",
       "key": "bear"
     },
     {
       "label": "Love",
-      "color": "pink",
+      "color": "aqua",
       "key": "babylove"
     },
     {
       "label": "Beans",
-      "color": "aqua",
+      "color": "pink",
       "key": "jbshare"
     },
     {
       "label": "Guiding",
-      "color": "purple",
+      "color": "khaki",
       "key": "guiding"
     }
   ]
