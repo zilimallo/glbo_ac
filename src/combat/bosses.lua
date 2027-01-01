@@ -94,6 +94,7 @@
 		end
 
 		reportStatus(3)
+		if logger.setTask then logger.setTask("Boss", "Commando Chick") end
 		logger.log("Killing Commando Chick")
 		position = Vector3.new(530, 48, 160)
 		vector = Vector3.new(75, 0, 75)
@@ -429,6 +430,7 @@
 		end
 
 		reportStatus(3)
+		if logger.setTask then logger.setTask("Boss", "Mondo Chick") end
 		setField("Mountain Top Field")
 
 		if not v126 then
@@ -555,6 +557,7 @@
 			end
 		end
 
+		if logger.setTask then logger.setTask("Boss", "Stump Snail") end
 		setField("Stump Field")
 		goToField()
 

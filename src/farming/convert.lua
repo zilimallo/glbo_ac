@@ -588,14 +588,18 @@
 			local ok = not cfg.convert.convertHiveBalloon or not getHiveBalloon()
 
 			if ok then
+				if logger.setTask then logger.setTask("Convert", "Hive") end
 				logger.log("Converting honey")
 			elseif not cfg.convert.alwaysConvertBalloon then
 				if (buffs.Balloon and buffs.Balloon.Percent.Size.Y.Scale * 60 or 0) <= cfg.convert.convertHiveBalloonAt or not (not cfg.convert.convert6xBubbleBloat or not buffs.BubbleBloat or not (buffs.BubbleBloat.Size.Y.Scale > 0.8)) then
+					if logger.setTask then logger.setTask("Convert", "Hive Balloon") end
 					logger.log("Converting hive balloon")
 				else
+					if logger.setTask then logger.setTask("Convert", "Hive") end
 					logger.log("Converting honey")
 				end
 			else
+				if logger.setTask then logger.setTask("Convert", "Hive Balloon") end
 				logger.log("Converting hive balloon")
 			end
 

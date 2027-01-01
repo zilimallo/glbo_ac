@@ -43,6 +43,7 @@
 				local now = os.clock()
 				local seenFireflies = {}
 				reportStatus(3)
+				if logger.setTask then logger.setTask("Event", "Fireflies @ " .. field2.Name) end
 				logger.log("Fireflies: Found in", field2.Name)
 				setField(field2.Name)
 
@@ -229,6 +230,7 @@ farmPuffshroom = function(v119)
 		end
 
 		if not cfg.convert.convertHoney and not cfg.convert.convertHiveBalloon or not shouldConvert(true) then
+			if logger.setTask then logger.setTask("Event", tostring(puffRarity) .. " Puffshroom Lv" .. tostring(puffLevel) .. " @ " .. field.Name) end
 			logger.log(puffRarity, "Puffshroom (lvl:", puffLevel .. "): Found in", field.Name)
 			setField(field.Name)
 
@@ -406,6 +408,7 @@ do
 						end
 
 						reportStatus(3)
+						if logger.setTask then logger.setTask("Boss", "Stick Bug Challenge") end
 						logger.log("Doing Stick Bug Challenge")
 						local stickBug = workspace.NPCs["Stick Bug"]
 						goTo(stickBug.Platform.Position, "Stick Bug")
@@ -1049,6 +1052,7 @@ do
 		elseif sprout then
 			local stats = discord.stats
 			stats["Total Sprouts"] = stats["Total Sprouts"] + 1
+			if logger.setTask then logger.setTask("Event", tostring(sproutType) .. " Sprout @ " .. sproutField.Name) end
 			logger.log("Sprout: Found in", sproutField.Name, "(" .. sproutType .. ")")
 			setField(sproutField.Name)
 			local now = os.clock()

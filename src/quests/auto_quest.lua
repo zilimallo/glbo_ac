@@ -382,6 +382,7 @@
 			end
 
 			if imageLabel.ImageTransparency == 0 or not (label ~= "Polar Bear" or gameApi:Cache({ "NPCs", label })) then
+				if logger.setTask then logger.setTask("Quest", "Claim " .. tostring(label)) end
 				logger.log("Auto Quest: Claiming", label)
 				local exitTo = nil
 

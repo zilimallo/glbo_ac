@@ -1754,7 +1754,15 @@ do
 				else
 					local O = Z[2]
 					local l = n.Position - Z[1]
-					P.Position = UDim2.new(O.X.Scale, O.X.Offset + l.X, O.Y.Scale, O.Y.Offset + l.Y)
+					local nextX = O.X.Offset + l.X
+					local nextY = O.Y.Offset + l.Y
+					local vp = ScreenGui.AbsoluteSize
+					if vp.X > 80 and vp.Y > 80 and O.X.Scale == 0 and O.Y.Scale == 0 then
+						local pw = P.AbsoluteSize.X
+						nextX = math.clamp(nextX, math.min(0, -(pw - 60)), math.max(0, vp.X - 60))
+						nextY = math.clamp(nextY, 4, math.max(4, vp.Y - 30))
+					end
+					P.Position = UDim2.new(O.X.Scale, nextX, O.Y.Scale, nextY)
 				end
 			end
 		end
@@ -1814,18 +1822,31 @@ do
 	TextButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	TextButton.BackgroundTransparency = 0.96
 	TextButton.Font = Enum.Font.GothamBold
-	TextButton.TextColor3 = Color3.fromRGB(237, 237, 237)
+	TextButton.TextColor3 = Color3.fromRGB(192, 200, 212)
 	TextButton.TextSize = 11.5
 	TextButton.TextXAlignment = Enum.TextXAlignment.Left
 	TextButton.Size = UDim2.new(1, 0, 0, 23)
 	uiParts.tabbutton = TextButton
 	local UICorner2 = Instance.new("UICorner")
-	UICorner2.CornerRadius = UDim.new(0, 4)
+	UICorner2.CornerRadius = UDim.new(0, 5)
 	UICorner2.Parent = TextButton
+	do
+		local activeBar = Instance.new("Frame")
+		activeBar.Name = "ActiveBar"
+		activeBar.BackgroundColor3 = Color3.fromRGB(124, 174, 218)
+		activeBar.BorderSizePixel = 0
+		activeBar.Position = UDim2.new(0, 0, 0.5, -7)
+		activeBar.Size = UDim2.new(0, 3, 0, 14)
+		activeBar.Visible = false
+		activeBar.Parent = TextButton
+		local abCorner = Instance.new("UICorner")
+		abCorner.CornerRadius = UDim.new(1, 0)
+		abCorner.Parent = activeBar
+	end
 	local ImageLabel2 = Instance.new("ImageLabel")
 	ImageLabel2.Name = "TabIcon"
 	ImageLabel2.BackgroundTransparency = 1
-	ImageLabel2.Position = UDim2.new(0, 5, 0, 5)
+	ImageLabel2.Position = UDim2.new(0, 6, 0, 5)
 	ImageLabel2.Size = UDim2.new(0, 12, 0, 12)
 	ImageLabel2.Parent = TextButton
 	local Frame3 = Instance.new("Frame")
@@ -1843,6 +1864,17 @@ do
 	Frame4.BorderSizePixel = 0
 	Frame4.Size = UDim2.new(1, 0, 0, 23)
 	uiParts.folder = Frame4
+	do
+		local fc = Instance.new("UICorner")
+		fc.CornerRadius = UDim.new(0, 5)
+		fc.Parent = Frame4
+		local fs = Instance.new("UIStroke")
+		fs.Name = "FolderStroke"
+		fs.Color = Color3.fromRGB(58, 66, 78)
+		fs.Transparency = 0.56
+		fs.Thickness = 1
+		fs.Parent = Frame4
+	end
 	local TextButton2 = Instance.new("TextButton")
 	TextButton2.AutoButtonColor = false
 	TextButton2.BackgroundColor3 = color_3
@@ -1938,26 +1970,32 @@ do
 		local TextButton3 = Instance.new("TextButton")
 		TextButton3.Name = "Switch"
 		TextButton3.AutoButtonColor = false
-		TextButton3.BackgroundColor3 = uicolor
-		TextButton3.BackgroundTransparency = 0.4
+		TextButton3.BackgroundColor3 = Color3.fromRGB(34, 38, 46)
+		TextButton3.BackgroundTransparency = 0.12
 		TextButton3.BorderSizePixel = 0
-		TextButton3.Font = Enum.Font.SourceSans
+		TextButton3.Font = Enum.Font.GothamBold
 		TextButton3.Text = ""
-		TextButton3.TextColor3 = Color3.new(1, 1, 1)
-		TextButton3.TextSize = 18
+		TextButton3.TextColor3 = Color3.fromRGB(238, 244, 250)
+		TextButton3.TextSize = 13
 		TextButton3.Size = UDim2.new(0, 20, 0, 20)
 		TextButton3.Parent = Frame8
 		local UICorner5 = Instance.new("UICorner")
 		UICorner5.Name = "UICorner"
-		UICorner5.CornerRadius = UDim.new(0, 4)
+		UICorner5.CornerRadius = UDim.new(0, 5)
 		UICorner5.Parent = TextButton3
+		local swStroke = Instance.new("UIStroke")
+		swStroke.Name = "SwitchStroke"
+		swStroke.Color = Color3.fromRGB(78, 88, 104)
+		swStroke.Transparency = 0.38
+		swStroke.Thickness = 1
+		swStroke.Parent = TextButton3
 		local TextLabel3 = Instance.new("TextLabel")
 		TextLabel3.Name = "Title"
 		TextLabel3.BackgroundTransparency = 1
 		TextLabel3.Position = UDim2.new(1.2, 0, 0, 0)
 		TextLabel3.Size = UDim2.new(0, 20, 0, 20)
 		TextLabel3.Font = Enum.Font.GothamSemibold
-		TextLabel3.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
+		TextLabel3.TextColor3 = Color3.fromRGB(190, 198, 210)
 		TextLabel3.TextSize = 13
 		TextLabel3.TextXAlignment = Enum.TextXAlignment.Left
 		TextLabel3.Parent = TextButton3
@@ -1972,17 +2010,23 @@ do
 		uiParts.textbox = Frame8
 		local UICorner5 = Instance.new("UICorner")
 		UICorner5.Name = "UICorner"
-		UICorner5.CornerRadius = UDim.new(0, 4)
+		UICorner5.CornerRadius = UDim.new(0, 5)
 		UICorner5.Parent = Frame8
+		local tbStroke = Instance.new("UIStroke")
+		tbStroke.Name = "FocusStroke"
+		tbStroke.Color = Color3.fromRGB(72, 82, 98)
+		tbStroke.Transparency = 0.56
+		tbStroke.Thickness = 1
+		tbStroke.Parent = Frame8
 		local TextBox = Instance.new("TextBox")
 		TextBox.BackgroundTransparency = 1
 		TextBox.BorderSizePixel = 0
-		TextBox.Font = Enum.Font.GothamBold
+		TextBox.Font = Enum.Font.GothamSemibold
 		TextBox.MultiLine = false
-		TextBox.PlaceholderColor3 = Color3.new(0.784314, 0.784314, 0.784314)
+		TextBox.PlaceholderColor3 = Color3.fromRGB(164, 174, 188)
 		TextBox.Text = ""
-		TextBox.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
-		TextBox.TextSize = 13
+		TextBox.TextColor3 = Color3.fromRGB(228, 234, 242)
+		TextBox.TextSize = 12.5
 		TextBox.TextXAlignment = Enum.TextXAlignment.Left
 		TextBox.Position = UDim2.new(0, 10, 0, 0)
 		TextBox.Size = UDim2.new(1, -10, 1, 0)
@@ -2068,20 +2112,20 @@ do
 		TextButton3.Parent = Frame8
 		local Frame9 = Instance.new("Frame")
 		Frame9.Name = "Indicator"
-		Frame9.BackgroundColor3 = color_5
+		Frame9.BackgroundColor3 = Color3.fromRGB(72, 108, 142)
 		Frame9.BorderSizePixel = 0
 		Frame9.Size = UDim2.new(0, 0, 0, 20)
 		Frame9.Parent = Frame8
 		local UICorner6 = Instance.new("UICorner")
 		UICorner6.Name = "UICorner"
-		UICorner6.CornerRadius = UDim.new(0, 4)
+		UICorner6.CornerRadius = UDim.new(0, 5)
 		UICorner6.Parent = Frame9
 		local TextLabel3 = Instance.new("TextLabel")
 		TextLabel3.Name = "Title"
 		TextLabel3.BackgroundTransparency = 1
-		TextLabel3.Font = Enum.Font.GothamBold
-		TextLabel3.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
-		TextLabel3.TextSize = 13
+		TextLabel3.Font = Enum.Font.GothamSemibold
+		TextLabel3.TextColor3 = Color3.fromRGB(228, 234, 242)
+		TextLabel3.TextSize = 12.5
 		TextLabel3.TextXAlignment = Enum.TextXAlignment.Center
 		TextLabel3.Position = UDim2.new(0.5, 0, 0.5, -10)
 		TextLabel3.Size = UDim2.new(0, 0, 0, 20)
@@ -2091,8 +2135,8 @@ do
 		TextLabel4.BackgroundTransparency = 1
 		TextLabel4.Font = Enum.Font.GothamBold
 		TextLabel4.Text = "0"
-		TextLabel4.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
-		TextLabel4.TextSize = 13
+		TextLabel4.TextColor3 = Color3.fromRGB(234, 240, 248)
+		TextLabel4.TextSize = 12.5
 		TextLabel4.Position = UDim2.new(1, -45, 0.5, -10)
 		TextLabel4.Size = UDim2.new(0, 45, 0, 20)
 		TextLabel4.Parent = Frame8
@@ -2207,10 +2251,12 @@ do
 		ScrollingFrame.BorderSizePixel = 0
 		ScrollingFrame.CanvasSize = UDim2.new()
 		ScrollingFrame.ElasticBehavior = Enum.ElasticBehavior.Never
-		ScrollingFrame.ScrollBarThickness = 6
+		ScrollingFrame.ScrollBarThickness = 4
+		ScrollingFrame.ScrollBarImageTransparency = 0.5
+		ScrollingFrame.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
 		ScrollingFrame.ScrollingDirection = Enum.ScrollingDirection.XY
-		ScrollingFrame.Position = UDim2.new(0, 5, 0, 30)
-		ScrollingFrame.Size = UDim2.new(1, -10, 1, -35)
+		ScrollingFrame.Position = UDim2.new(0, 6, 0, 30)
+		ScrollingFrame.Size = UDim2.new(1, -12, 1, -36)
 		ScrollingFrame.Parent = Frame8
 		local UIListLayout3 = Instance.new("UIListLayout")
 		UIListLayout3.SortOrder = Enum.SortOrder.LayoutOrder
@@ -2224,8 +2270,13 @@ do
 		Frame9.Size = UDim2.new(0, 20, 0, 20)
 		Frame9.Parent = Frame8
 		local UICorner5 = Instance.new("UICorner")
-		UICorner5.CornerRadius = UDim.new(0, 5)
+		UICorner5.CornerRadius = UDim.new(0, 7)
 		UICorner5.Parent = Frame8
+		local conStroke = Instance.new("UIStroke")
+		conStroke.Color = Color3.fromRGB(58, 67, 82)
+		conStroke.Transparency = 0.45
+		conStroke.Thickness = 1
+		conStroke.Parent = Frame8
 
 		Frame9.InputBegan:Connect(function(n)
 			if n.UserInputType == Enum.UserInputType.MouseButton1 or n.UserInputType == Enum.UserInputType.Touch then
@@ -2241,6 +2292,26 @@ do
 		local indicator = clone.Indicator
 		clone.Title.Text = "Atlas Console"
 		clone.Parent = Frame8
+
+		local clearConBtn = Instance.new("TextButton")
+		clearConBtn.Name = "ClearConsole"
+		clearConBtn.AutoButtonColor = false
+		clearConBtn.BackgroundColor3 = color_3
+		clearConBtn.BackgroundTransparency = 0.25
+		clearConBtn.BorderSizePixel = 0
+		clearConBtn.Font = Enum.Font.GothamSemibold
+		clearConBtn.Text = "Clear"
+		clearConBtn.TextColor3 = Color3.fromRGB(204, 212, 224)
+		clearConBtn.TextSize = 10
+		clearConBtn.Position = UDim2.new(1, -68, 0, 4)
+		clearConBtn.Size = UDim2.new(0, 38, 0, 17)
+		clearConBtn.ZIndex = 3
+		clearConBtn.Parent = clone
+		local clearConCorner = Instance.new("UICorner")
+		clearConCorner.CornerRadius = UDim.new(0, 4)
+		clearConCorner.Parent = clearConBtn
+
+		uiLook.consoleRef = { frame = Frame8, stroke = conStroke, bar = clone, clearBtn = clearConBtn }
 
 		clone.InputBegan:Connect(function(n)
 			if n.UserInputType == Enum.UserInputType.MouseButton1 or n.UserInputType == Enum.UserInputType.Touch then
@@ -2272,6 +2343,13 @@ do
 		local pendingLogs = {}
 		local consoleLines = {}
 		local consoleLabels = {}
+
+		clearConBtn.MouseButton1Click:Connect(function()
+			for i = #consoleLabels, 1, -1 do
+				pcall(function() consoleLabels[i]:Destroy() end)
+				consoleLabels[i] = nil
+			end
+		end)
 
 		logger.print = function(level, textColor3, ...)
 			local args = { ... }
@@ -2389,23 +2467,23 @@ do
 	end
 
 	logger.log = function(...)
-		logger.print("Info", Color3.fromRGB(255, 255, 255), ...)
+		logger.print("Info", Color3.fromRGB(224, 230, 238), ...)
 	end
 
 	logger.debug = function(...)
-		logger.print("Debug", Color3.fromRGB(255, 255, 255), ...)
+		logger.print("Debug", Color3.fromRGB(178, 198, 218), ...)
 	end
 
 	logger.warn = function(...)
-		logger.print("Warn", Color3.fromRGB(255, 230, 30), ...)
+		logger.print("Warn", Color3.fromRGB(234, 202, 126), ...)
 	end
 
 	logger.error = function(...)
-		logger.print("Error", Color3.fromRGB(255, 0, 0), ...)
+		logger.print("Error", Color3.fromRGB(230, 134, 138), ...)
 	end
 
 	logger.table = function(...)
-		logger.print("Table", Color3.fromRGB(255, 255, 255), ...)
+		logger.print("Table", Color3.fromRGB(214, 222, 232), ...)
 	end
 
 	-- @include src/ui/activity_hud.lua
@@ -2413,8 +2491,17 @@ do
 	-- @include src/ui/toggle_dock.lua
 
 	local UICorner5 = Instance.new("UICorner")
-	UICorner5.CornerRadius = UDim.new(0, 5)
+	UICorner5.CornerRadius = UDim.new(0, 7)
 	UICorner5.Parent = ImageLabel
+	do
+		local winStroke = Instance.new("UIStroke")
+		winStroke.Name = "WindowStroke"
+		winStroke.Color = Color3.fromRGB(58, 67, 82)
+		winStroke.Transparency = 0.45
+		winStroke.Thickness = 1
+		winStroke.Parent = ImageLabel
+		uiLook.windowStroke = winStroke
+	end
 
 	do
 		local clone = uiParts.bar:Clone()
@@ -2474,8 +2561,16 @@ do
 		vector2 = Vector2.new(750, 400)
 		vector22 = Vector2.new(750, 400)
 		local UICorner6 = Instance.new("UICorner")
-		UICorner6.CornerRadius = UDim.new(0, 5)
+		UICorner6.CornerRadius = UDim.new(0, 6)
 		UICorner6.Parent = Frame8
+		local sideSep = Instance.new("Frame")
+		sideSep.Name = "SidebarDivider"
+		sideSep.BackgroundColor3 = Color3.fromRGB(56, 56, 56)
+		sideSep.BackgroundTransparency = 0.45
+		sideSep.BorderSizePixel = 0
+		sideSep.Position = UDim2.new(1, -1, 0, 0)
+		sideSep.Size = UDim2.new(0, 1, 1, 0)
+		sideSep.Parent = Frame8
 	end
 
 	local Frame9 = Instance.new("Frame")
@@ -2638,6 +2733,26 @@ do
 		end
 	end
 
+	do (function()
+		if uiLook.windowStroke then
+			uiLook.bind(ImageLabel, function(pal)
+				uiLook.windowStroke.Color = pal.strokeCol
+			end)
+		end
+		local con = uiLook.consoleRef
+		if con and con.frame then
+			uiLook.bind(con.frame, function(pal)
+				con.frame.BackgroundColor3 = pal.bgCol
+				if con.stroke then con.stroke.Color = pal.strokeCol end
+				if con.bar then con.bar.BackgroundColor3 = pal.barCol end
+				if con.clearBtn then
+					con.clearBtn.BackgroundColor3 = pal.btnCol
+					con.clearBtn.TextColor3 = pal.titleText
+				end
+			end)
+		end
+	end)() end
+
 	local Frame10 = Instance.new("Frame")
 	Frame10.Name = "SearchBox"
 	Frame10.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
@@ -2653,21 +2768,41 @@ do
 	Frame11.Size = UDim2.new(1, 0, 0, 2)
 	Frame11.Parent = ScrollingFrame
 	local UICorner6 = Instance.new("UICorner")
-	UICorner6.CornerRadius = UDim.new(0, 4)
+	UICorner6.CornerRadius = UDim.new(0, 5)
 	UICorner6.Parent = Frame10
+	do
+		local sbStroke = Instance.new("UIStroke")
+		sbStroke.Color = Color3.fromRGB(68, 78, 92)
+		sbStroke.Transparency = 0.58
+		sbStroke.Thickness = 1
+		sbStroke.Parent = Frame10
+		uiLook.searchStroke = sbStroke
+	end
 	local TextBox = Instance.new("TextBox")
 	TextBox.BackgroundTransparency = 1
-	TextBox.Font = Enum.Font.GothamBold
+	TextBox.Font = Enum.Font.GothamSemibold
 	TextBox.PlaceholderText = "Search"
-	TextBox.PlaceholderColor3 = Color3.fromRGB(237, 237, 237)
+	TextBox.PlaceholderColor3 = Color3.fromRGB(168, 178, 192)
 	TextBox.Text = ""
-	TextBox.TextColor3 = Color3.fromRGB(237, 237, 237)
+	TextBox.TextColor3 = Color3.fromRGB(234, 240, 248)
 	TextBox.TextSize = 11.5
 	TextBox.Position = UDim2.new(0, 20, 0, 0)
 	TextBox.Size = UDim2.new(1, -38, 0, 23)
 	TextBox.TextXAlignment = Enum.TextXAlignment.Left
 	TextBox.ClipsDescendants = true
 	TextBox.Parent = Frame10
+	TextBox.Focused:Connect(function()
+		if uiLook.searchStroke then
+			uiLook.searchStroke.Color = Color3.fromRGB(122, 172, 216)
+			uiLook.searchStroke.Transparency = 0.2
+		end
+	end)
+	TextBox.FocusLost:Connect(function()
+		if uiLook.searchStroke then
+			uiLook.searchStroke.Color = Color3.fromRGB(68, 78, 92)
+			uiLook.searchStroke.Transparency = 0.58
+		end
+	end)
 	local ImageLabel4 = Instance.new("ImageLabel")
 	ImageLabel4.Name = "SearchIcon"
 	ImageLabel4.BackgroundTransparency = 1
@@ -2990,15 +3125,33 @@ do
 			uiParts[tabName .. "2"] = ScrollingFrame3
 		end
 
+		local function setTabVisual(btn, isActive)
+			if not btn then return end
+			TweenService:Create(btn, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				BackgroundTransparency = isActive and 0.84 or 0.96,
+				TextColor3 = isActive and Color3.fromRGB(240, 244, 250) or Color3.fromRGB(190, 198, 210),
+			}):Play()
+			local bar = btn:FindFirstChild("ActiveBar")
+			if bar then
+				bar.Visible = isActive
+			end
+		end
+
 		clone.MouseEnter:Connect(function()
 			if activeTabButton ~= clone then
-				TweenService:Create(clone, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.93 }):Play()
+				TweenService:Create(clone, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					BackgroundTransparency = 0.91,
+					TextColor3 = Color3.fromRGB(224, 230, 240),
+				}):Play()
 			end
 		end)
 
 		clone.MouseLeave:Connect(function()
 			if activeTabButton ~= clone then
-				TweenService:Create(clone, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.96 }):Play()
+				TweenService:Create(clone, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					BackgroundTransparency = 0.96,
+					TextColor3 = Color3.fromRGB(190, 198, 210),
+				}):Play()
 			end
 		end)
 
@@ -3011,10 +3164,11 @@ do
 
 				if activeTabFrame2 then
 					activeTabFrame2.Parent = nil
+					activeTabFrame2 = nil
 				end
 
-				TweenService:Create(activeTabButton, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.96 }):Play()
-				TweenService:Create(clone, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.85 }):Play()
+				setTabVisual(activeTabButton, false)
+				setTabVisual(clone, true)
 				ScrollingFrame2.Parent = ImageLabel
 				activeTabButton = clone
 				activeTabFrame = ScrollingFrame2
@@ -3029,10 +3183,14 @@ do
 		clone.MouseButton1Click:Connect(selectTab)
 
 		if v71 then
-			TweenService:Create(clone, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.85 }):Play()
+			setTabVisual(clone, true)
 			ScrollingFrame2.Parent = ImageLabel
 			activeTabButton = clone
 			activeTabFrame = ScrollingFrame2
+			if isDesktop and twoColumn then
+				activeTabFrame2 = ScrollingFrame3
+				ScrollingFrame3.Parent = ImageLabel
+			end
 		end
 
 		tabApi.AddFolder = function(folderName, useRightColumn)
@@ -3171,6 +3329,26 @@ do
 
 				local isOn = false
 				local configTable = configSource and type(configSource) == "string" and cfg[configSource] or configSource
+				local swStroke = switch:FindFirstChild("SwitchStroke")
+				local function syncSwitchVisual(onState)
+					switch.Text = onState and utf8.char(10003) or ""
+					local themeAccent = state and state.theme and state.theme.current ~= "Default" and state.theme.themes and state.theme.themes[state.theme.current] and state.theme.themes[state.theme.current].colors and state.theme.themes[state.theme.current].colors.accent
+					local onBg = themeAccent or (_G.atlaslookcolor and uicolor) or Color3.fromRGB(62, 126, 98)
+					switch.BackgroundColor3 = onState and onBg or Color3.fromRGB(34, 38, 46)
+					switch.BackgroundTransparency = onState and 0.04 or 0.14
+					if swStroke then
+						swStroke.Color = onState and Color3.fromRGB(116, 178, 148) or Color3.fromRGB(78, 88, 104)
+						swStroke.Transparency = onState and 0.22 or 0.42
+					end
+					title2.TextColor3 = onState and Color3.fromRGB(234, 240, 248) or Color3.fromRGB(186, 194, 206)
+				end
+				syncSwitchVisual(false)
+				switch.MouseEnter:Connect(function()
+					if swStroke then swStroke.Transparency = 0.12 end
+				end)
+				switch.MouseLeave:Connect(function()
+					if swStroke then swStroke.Transparency = isOn and 0.22 or 0.42 end
+				end)
 
 				if not (not configTable or not configTable[configKey]) then
 					if not (not options or not options.Tween or cfg.vars.movement ~= "Walk") then
@@ -3202,7 +3380,7 @@ do
 					elseif not options or not options.Cannon or cfg.vars.movement ~= "Walk" or cfg.vars.cannon then
 						if not options or not options.Group or localPlayer:IsInGroup(3982592) then
 							isOn = true
-							switch.Text = utf8.char(10003)
+							syncSwitchVisual(true)
 
 							if callback then
 								callback(true)
@@ -3240,7 +3418,7 @@ do
 							return
 						end
 						isOn = not isOn
-						switch.Text = isOn and utf8.char(10003) or ""
+						syncSwitchVisual(isOn)
 
 						if configSource then
 							configTable[configKey] = isOn
@@ -3252,7 +3430,7 @@ do
 						end
 					else
 						isOn = not isOn
-						switch.Text = isOn and utf8.char(10003) or ""
+						syncSwitchVisual(isOn)
 
 						if configSource then
 							configTable[configKey] = isOn
@@ -3267,7 +3445,7 @@ do
 
 				switchApi.Set = function(newState)
 					isOn = newState
-					switch.Text = isOn and utf8.char(10003) or ""
+					syncSwitchVisual(isOn)
 
 					if configSource then
 						configTable[configKey] = isOn
@@ -3306,6 +3484,17 @@ do
 
 				textBox.PlaceholderText = placeholderText
 				clone5.Parent = box
+				local focusStroke = clone5:FindFirstChild("FocusStroke")
+				if focusStroke then
+					textBox.Focused:Connect(function()
+						focusStroke.Color = Color3.fromRGB(122, 172, 216)
+						focusStroke.Transparency = 0.2
+					end)
+					textBox.FocusLost:Connect(function()
+						focusStroke.Color = Color3.fromRGB(72, 82, 98)
+						focusStroke.Transparency = 0.56
+					end)
+				end
 
 				textBox.FocusLost:Connect(function()
 					if not options or not options.Number then
@@ -4058,13 +4247,9 @@ do
 				local measuredHeight = 37
 
 				for _, child in ipairs(box:GetChildren()) do
-					if child.ClassName ~= "UIPadding" then
-						if child.ClassName ~= "UIListLayout" then
-							if child.ClassName ~= "UICorner" then
-								if child.Visible then
-									measuredHeight += child.Size.Y.Offset + 4
-								end
-							end
+					if child.ClassName ~= "UIPadding" and child.ClassName ~= "UIListLayout" and child.ClassName ~= "UICorner" and child.ClassName ~= "UIStroke" then
+						if child.Visible then
+							measuredHeight += child.Size.Y.Offset + 4
 						end
 					end
 				end
@@ -4090,16 +4275,12 @@ do
 					local measuredHeight = 37
 
 					for _, child in ipairs(box:GetChildren()) do
-						if child.ClassName ~= "UIPadding" then
-							if child.ClassName ~= "UIListLayout" then
-								if child.ClassName ~= "UICorner" then
-									if child.Visible then
-										if child.Name ~= "Dropdown" then
-											measuredHeight += child.Size.Y.Offset + 4
-										else
-											measuredHeight += 24
-										end
-									end
+						if child.ClassName ~= "UIPadding" and child.ClassName ~= "UIListLayout" and child.ClassName ~= "UICorner" and child.ClassName ~= "UIStroke" then
+							if child.Visible then
+								if child.Name ~= "Dropdown" then
+									measuredHeight += child.Size.Y.Offset + 4
+								else
+									measuredHeight += 24
 								end
 							end
 						end
@@ -5695,7 +5876,7 @@ do
 	-- @include src/ui/hive_preview.lua
 
 	controls = {
-		home = ui.AddTab("Home", "rbxassetid://10723415903", nil, true),
+		home = ui.AddTab("Home", "rbxassetid://10723415903", true, true),
 		farming = ui.AddTab("Farming", "rbxassetid://10723407389", true),
 		combat = ui.AddTab("Combat", "rbxassetid://10734975692", true),
 		hopping = not state.hoppingLocked and ui.AddTab("Hopping", "rbxassetid://10723426722", true) or nil,
@@ -13617,6 +13798,7 @@ end
 				return
 			end
 			reportStatus(3)
+			if logger.setTask then logger.setTask("Toy", "Sticker Printer (" .. tostring(eggType) .. ")") end
 			logger.log("Doing Sticker Printer (" .. eggType .. ")")
 			goTo(workspace.Toys[name].Platform.Position, name)
 			gameApi:Event("StickerPrinterActivate", eggType)
@@ -14396,6 +14578,7 @@ end
 					break
 				end
 				logger.log("Meteor Shower: Found in", v136.Name)
+				if logger.setTask then logger.setTask("Event", "Meteor Shower @ " .. tostring(v136.Name)) end
 				local now2 = os.clock()
 				reportStatus(1, v136.Name)
 				setField(v136.Name)
@@ -14855,6 +15038,14 @@ end
 				killStumpSnail(true)
 			end
 
+			if logger.setTask and currentFieldName then
+				local farmTag = materialField and "Material"
+					or (options.combo and "Combo Coconut")
+					or (cfg.autoquest.enabled and state.activeQuestText and "Quest")
+					or (autofarm.farmbadges and state.badge and state.badge.field == currentFieldName and "Badge")
+					or nil
+				logger.setTask("Farm", farmTag and (currentFieldName .. " (" .. farmTag .. ")") or currentFieldName)
+			end
 			reportStatus(1, currentFieldName)
 			goToField()
 
@@ -15134,70 +15325,7 @@ threads:Add("antistuck", function()
 	end
 end)
 
-do
-	local Home = controls.home.AddFolder("Home")
-	local uptimeLabel = Home.AddLabel("Uptime: 00:00:00")
-	local serverUptimeLabel = Home.AddLabel("Server Uptime: " .. formatTime(workspace.ServerTime.Value))
-	Home.AddHorizontalAlignment()
-	local sessionHoneyLabel = Home.AddLabel("Session Honey: 0?")
-	local honeyPerHourLabel = Home.AddLabel("Honey per Hour: 0?")
-
-	threads:Add("Stats", function()
-		while task.wait(1) do
-			local n = os.clock() - state.start
-			local P = localPlayer.CoreStats.Honey.Value - state.honeyatstart
-			local H = P / n * 3600
-			uptimeLabel.Text = "Uptime: " .. formatTime(n)
-			serverUptimeLabel.Text = "Server Uptime: " .. formatTime(workspace.ServerTime.Value)
-			sessionHoneyLabel.Text = "Session Honey: " .. formatNumber(P)
-			honeyPerHourLabel.Text = "Honey per Hour: " .. formatNumber(H)
-		end
-	end)
-
-	controls["Stop Everything"] = Home.AddSwitch("Stop Everything", function(stop)
-		if stop then
-			state.stop = true
-			state.break1 = true
-			if state.gliderNav and state.gliderNav.setGliderState then
-				pcall(state.gliderNav.setGliderState, false)
-			end
-			if threads:Get("Autofarm") then
-				threads:Cancel("Autofarm")
-			end
-			stopMovement()
-			if logger and logger.clearNav then
-				logger.clearNav()
-			end
-			if logger and logger.hudPush then
-				logger.hudPush("Info", "Stopped everything")
-			end
-		else
-			for _, amuletName in ipairs({ "Moon Amulet", "Star Amulet", "Mutations", "Royal Jelly", "Gifted Basic", "Hive Leveler", "Hive Combos" }) do
-				if not threads:Get("Auto " .. amuletName) then
-					continue
-				end
-				ui.Notify("Warning", "Auto " .. amuletName .. " is still running")
-				controls["Stop Everything"].Set(true)
-				return
-			end
-
-			state.stop = nil
-			state.break1 = nil
-			if cfg.autofarm.enabled and not threads:Get("Autofarm") then
-				threads:Add("Autofarm", autofarmLoop)
-			end
-			if logger and logger.hudPush then
-				logger.hudPush("Info", "Resumed")
-			end
-		end
-
-		if state.refreshRunStopButton then
-			state.refreshRunStopButton(true)
-		end
-	end)
-
-	Home.Toggle(true)
-end
+	-- @include src/ui/home_overview.lua
 
 logger.log("Started")
 
@@ -20087,7 +20215,7 @@ discord.updateKey(n)
 					logger.toggle(n)
 				end, "misc", "console")
 
-				Debug.AddSwitch("Show Activity HUD", function(n)
+				controls["Show Activity HUD"] = Debug.AddSwitch("Show Activity HUD", function(n)
 					if logger.toggleHud then
 						logger.toggleHud(n)
 					end

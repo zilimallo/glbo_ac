@@ -432,6 +432,11 @@
 
 		-- headline: what it's doing; detail: the small line under it; progress: 0..1 for the bar
 		SH.setStatus = function(headline, detail, progress)
+			if logger and logger.setTask and type(headline) == "string" and headline ~= "" and headline ~= "Hopping stopped" then
+				logger.setTask("Hop", headline)
+			elseif logger and logger.clearTask then
+				logger.clearTask("Hop")
+			end
 			pcall(function()
 				local _, parts = SH.getNotice()
 
@@ -444,6 +449,9 @@
 		end
 
 		SH.destroyNotice = function()
+			if logger and logger.clearTask then
+				logger.clearTask("Hop")
+			end
 			if SH.gui then
 				pcall(function()
 					SH.gui:Destroy()

@@ -374,6 +374,7 @@
 				end
 			else
 				reportStatus(3, "Ant Field")
+				if logger.setTask then logger.setTask("Toy", "Ant Challenge") end
 				logger.log("Doing Ant Challenge")
 
 				if not (not cfg.combat.demonmask or not cfg.combat.dmwhitelist or not cfg.combat.dmwhitelist["Ant Challenge"]) then
@@ -919,6 +920,7 @@ if BlenderCommand then
 				end
 
 				reportStatus(3)
+				if logger.setTask then logger.setTask("Toy", tostring(name)) end
 				logger.log("Doing", name)
 
 				if name == "Glue Dispenser" then
@@ -1360,6 +1362,7 @@ if BlenderCommand then
 					end
 
 					reportStatus(3)
+					if logger.setTask then logger.setTask("Toy", tostring(name)) end
 					logger.log("Doing", name)
 
 					if name == "Glue Dispenser" then

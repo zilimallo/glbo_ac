@@ -9,6 +9,7 @@
 
 		local function harvestPlanter(planterData)
 			reportStatus(3)
+			if logger.setTask then logger.setTask("Planter", "Harvest " .. tostring(planterData.name) .. " @ " .. tostring(planterData.field)) end
 			logger.log("Harvesting", planterData.name, "in", planterData.field)
 			setField(planterData.field)
 			goToField()
@@ -62,6 +63,7 @@
 
 			if ok then
 				reportStatus(3)
+				if logger.setTask then logger.setTask("Planter", "Plant " .. tostring(planterName) .. " @ " .. tostring(fieldName)) end
 				logger.log("Planting", planterName, "in", fieldName, suffix and "(" .. suffix .. ")" or "")
 				setField(fieldName)
 				goToField()

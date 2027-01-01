@@ -90,6 +90,7 @@
 			end
 
 			b26.currentRunKind = anom.kind
+			if logger.setTask then logger.setTask("Anomaly", tostring(anom.kind) .. " @ " .. tostring(anom.field)) end
 			logger.log(string.format("Anomaly: Joining %s (%s)", tostring(anom.field), tostring(anom.kind)))
 			local lastDodge = 0
 			local bambooClimbMem = {}
@@ -340,6 +341,7 @@
 			if not okRun and errRun ~= "return" then
 				logger.warn("Anomaly handler:", errRun)
 			end
+			if logger.clearTask then logger.clearTask("Anomaly") end
 			logger.log("Anomaly: Finished / returned to normal tasks.")
 		end
 	end

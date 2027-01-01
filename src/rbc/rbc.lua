@@ -118,6 +118,7 @@
 				end
 
 				local now = os.clock()
+				if logger.setTask then logger.setTask("RBC", (cogType == "goldcogs" and "Gold Cogmowers @ " or "Cogmowers @ ") .. cogField.Name) end
 				setField(cogField.Name)
 				reportStatus(3)
 
@@ -1074,6 +1075,7 @@
 								end
 
 								reportStatus(1, v140.Field)
+								if logger.setTask then logger.setTask("RBC", "Farm @ " .. tostring(v140.Field)) end
 								setField(v140.Field)
 								goToField()
 
@@ -1561,6 +1563,7 @@
 			local now = os.clock()
 			local field = partyMob.field
 			local name = partyMob.name
+			if logger.setTask then logger.setTask("Event", "Robo Party · " .. tostring(partyMob.name) .. " @ " .. tostring(field)) end
 			logger.log("Robo Party: Killing", partyMob.name, "in", field)
 			reportStatus(3)
 			setField(field)
@@ -1577,7 +1580,8 @@
 				partyMob = findPartyMob(field)
 
 				if not (not partyMob or partyMob.name == name) then
-					logger.log("Robo Party: Killing", partyMob.name, "in", field)
+					if logger.setTask then logger.setTask("Event", "Robo Party · " .. tostring(partyMob.name) .. " @ " .. tostring(field)) end
+			logger.log("Robo Party: Killing", partyMob.name, "in", field)
 					name = partyMob.name
 				end
 

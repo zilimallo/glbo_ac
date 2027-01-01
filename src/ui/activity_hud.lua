@@ -4,8 +4,8 @@
 			ScreenGui.ActivityHud:Destroy()
 		end
 
-		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 320, 396)
-		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 120, 240, 316)
+		local HUD_W = math.clamp(ScreenGui.AbsoluteSize.X - 24, 330, 404)
+		local HUD_H = math.clamp(ScreenGui.AbsoluteSize.Y - 110, 260, 338)
 		local HUD_COLLAPSED_H = 23
 		local hudCollapsed = true
 		local hudHistory = {}
@@ -161,6 +161,7 @@
 				{ key = "Action",    label = "Bar: Current Action",                  def = true,  row = 1 },
 				{ key = "Bag",       label = "Bar: Bag %",                           def = true,  row = 1 },
 				{ key = "XYZ",       label = "Bar: Coords XYZ",                      def = true,  row = 1 },
+				{ key = "Task",      label = "Bar: Current Task",                    def = true,  row = 2 },
 				{ key = "PrioToken", label = "Bar: Priority Token",                  def = true,  row = 2 },
 				{ key = "Quest",     label = "Bar: Active Quest",                    def = true,  row = 2 },
 				{ key = "Field",     label = "Bar: Field Name",                      def = false, row = 2 },
@@ -188,7 +189,7 @@
 				return false
 			end
 			o.getCollapsedW = function()
-				return math.clamp(ScreenGui.AbsoluteSize.X - 36, 255, 328)
+				return math.clamp(ScreenGui.AbsoluteSize.X - 36, 265, 356)
 			end
 			o.getCollapsedH = function()
 				return o.hasRow2() and 37 or 23
@@ -332,14 +333,14 @@
 				hudBgImg.Visible = (o.hasBgImage == true) and not isCollapsed
 			end
 
-			-- Compact flat 3-line Debug Summary box (56px total — leaves max vertical space for debug logs/telemetry)
+			-- Compact 4-line Debug Summary box (74px total: Current Task + Live Action + Prio/Quest + Metrics)
 			local wrap = Instance.new("Frame")
 			wrap.Name = "DebugSummary"
 			wrap.BackgroundColor3 = Color3.fromRGB(27, 31, 38)
 			wrap.BackgroundTransparency = 0.08
 			wrap.BorderSizePixel = 0
 			wrap.Position = UDim2.new(0, 0, 0, 0)
-			wrap.Size = UDim2.new(1, 0, 0, 56)
+			wrap.Size = UDim2.new(1, 0, 0, 74)
 			wrap.ZIndex = 22
 			wrap.Parent = hudBody
 			local wc = Instance.new("UICorner")
@@ -351,6 +352,52 @@
 			ws.Thickness = 1
 			ws.Parent = wrap
 			o.container = wrap
+
+			local taskPill = Instance.new("TextLabel")
+			taskPill.Name = "TaskPill"
+			taskPill.BackgroundColor3 = Color3.fromRGB(38, 43, 52)
+			taskPill.BorderSizePixel = 0
+			taskPill.Font = Enum.Font.GothamBold
+			taskPill.Text = "IDLE"
+			taskPill.TextColor3 = Color3.fromRGB(168, 178, 192)
+			taskPill.TextSize = 9
+			taskPill.Position = UDim2.new(0, 7, 0, 4)
+			taskPill.Size = UDim2.new(0, 54, 0, 15)
+			taskPill.ZIndex = 23
+			taskPill.Parent = wrap
+			local tpCorner = Instance.new("UICorner")
+			tpCorner.CornerRadius = UDim.new(0, 4)
+			tpCorner.Parent = taskPill
+			o.taskPill = taskPill
+
+			local taskDetail = Instance.new("TextLabel")
+			taskDetail.Name = "TaskDetail"
+			taskDetail.BackgroundTransparency = 1
+			taskDetail.Font = Enum.Font.GothamSemibold
+			taskDetail.Text = "Idle"
+			taskDetail.TextColor3 = Color3.fromRGB(228, 235, 244)
+			taskDetail.TextSize = 11
+			taskDetail.TextXAlignment = Enum.TextXAlignment.Left
+			taskDetail.TextTruncate = Enum.TextTruncate.AtEnd
+			taskDetail.Position = UDim2.new(0, 66, 0, 3)
+			taskDetail.Size = UDim2.new(1, -166, 0, 16)
+			taskDetail.ZIndex = 23
+			taskDetail.Parent = wrap
+			o.taskDetail = taskDetail
+
+			local taskElapsed = Instance.new("TextLabel")
+			taskElapsed.Name = "TaskElapsed"
+			taskElapsed.BackgroundTransparency = 1
+			taskElapsed.Font = Enum.Font.GothamMedium
+			taskElapsed.Text = ""
+			taskElapsed.TextColor3 = Color3.fromRGB(152, 166, 184)
+			taskElapsed.TextSize = 9
+			taskElapsed.TextXAlignment = Enum.TextXAlignment.Right
+			taskElapsed.Position = UDim2.new(1, -98, 0, 4)
+			taskElapsed.Size = UDim2.new(0, 38, 0, 15)
+			taskElapsed.ZIndex = 23
+			taskElapsed.Parent = wrap
+			o.taskElapsed = taskElapsed
 
 			local function makeSumLine(y, h, font, sz, col, rightMargin)
 				local l = Instance.new("TextLabel")
@@ -368,9 +415,9 @@
 				return l
 			end
 
-			o.line1 = makeSumLine(3, 16, Enum.Font.GothamSemibold, 11, Color3.fromRGB(224, 232, 242), 54)
-			o.line2 = makeSumLine(20, 16, Enum.Font.GothamMedium, 10, Color3.fromRGB(160, 204, 186), 0)
-			o.line3 = makeSumLine(37, 15, Enum.Font.Gotham, 10, Color3.fromRGB(164, 178, 196), 0)
+			o.line1 = makeSumLine(21, 16, Enum.Font.GothamMedium, 10, Color3.fromRGB(204, 216, 230), 0)
+			o.line2 = makeSumLine(38, 16, Enum.Font.GothamMedium, 10, Color3.fromRGB(160, 204, 186), 0)
+			o.line3 = makeSumLine(55, 15, Enum.Font.Gotham, 10, Color3.fromRGB(164, 178, 196), 0)
 
 			local stateBadge = Instance.new("TextLabel")
 			stateBadge.BackgroundColor3 = Color3.fromRGB(34, 52, 45)
@@ -456,7 +503,9 @@
 
 		local actionLbl = makeHudLine(0, 16, Enum.Font.GothamSemibold, 12, Color3.fromRGB(178, 208, 232), "Now: Idle")
 		local metaLbl = makeHudLine(38, 15, Enum.Font.Gotham, 11, Color3.fromRGB(164, 174, 188), "Field: - | Move: - | Bag: 0% | XYZ: -")
-		local tasksLbl = makeHudLine(55, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Active: Idle")
+		local currentTaskLbl = makeHudLine(55, 15, Enum.Font.GothamMedium, 11, Color3.fromRGB(174, 212, 196), "Task: Idle")
+		local recentTaskLbl = makeHudLine(55, 15, Enum.Font.Gotham, 10, Color3.fromRGB(152, 168, 184), "Recent: -")
+		local tasksLbl = makeHudLine(55, 15, Enum.Font.Gotham, 11, Color3.fromRGB(152, 184, 166), "Threads: -")
 
 		local diagLines = {}
 		for i=1,7 do
@@ -581,6 +630,8 @@
 		row("Activity",actionLbl)
 		row("Movement",motionLbl)
 		row("Field & bag",metaLbl)
+		row("Tasks",currentTaskLbl)
+		row("Tasks",recentTaskLbl)
 		row("Tasks",tasksLbl)
 		for i,label in ipairs(diagLines) do row(i<=4 and "Token decisions" or "Star Saw",label) end
 		local syncLine=makeHudLine(0,16,Enum.Font.Gotham,11,Color3.fromRGB(255,211,127),"")
@@ -612,6 +663,8 @@
 			pane.BackgroundTransparency=1
 			pane.BorderSizePixel=0
 			pane.ScrollBarThickness=4
+			pane.ScrollBarImageTransparency=0.55
+			pane.ScrollBarImageColor3=Color3.fromRGB(148,158,174)
 			pane.CanvasSize=UDim2.new()
 			pane.AutomaticCanvasSize=Enum.AutomaticSize.Y
 			pane.ScrollingDirection=Enum.ScrollingDirection.Y
@@ -624,8 +677,8 @@
 			return pane
 		end
 		local view,settings=scroll(),scroll()
-		view.Position=UDim2.new(0,0,0,60)
-		view.Size=UDim2.new(1,0,1,-104)
+		view.Position=UDim2.new(0,0,0,78)
+		view.Size=UDim2.new(1,0,1,-122)
 		settings.Position=UDim2.new(0,0,0,0)
 		settings.Size=UDim2.new(1,0,1,-44)
 		settings.Visible=false
@@ -649,10 +702,16 @@
 		uiCards.recBtnRef = recBtn
 		uiCards.editBtnRef = edit
 		uiCards.isRecActive = function() return rec.active end
-		if uiLook and uiLook.listeners then
-			table.insert(uiLook.listeners, uiCards.applyAppearance)
+		if uiLook and uiLook.bind then
+			uiLook.bind(hudFrame, function()
+				uiCards.applyAppearance(cfg and cfg.look or {})
+			end)
+		else
+			if uiLook and uiLook.listeners then
+				table.insert(uiLook.listeners, uiCards.applyAppearance)
+			end
+			uiCards.applyAppearance(cfg and cfg.look or {})
 		end
-		uiCards.applyAppearance(cfg and cfg.look or {})
 		applyHudSize(true)
 		fileLbl.Position=UDim2.new(0,0,1,-41)
 		fileLbl.Size=UDim2.new(1,0,0,15)
@@ -1714,6 +1773,138 @@
 			activity.label, activity.expires, activity.target = label, now + (ttl or 1), target
 		end
 		logger.setAction = logger.observe
+		local TASK_PALETTE = {
+			Farm    = { bg = Color3.fromRGB(30, 50, 40), fg = Color3.fromRGB(146, 206, 170), tag = "FARM" },
+			Convert = { bg = Color3.fromRGB(54, 46, 30), fg = Color3.fromRGB(224, 194, 126), tag = "CONVERT" },
+			Planter = { bg = Color3.fromRGB(32, 46, 62), fg = Color3.fromRGB(146, 192, 228), tag = "PLANTER" },
+			Toy     = { bg = Color3.fromRGB(32, 46, 62), fg = Color3.fromRGB(146, 192, 228), tag = "TOY" },
+			Boss    = { bg = Color3.fromRGB(58, 36, 40), fg = Color3.fromRGB(224, 148, 152), tag = "BOSS" },
+			Mob     = { bg = Color3.fromRGB(58, 36, 40), fg = Color3.fromRGB(224, 148, 152), tag = "MOB" },
+			Event   = { bg = Color3.fromRGB(32, 52, 54), fg = Color3.fromRGB(138, 202, 206), tag = "EVENT" },
+			Anomaly = { bg = Color3.fromRGB(32, 52, 54), fg = Color3.fromRGB(138, 202, 206), tag = "ANOMALY" },
+			Quest   = { bg = Color3.fromRGB(44, 38, 60), fg = Color3.fromRGB(186, 168, 228), tag = "QUEST" },
+			RBC     = { bg = Color3.fromRGB(44, 38, 60), fg = Color3.fromRGB(186, 168, 228), tag = "RBC" },
+			Hive    = { bg = Color3.fromRGB(48, 42, 56), fg = Color3.fromRGB(194, 178, 218), tag = "HIVE" },
+			Hop     = { bg = Color3.fromRGB(48, 42, 56), fg = Color3.fromRGB(194, 178, 218), tag = "HOP" },
+			Paused  = { bg = Color3.fromRGB(42, 46, 54), fg = Color3.fromRGB(172, 180, 194), tag = "PAUSED" },
+			Idle    = { bg = Color3.fromRGB(38, 43, 52), fg = Color3.fromRGB(164, 174, 190), tag = "IDLE" },
+		}
+		local taskRecent = {}
+		local function fmtTaskDur(sec)
+			sec = math.max(0, math.floor(sec or 0))
+			if sec >= 3600 then
+				return string.format("%dh%02dm", math.floor(sec / 3600), math.floor(sec / 60) % 60)
+			elseif sec >= 60 then
+				return string.format("%dm%02ds", math.floor(sec / 60), sec % 60)
+			end
+			return string.format("%ds", sec)
+		end
+		local function pushRecentTask(prev, now)
+			if not prev or not prev.kind or prev.kind == "Idle" or prev.kind == "Paused" then
+				return
+			end
+			local dur = math.max(0, math.floor((now - (prev.started or now))))
+			local label = prev.detail and prev.detail ~= "" and (prev.kind .. " - " .. prev.detail) or prev.kind
+			if dur >= 1 then
+				label ..= " (" .. fmtTaskDur(dur) .. ")"
+			end
+			table.insert(taskRecent, 1, label)
+			while #taskRecent > 3 do
+				table.remove(taskRecent)
+			end
+		end
+
+		logger.setTask = function(kind, detail)
+			local now = os.clock()
+			local k = tostring(kind or "Idle")
+			local d = detail and tostring(detail) or ""
+			local cur = state and state.currentTask
+			if cur and cur.kind == k and cur.detail == d then
+				cur.updated = now
+				return
+			end
+			if cur then
+				pushRecentTask(cur, now)
+			end
+			if state then
+				state.currentTask = { kind = k, detail = d, started = now, updated = now }
+			end
+			appendEvent("TASK", d ~= "" and (k .. " | " .. d) or k)
+		end
+
+		logger.clearTask = function(kind)
+			local cur = state and state.currentTask
+			if not cur then
+				return
+			end
+			if kind and cur.kind ~= kind then
+				return
+			end
+			pushRecentTask(cur, os.clock())
+			state.currentTask = nil
+		end
+
+		logger.getRecentTasks = function()
+			return taskRecent
+		end
+
+		local HIVE_AUTO_THREADS = {
+			"Auto Star Amulet", "Auto Moon Amulet", "Auto Royal Jelly",
+			"Auto Gifted Basic", "Auto Mutations", "Auto Hive Leveler", "Auto Hive Combos",
+		}
+		logger.getTask = function(now)
+			now = now or os.clock()
+			local kind, detail, started = "Idle", "Autofarm off", nil
+			if state and state.stop then
+				kind, detail = "Paused", "Stop Everything"
+			elseif state and state.currentTask and state.currentTask.kind then
+				local ct = state.currentTask
+				local farmRunning = (cfg and cfg.autofarm and cfg.autofarm.enabled) or (threads and threads:Get("Autofarm") ~= nil)
+				if farmRunning or ct.kind == "Hive" or ct.kind == "Hop" or (now - (ct.updated or ct.started or now)) <= 12 then
+					kind, detail, started = ct.kind, ct.detail or "", ct.started
+				end
+			end
+			if kind == "Idle" then
+				if threads then
+					for _, tn in ipairs(HIVE_AUTO_THREADS) do
+						local co = threads:Get(tn)
+						if co and coroutine.status(co) ~= "dead" then
+							kind, detail = "Hive", tn
+							break
+						end
+					end
+				end
+			end
+			if kind == "Idle" and threads and threads:Get("ServerHop") and not (state and state.stop) then
+				kind, detail = "Hop", "Server Hopping"
+			end
+			if kind == "Idle" and not (state and state.stop) and ((cfg and cfg.autofarm and cfg.autofarm.enabled) or (threads and threads:Get("Autofarm") ~= nil)) then
+				if hudMode == "Converting at Hive" then
+					kind, detail = "Convert", "Hive"
+				elseif currentFieldName and currentFieldName ~= "" then
+					kind, detail = "Farm", currentFieldName
+				else
+					kind, detail = "Farm", "Preparing..."
+				end
+			end
+			local pal = TASK_PALETTE[kind] or TASK_PALETTE.Idle
+			local elapsed = started and math.max(0, now - started) or 0
+			local shortDetail = detail ~= "" and string.gsub(string.gsub(string.gsub(detail, " Field", ""), " Patch", ""), " Forest", "") or ""
+			local compact = shortDetail ~= "" and (kind .. " · " .. shortDetail) or kind
+			if started and elapsed >= 1 then
+				compact ..= " (" .. fmtTaskDur(elapsed) .. ")"
+			end
+			return {
+				kind = kind,
+				tag = pal.tag,
+				detail = detail ~= "" and detail or kind,
+				compact = compact,
+				elapsedText = started and fmtTaskDur(elapsed) or "",
+				bg = pal.bg,
+				fg = pal.fg,
+			}
+		end
+
 		logger.setHudMode = function(modeText)
 			hudMode = modeText or ""
 			activity.modeUntil = os.clock() + 300
@@ -1965,6 +2156,7 @@
 			end
 			local meta = string.format("%s  |  Bag %s  |  XYZ %s",motion.field,bag,xyz)
 			local metrics = string.format("%d FPS  |  %.1f st/s  |  Still %.1fs  |  Stalls %d",motion.fps,motion.speed,motion.idle,motion.stalls)
+			local liveTask = logger.getTask(now)
 			if now-motion.lastStats >= 0.5 then
 				local names = {}
 				for k,co in pairs(threads.list) do
@@ -1973,13 +2165,18 @@
 					end
 				end
 				table.sort(names)
-				tasksLbl.Text = "Active  " .. (#names>0 and table.concat(names,", ") or "-")
+				currentTaskLbl.Text = "Task  " .. liveTask.compact
+				recentTaskLbl.Text = "Recent  " .. (#taskRecent > 0 and table.concat(taskRecent, "  >  ") or "-")
+				tasksLbl.Text = "Threads  " .. (#names>0 and table.concat(names,", ") or "-")
 				local fields={}
 				if enabled("Activity") then table.insert(fields,action) end
 				if enabled("Movement") then table.insert(fields,metrics) end
 				if enabled("Field & bag") then table.insert(fields,meta) end
 				if enabled("Token decisions") then table.insert(fields,readTrace(now)) end
-				if enabled("Tasks") then table.insert(fields,tasksLbl.Text) end
+				if enabled("Tasks") then
+					table.insert(fields,currentTaskLbl.Text)
+					table.insert(fields,tasksLbl.Text)
+				end
 				if enabled("Star Saw") then
 					safeSampleSaw(now)
 					local v=tokenSys and tokenSys.sawState
@@ -2014,6 +2211,9 @@
 					-- Collapsed bar Row 2 (customizable secondary debug strip; skips empty "-" entries)
 					if uiCards.hasRow2() then
 						local r2 = {}
+						if uiCards.barEnabled("Task") then
+							table.insert(r2, "Task: " .. liveTask.compact)
+						end
 						if uiCards.barEnabled("PrioToken") and prioText ~= "-" then
 							table.insert(r2, "Prio: " .. prioText)
 						end
@@ -2036,7 +2236,7 @@
 								table.insert(r2, "+" .. formatNumber(math.max(0, honeyObj.Value - state.honeyatstart) / upSec * 3600) .. "/h")
 							end
 						end
-						uiCards.subBar.Text = #r2 > 0 and table.concat(r2, " | ") or "Prio: - | Q: -"
+						uiCards.subBar.Text = #r2 > 0 and table.concat(r2, " | ") or "Task: Idle"
 					end
 				else
 					hudTitle.Text = uiCards.getExpandedTitle()
@@ -2066,6 +2266,11 @@
 					uiCards.stateBadge.TextColor3 = Color3.fromRGB(164, 174, 190)
 				end
 
+				uiCards.taskPill.Text = liveTask.tag
+				uiCards.taskPill.BackgroundColor3 = liveTask.bg
+				uiCards.taskPill.TextColor3 = liveTask.fg
+				uiCards.taskDetail.Text = liveTask.detail
+				uiCards.taskElapsed.Text = liveTask.elapsedText
 				uiCards.line1.Text = "[" .. moveState .. "]  " .. hudAction
 				uiCards.line2.Text = "Prio: " .. prioText .. "   |   Q: " .. questText
 				local bagDetail = (pol and cap and cap.Value > 0) and (formatNumber(pol.Value) .. "/" .. formatNumber(cap.Value) .. " " .. bag) or bag

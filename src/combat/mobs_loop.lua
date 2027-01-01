@@ -42,6 +42,7 @@
 						end
 					end
 
+					if logger.setTask then logger.setTask("Boss", "King Beetle") end
 					logger.log("Killing King Beetle")
 					goTo(Vector3.new(182, 9, 150), "King Beetle")
 					local now, v131 = os.clock()
@@ -215,6 +216,7 @@
 					end
 
 					reportStatus(3)
+					if logger.setTask then logger.setTask("Boss", "Tunnel Bear") end
 					logger.log("Killing Tunnel Bear")
 					local vector2 = Vector3.new(403, 7, -37)
 					goTo(vector2, "Tunnel Bear")
@@ -362,6 +364,7 @@
 						end
 					end
 
+					if logger.setTask then logger.setTask("Boss", "Coconut Crab") end
 					logger.log("Killing Coconut Crab")
 					setField("Coconut Field")
 
@@ -666,6 +669,7 @@
 					end
 
 					reportStatus(3)
+					if logger.setTask then logger.setTask("Boss", "Snowbear") end
 					logger.log("Killing Snowbear")
 					local stats = discord.stats
 					stats["Total Boss Kills"] = stats["Total Boss Kills"] + 1
@@ -1010,6 +1014,7 @@
 							end
 
 							reportStatus(3)
+							if logger.setTask then logger.setTask("Mob", (v131 == "giftedvicious" and "Gifted Vicious" or "Vicious") .. " @ " .. field.Name) end
 							setField(field.Name)
 							logger.log((v131 == "giftedvicious" and "Gifted " or "") .. "Vicious Bee (lvl", v132 .. "): Found in", field.Name)
 							goToField()
@@ -1096,6 +1101,7 @@
 						tracked.windy[k] = nil
 					elseif not (not availableFields[field2.Name] or not ((field2.Name ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) and v130(field2, k.Position))) then
 						reportStatus(3)
+						if logger.setTask then logger.setTask("Mob", "Windy Bee @ " .. field2.Name) end
 						logger.log("Windy Bee: Found in", field2.Name)
 						setField(field2.Name)
 						goToField()
