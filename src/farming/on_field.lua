@@ -41,9 +41,17 @@
 			local flameOverride = nil
 			local autofarm = cfg.autofarm
 			local checkSmileyFirst = autofarm.smileyadaptive and not (opts.combo or opts.loot or opts.ignorefield or opts.range or opts.rbc or opts.avoid or opts.petals or opts.nowait)
-			if checkSmileyFirst and (autofarm.farmdupedtokens or opts.dupedtokensquest) then
-				local smiley = tokenSys.pickSmiley(opts)
-				if smiley then return "Duped Smiley", smiley end
+			if checkSmileyFirst then
+				local dSmiley, dSlack = nil, nil
+				if autofarm.farmdupedtokens or opts.dupedtokensquest then
+					dSmiley, dSlack = tokenSys.pickSmiley(opts)
+				end
+				local cSmiley, cSlack = tokenSys.pickCollectibleSmiley(opts)
+				if dSmiley and (not cSmiley or (dSlack or math.huge) <= (cSlack or math.huge)) then
+					return "Duped Smiley", dSmiley
+				elseif cSmiley then
+					return "Token", cSmiley
+				end
 			end
 
 			if not (not autofarm.autoxflame or not (not opts.rbc and not opts.nowait and not opts.avoid and not opts.petals and not opts.dupedtokens and not opts.ignorefield and not opts.range and not opts.origin)) then
@@ -5032,12 +5040,20 @@
 		function tokenSys.approachMark(obj, precise, deadline)
 			local started = os.clock()
 			local best, progress, sent, goal = math.huge, started, -math.huge, nil
+			local lastSmileyCheck = started
 			local reason, d = nil, -1
 			tokenSys.actionId = (tokenSys.actionId or 0) + 1
 			local label = (precise and "Precise" or "Petal") .. " / Approach #" .. tokenSys.actionId
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
+				if now - lastSmileyCheck >= 0.14 then
+					lastSmileyCheck = now
+					if tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley() then
+						reason = "smiley-urgent"
+						break
+					end
+				end
 				if precise then
 					if tracked.precise2[obj.ID] ~= obj then reason = "expired" break end
 					if not tokenSys.needsPrecise() then reason = "conversion-off" break end
@@ -5125,10 +5141,13 @@
 					break
 				end
 
-				-- Let urgent Token Links or Quest Priority Tokens interrupt low-tier field objects (Bubble/Flame/Fuzz/Leaf)
-				if canInterrupt and (nowC - lastUrgentCheck >= 0.14) then
+				-- Let urgent expiring Smiley interrupt non-critical field objects immediately
+				if not longTimeout and (nowC - lastUrgentCheck >= 0.14) then
 					lastUrgentCheck = nowC
-					if tokenSys and tokenSys.hasUrgentLinkOrQuest and tokenSys.hasUrgentLinkOrQuest(opts) then
+					if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(opts) then
+						return false
+					end
+					if canInterrupt and tokenSys and tokenSys.hasUrgentLinkOrQuest and tokenSys.hasUrgentLinkOrQuest(opts) then
 						return false
 					end
 				end
@@ -5459,6 +5478,9 @@
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
+						if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+							return false
+						end
 						RunService.Heartbeat:Wait()
 					end
 
@@ -5493,6 +5515,9 @@
 			end
 
 			while not (not v132.v.Parent or not (os.clock() - now2 < 4)) do
+				if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+					return false
+				end
 				RunService.Heartbeat:Wait()
 			end
 		end
@@ -5590,6 +5615,9 @@
 						local started = os.clock()
 						while tracked and tracked.precise2[mark.ID] == mark and os.clock() < deadline and tokenSys.needsPrecise()
 							and distanceTo(mark.Position,true) <= 6 do
+							if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+								return false
+							end
 							logger.observe(label,0.5,mark.Position)
 							RunService.Heartbeat:Wait()
 						end
@@ -5640,9 +5668,11 @@
 		end
 
 		local function walkOnto(targetObject, trackedKey)
+			local lastMove = 0
 			if distanceTo(targetObject.Position, true) > 4 then
 				getHumanoid():MoveTo(targetObject.Position)
 				logger.moveSource("Dupe", targetObject.Position)
+				lastMove = os.clock()
 			end
 
 			local now = os.clock()
@@ -5652,8 +5682,15 @@
 				if not RunService.Heartbeat:Wait() then
 					return
 				else
-					if os.clock() - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
+					local tNow = os.clock()
+					if tNow - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
 						break
+					end
+
+					if tNow - lastMove >= 0.25 and distanceTo(targetObject.Position, true) > 4 then
+						getHumanoid():MoveTo(targetObject.Position)
+						logger.moveSource("Dupe", targetObject.Position)
+						lastMove = tNow
 					end
 
 					logger.dupePhase(kind, targetObject)
@@ -5661,7 +5698,7 @@
 						continue
 					end
 					local chargeStart = targetObject.ChargeStart
-					if os.clock() - chargeStart > 1 then
+					if tNow - chargeStart > 1 then
 						break
 					end
 				end
@@ -5669,6 +5706,9 @@
 
 			logger.endAction(kind .. " / ")
 			tracked[trackedKey][targetObject] = nil
+			if tracked.dupeddeadlines then
+				tracked.dupeddeadlines[targetObject] = nil
+			end
 			return true
 		end
 

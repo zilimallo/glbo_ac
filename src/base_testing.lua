@@ -6101,6 +6101,7 @@ do
 		dupedbear = {},
 		dupedsmiley = {},
 		dupedtokens = {},
+		dupeddeadlines = {},
 		fireflies = {},
 		flames = {},
 		fuzzbombs = {},
@@ -6663,6 +6664,9 @@ do
 				connections:Cancel("dupedtokens2")
 			end
 		else
+			if tokenFilter and tokenFilter.InstallDupedHook then
+				tokenFilter:InstallDupedHook()
+			end
 			local DupedTokens = workspace.Camera:FindFirstChild("DupedTokens")
 			if not DupedTokens then
 				return
@@ -6680,6 +6684,9 @@ do
 						tracked.dupedtokens[child] = { decal = FrontDecal, time = os.clock() }
 					else
 						tracked.dupedsmiley[child] = os.clock()
+						if tokenFilter and tokenFilter.MatchDupedDeadline then
+							tokenFilter:MatchDupedDeadline(child)
+						end
 					end
 				else
 					tracked.dupedbear[child] = os.clock()
@@ -6692,6 +6699,9 @@ do
 				tracked.dupedbear[child] = nil
 				tracked.dupedsmiley[child] = nil
 				tracked.dupedtokens[child] = nil
+				if tracked.dupeddeadlines then
+					tracked.dupeddeadlines[child] = nil
+				end
 			end))
 
 			for _, child in ipairs(DupedTokens:GetChildren()) do
@@ -9526,6 +9536,128 @@ do
 				task.wait(distance > 200 and 0.3 or 0.1)
 				state.fasttween = nil
 			end)
+		end,
+		dupedDeadlines = {},
+		RecordDupedDeadline = function(owner, tokenData)
+			if not tokenData or type(tokenData.EndTime) ~= "number" or not tokenData.Pos then
+				return
+			end
+			local now = os.clock()
+			local pos = tokenData.Pos
+			if tracked and tracked.dupedsmiley and tracked.dupeddeadlines then
+				local bestChild, bestDistSq = nil, 144
+				for k in pairs(tracked.dupedsmiley) do
+					if typeof(k) == "Instance" and k.Parent and not tracked.dupeddeadlines[k] then
+						local p = k.Position
+						local dx, dz = p.X - pos.X, p.Z - pos.Z
+						local dSq = dx * dx + dz * dz
+						if dSq < bestDistSq then
+							bestChild, bestDistSq = k, dSq
+						end
+					end
+				end
+				if bestChild then
+					tracked.dupeddeadlines[bestChild] = tokenData.EndTime
+					return
+				end
+			end
+			local list = owner.dupedDeadlines
+			for i = #list, 1, -1 do
+				if now - list[i].addedAt > 5 then
+					table.remove(list, i)
+				end
+			end
+			table.insert(list, { pos = pos, endTime = tokenData.EndTime, addedAt = now })
+		end,
+		MatchDupedDeadline = function(owner, child)
+			if not child or typeof(child) ~= "Instance" or not tracked or not tracked.dupeddeadlines then
+				return nil
+			end
+			if tracked.dupeddeadlines[child] then
+				return tracked.dupeddeadlines[child]
+			end
+			local ok, cPos = pcall(function() return child.Position end)
+			if not ok or not cPos then
+				return nil
+			end
+			local now = os.clock()
+			local list = owner.dupedDeadlines
+			local bestIdx, bestDistSq = nil, 196
+			for i = #list, 1, -1 do
+				local rec = list[i]
+				if now - rec.addedAt > 5 then
+					table.remove(list, i)
+				else
+					local dx, dz = rec.pos.X - cPos.X, rec.pos.Z - cPos.Z
+					local dSq = dx * dx + dz * dz
+					if dSq < bestDistSq then
+						bestIdx, bestDistSq = i, dSq
+					end
+				end
+			end
+			if bestIdx then
+				local rec = table.remove(list, bestIdx)
+				tracked.dupeddeadlines[child] = rec.endTime
+				return rec.endTime
+			end
+			return nil
+		end,
+		InstallDupedHook = function(owner)
+			if owner.dupedHookInstalled then
+				return true
+			end
+			if not (hookfunction and isfunctionhooked) then
+				return false, "hookfunction unavailable"
+			end
+			local ok, err = pcall(function()
+				local y = require(ReplicatedStorage.DupedTokensAnimator)
+				if not isfunctionhooked(y.Spawn) then
+					local origSpawn
+					origSpawn = hookfunction(y.Spawn, function(H)
+						if not H or not tracked then
+							return origSpawn(H)
+						end
+						if cfg and cfg.antilag and cfg.antilag.dupedtokens then
+							tokenFilter:DupedTokenSpawn(H)
+							return
+						end
+						if type(H.EndTime) == "number" and H.Pos then
+							tokenFilter:RecordDupedDeadline(H)
+						end
+						return origSpawn(H)
+					end)
+					tokenFilter.list[y.Spawn] = true
+
+					local origDestroy
+					origDestroy = hookfunction(y.Destroy, function(H, Z)
+						if not H or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origDestroy(H, Z)
+						end
+						tokenFilter.DupedTokenDestroy(H)
+					end)
+					tokenFilter.list[y.Destroy] = true
+
+					local origCharge
+					origCharge = hookfunction(y.Charge, function(H)
+						if not H or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origCharge(H)
+						end
+						tokenFilter.DupedTokenCharge(H)
+					end)
+					tokenFilter.list[y.Charge] = true
+
+					local origUncharge
+					origUncharge = hookfunction(y.Uncharge, function(O)
+						if not O or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origUncharge(O)
+						end
+						tokenFilter.DupedTokenUncharge(O)
+					end)
+					tokenFilter.list[y.Uncharge] = true
+				end
+				owner.dupedHookInstalled = true
+			end)
+			return ok, err
 		end,
 		DupedTokenSpawn = function(owner, tokenData)
 			local tokenEntry = { Name = true, ID = tokenData.ID, Position = tokenData.Pos, Icon = tokenData.Icon, Start = os.clock(), EndTime = tokenData.EndTime }
@@ -20037,67 +20169,18 @@ Are you sure you want to enable it?]])
 
 				antiLagFolder.AddSwitch("Hide Duped Tokens", function(n)
 					if n then
-						local n, p = pcall(function()
-							local y = require(ReplicatedStorage.DupedTokensAnimator)
-
-							if not isfunctionhooked(y.Spawn) then
-								local P
-
-								P = hookfunction(y.Spawn, function(H)
-									if not H or not tracked then
-										return P(H)
-									else
-										tokenFilter:DupedTokenSpawn(H)
-									end
-								end)
-
-								tokenFilter.list[y.Spawn] = true
-								local P
-
-								P = hookfunction(y.Destroy, function(H, Z)
-									if not H or not tracked then
-										return P(H, Z)
-									else
-										tokenFilter.DupedTokenDestroy(H)
-									end
-								end)
-
-								tokenFilter.list[y.Destroy] = true
-								local P
-
-								P = hookfunction(y.Charge, function(H)
-									if not H or not tracked then
-										return P(H)
-									else
-										tokenFilter.DupedTokenCharge(H)
-									end
-								end)
-
-								tokenFilter.list[y.Charge] = true
-								local P
-
-								P = hookfunction(y.Uncharge, function(O)
-									if not O or not tracked then
-										return P(O)
-									else
-										tokenFilter.DupedTokenUncharge(O)
-									end
-								end)
-
-								tokenFilter.list[y.Uncharge] = true
-								local P = workspace.Camera:FindFirstChild("DupedTokens")
-
-								if P then
-									P:Destroy()
-									tracked.dupedbear = {}
-									tracked.dupedsmiley = {}
-									tracked.dupedtokens = {}
-								end
+						local ok, err = tokenFilter:InstallDupedHook()
+						if ok then
+							local P = workspace.Camera:FindFirstChild("DupedTokens")
+							if P then
+								P:Destroy()
+								tracked.dupedbear = {}
+								tracked.dupedsmiley = {}
+								tracked.dupedtokens = {}
+								tracked.dupeddeadlines = {}
 							end
-						end)
-
-						if not n then
-							ui.Notify("Hide Duped Tokens", "Failed to hook function:\n" .. tostring(p))
+						else
+							ui.Notify("Hide Duped Tokens", "Failed to hook function:\n" .. tostring(err))
 						end
 					end
 				end, "antilag", "dupedtokens", { Hook = true })

@@ -10510,6 +10510,7 @@ do
 		dupedbear = {},
 		dupedsmiley = {},
 		dupedtokens = {},
+		dupeddeadlines = {},
 		fireflies = {},
 		flames = {},
 		fuzzbombs = {},
@@ -12595,6 +12596,9 @@ do
 				connections:Cancel("dupedtokens2")
 			end
 		else
+			if tokenFilter and tokenFilter.InstallDupedHook then
+				tokenFilter:InstallDupedHook()
+			end
 			local DupedTokens = workspace.Camera:FindFirstChild("DupedTokens")
 			if not DupedTokens then
 				return
@@ -12612,6 +12616,9 @@ do
 						tracked.dupedtokens[child] = { decal = FrontDecal, time = os.clock() }
 					else
 						tracked.dupedsmiley[child] = os.clock()
+						if tokenFilter and tokenFilter.MatchDupedDeadline then
+							tokenFilter:MatchDupedDeadline(child)
+						end
 					end
 				else
 					tracked.dupedbear[child] = os.clock()
@@ -12624,6 +12631,9 @@ do
 				tracked.dupedbear[child] = nil
 				tracked.dupedsmiley[child] = nil
 				tracked.dupedtokens[child] = nil
+				if tracked.dupeddeadlines then
+					tracked.dupeddeadlines[child] = nil
+				end
 			end))
 
 			for _, child in ipairs(DupedTokens:GetChildren()) do
@@ -14349,12 +14359,20 @@ do
 				remaining = obj.End - now
 			end
 		elseif typeof(obj) == "Instance" then
-			local deadline = obj:GetAttribute("EndTime")
-			if type(deadline) == "number" then remaining = deadline - workspace.ServerTime.Value end
+			local deadline = (tracked and tracked.dupeddeadlines and tracked.dupeddeadlines[obj]) or obj:GetAttribute("EndTime")
+			if not deadline and tokenFilter and tokenFilter.MatchDupedDeadline then
+				deadline = tokenFilter:MatchDupedDeadline(obj)
+			end
+			if type(deadline) == "number" then
+				remaining = deadline - workspace.ServerTime.Value
+			elseif waitSecs <= 0 then
+				-- Safety fallback if the visible Smiley spawned before the animator hook was installed.
+				remaining = math.max(0.05, 13.5 - age)
+			end
 		end
 
 		if remaining and remaining <= 0 then return false end
-		local bufferSecs=math.clamp(tonumber(farm.smileybuffer) or 2.5,1,5)
+		local bufferSecs = math.clamp(tonumber(farm.smileybuffer) or 2.5, 1, 5)
 		local travel
 		local slack = math.huge
 		if remaining then
@@ -14374,7 +14392,8 @@ do
 	end
 
 	function tokenSys.pickSmiley(opts)
-		local best, bestSlack
+		opts = opts or {}
+		local best, bestSlack, bestReason
 		for key, value in pairs(tracked.dupedsmiley) do
 			local obj = type(key) == "number" and value or key
 			if obj.Name ~= true and not obj.Parent then continue end
@@ -14382,13 +14401,71 @@ do
 			local field = getFieldAt(pos)
 			if (opts.ignorefield and field) or (not opts.ignorefield and field ~= currentField) then continue end
 			if opts.avoid and isPathClear(pos, opts.avoid) then continue end
-			local ready, slack = tokenSys.smileyReady(obj.Name == true and obj.Start or value, pos, obj)
+			local ready, slack, reason = tokenSys.smileyReady(obj.Name == true and obj.Start or value, pos, obj)
 			if ready then
-				if slack == nil then return obj end
-				if not best or slack < bestSlack then best, bestSlack = obj, slack end
+				if slack == nil then return obj, nil, reason end
+				if not best or slack < bestSlack then best, bestSlack, bestReason = obj, slack, reason end
 			end
 		end
-		return best
+		return best, bestSlack, bestReason
+	end
+
+	function tokenSys.pickCollectibleSmiley(opts)
+		opts = opts or {}
+		if not cfg or not cfg.autofarm or not cfg.autofarm.smileyadaptive then
+			return nil
+		end
+		tokenSys.sweep()
+		local fName = currentFieldName or "none"
+		local ft = tokenSys.field[fName]
+		if not ft then
+			return nil
+		end
+		local now = os.clock()
+		local root = getRootPart()
+		local rPos = root and root.Position
+		local best, bestSlack, bestReason
+		for _, bucketName in ipairs({ "priotoken", "priotokenloot", "token" }) do
+			local bucket = ft[bucketName]
+			if bucket then
+				for _, entry in pairs(bucket) do
+					if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) then
+						if entry.retryAfter and now < entry.retryAfter then continue end
+						local pos = entry.Position
+						if entry.End and entry.End - now <= 0.15 then continue end
+						if rPos and (opts.checkheight or opts.ignorefield) and math.abs(pos.Y - rPos.Y) >= (opts.checkheight and 6 or 9) then continue end
+						if opts.avoid and isPathClear(pos, opts.avoid) then continue end
+						local ready, slack, reason = tokenSys.smileyReady(entry.Start, pos, entry)
+						if ready then
+							if slack == nil then return entry, nil, reason end
+							if not best or slack < bestSlack then best, bestSlack, bestReason = entry, slack, reason end
+						end
+					end
+				end
+			end
+		end
+		return best, bestSlack, bestReason
+	end
+
+	function tokenSys.hasUrgentSmiley(opts)
+		if not cfg or not cfg.autofarm or not cfg.autofarm.smileyadaptive or not tracked then
+			return false
+		end
+		opts = opts or {}
+		if opts.combo or opts.loot or opts.ignorefield or opts.range or opts.rbc or opts.avoid or opts.petals or opts.nowait then
+			return false
+		end
+		if (cfg.autofarm.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil then
+			local obj, slack, reason = tokenSys.pickSmiley(opts)
+			if obj and (reason == "expiry" or reason == "wait limit" or (slack ~= nil and slack <= 0.5)) then
+				return true
+			end
+		end
+		local cObj, cSlack, cReason = tokenSys.pickCollectibleSmiley(opts)
+		if cObj and (cReason == "expiry" or cReason == "wait limit" or (cSlack ~= nil and cSlack <= 0.5)) then
+			return true
+		end
+		return false
 	end
 
 	-- opts: the pickTarget options. xflame: true while lining up X-Flame (applies opts.range to every token kind).
@@ -15062,7 +15139,8 @@ do
 			if (af.farmblooms or af.farmpetals or opts.petals) and tracked.petals and next(tracked.petals) ~= nil then return true end
 			if af.farmlobs and tracked.lobs and next(tracked.lobs) ~= nil then return true end
 			if af.farmcoconuts and tracked.coconuts and next(tracked.coconuts) ~= nil then return true end
-			if (af.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil then return true end
+			if tokenSys.hasUrgentSmiley(opts) then return true end
+			if (af.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil and tokenSys.pickSmiley(opts) ~= nil then return true end
 			if cfg.combat and cfg.combat.killAphid and tracked.aphids and next(tracked.aphids) ~= nil then return true end
 		end
 		return false
@@ -15196,6 +15274,7 @@ do
 		local lastProgress = chainStart
 		local best = math.huge
 		local steerState = tokenSys.newSteerState()
+		local lastSmileyCheck = chainStart
 		local diagnosticLabel = getTokenLabel(entry, info)
 		tokenSys.currentTarget = { entry = entry, info = info }
 
@@ -15290,6 +15369,14 @@ do
 				end
 				tokenSys.currentTarget = nil
 				return false, "token-stalled"
+			end
+
+			if now - lastSmileyCheck >= 0.14 then
+				lastSmileyCheck = now
+				if not (entry.Icon and string.find(entry.Icon, "5877939956", 1, true)) and tokenSys.hasUrgentSmiley(opts) then
+					tokenSys.currentTarget = nil
+					return false
+				end
 			end
 
 			tokenSys.steerStep(root, humanoid, entry.Position, steerState, (now - lastProgress) >= 0.14)
@@ -52821,6 +52908,128 @@ do
 				state.fasttween = nil
 			end)
 		end,
+		dupedDeadlines = {},
+		RecordDupedDeadline = function(owner, tokenData)
+			if not tokenData or type(tokenData.EndTime) ~= "number" or not tokenData.Pos then
+				return
+			end
+			local now = os.clock()
+			local pos = tokenData.Pos
+			if tracked and tracked.dupedsmiley and tracked.dupeddeadlines then
+				local bestChild, bestDistSq = nil, 144
+				for k in pairs(tracked.dupedsmiley) do
+					if typeof(k) == "Instance" and k.Parent and not tracked.dupeddeadlines[k] then
+						local p = k.Position
+						local dx, dz = p.X - pos.X, p.Z - pos.Z
+						local dSq = dx * dx + dz * dz
+						if dSq < bestDistSq then
+							bestChild, bestDistSq = k, dSq
+						end
+					end
+				end
+				if bestChild then
+					tracked.dupeddeadlines[bestChild] = tokenData.EndTime
+					return
+				end
+			end
+			local list = owner.dupedDeadlines
+			for i = #list, 1, -1 do
+				if now - list[i].addedAt > 5 then
+					table.remove(list, i)
+				end
+			end
+			table.insert(list, { pos = pos, endTime = tokenData.EndTime, addedAt = now })
+		end,
+		MatchDupedDeadline = function(owner, child)
+			if not child or typeof(child) ~= "Instance" or not tracked or not tracked.dupeddeadlines then
+				return nil
+			end
+			if tracked.dupeddeadlines[child] then
+				return tracked.dupeddeadlines[child]
+			end
+			local ok, cPos = pcall(function() return child.Position end)
+			if not ok or not cPos then
+				return nil
+			end
+			local now = os.clock()
+			local list = owner.dupedDeadlines
+			local bestIdx, bestDistSq = nil, 196
+			for i = #list, 1, -1 do
+				local rec = list[i]
+				if now - rec.addedAt > 5 then
+					table.remove(list, i)
+				else
+					local dx, dz = rec.pos.X - cPos.X, rec.pos.Z - cPos.Z
+					local dSq = dx * dx + dz * dz
+					if dSq < bestDistSq then
+						bestIdx, bestDistSq = i, dSq
+					end
+				end
+			end
+			if bestIdx then
+				local rec = table.remove(list, bestIdx)
+				tracked.dupeddeadlines[child] = rec.endTime
+				return rec.endTime
+			end
+			return nil
+		end,
+		InstallDupedHook = function(owner)
+			if owner.dupedHookInstalled then
+				return true
+			end
+			if not (hookfunction and isfunctionhooked) then
+				return false, "hookfunction unavailable"
+			end
+			local ok, err = pcall(function()
+				local y = require(ReplicatedStorage.DupedTokensAnimator)
+				if not isfunctionhooked(y.Spawn) then
+					local origSpawn
+					origSpawn = hookfunction(y.Spawn, function(H)
+						if not H or not tracked then
+							return origSpawn(H)
+						end
+						if cfg and cfg.antilag and cfg.antilag.dupedtokens then
+							tokenFilter:DupedTokenSpawn(H)
+							return
+						end
+						if type(H.EndTime) == "number" and H.Pos then
+							tokenFilter:RecordDupedDeadline(H)
+						end
+						return origSpawn(H)
+					end)
+					tokenFilter.list[y.Spawn] = true
+
+					local origDestroy
+					origDestroy = hookfunction(y.Destroy, function(H, Z)
+						if not H or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origDestroy(H, Z)
+						end
+						tokenFilter.DupedTokenDestroy(H)
+					end)
+					tokenFilter.list[y.Destroy] = true
+
+					local origCharge
+					origCharge = hookfunction(y.Charge, function(H)
+						if not H or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origCharge(H)
+						end
+						tokenFilter.DupedTokenCharge(H)
+					end)
+					tokenFilter.list[y.Charge] = true
+
+					local origUncharge
+					origUncharge = hookfunction(y.Uncharge, function(O)
+						if not O or not tracked or not (cfg and cfg.antilag and cfg.antilag.dupedtokens) then
+							return origUncharge(O)
+						end
+						tokenFilter.DupedTokenUncharge(O)
+					end)
+					tokenFilter.list[y.Uncharge] = true
+				end
+				owner.dupedHookInstalled = true
+			end)
+			return ok, err
+		end,
 		DupedTokenSpawn = function(owner, tokenData)
 			local tokenEntry = { Name = true, ID = tokenData.ID, Position = tokenData.Pos, Icon = tokenData.Icon, Start = os.clock(), EndTime = tokenData.EndTime }
 			local listName = owner.dupedmap[tokenData.Icon] or "dupedtokens"
@@ -58639,9 +58848,17 @@ end
 			local flameOverride = nil
 			local autofarm = cfg.autofarm
 			local checkSmileyFirst = autofarm.smileyadaptive and not (opts.combo or opts.loot or opts.ignorefield or opts.range or opts.rbc or opts.avoid or opts.petals or opts.nowait)
-			if checkSmileyFirst and (autofarm.farmdupedtokens or opts.dupedtokensquest) then
-				local smiley = tokenSys.pickSmiley(opts)
-				if smiley then return "Duped Smiley", smiley end
+			if checkSmileyFirst then
+				local dSmiley, dSlack = nil, nil
+				if autofarm.farmdupedtokens or opts.dupedtokensquest then
+					dSmiley, dSlack = tokenSys.pickSmiley(opts)
+				end
+				local cSmiley, cSlack = tokenSys.pickCollectibleSmiley(opts)
+				if dSmiley and (not cSmiley or (dSlack or math.huge) <= (cSlack or math.huge)) then
+					return "Duped Smiley", dSmiley
+				elseif cSmiley then
+					return "Token", cSmiley
+				end
 			end
 
 			if not (not autofarm.autoxflame or not (not opts.rbc and not opts.nowait and not opts.avoid and not opts.petals and not opts.dupedtokens and not opts.ignorefield and not opts.range and not opts.origin)) then
@@ -63630,12 +63847,20 @@ end
 		function tokenSys.approachMark(obj, precise, deadline)
 			local started = os.clock()
 			local best, progress, sent, goal = math.huge, started, -math.huge, nil
+			local lastSmileyCheck = started
 			local reason, d = nil, -1
 			tokenSys.actionId = (tokenSys.actionId or 0) + 1
 			local label = (precise and "Precise" or "Petal") .. " / Approach #" .. tokenSys.actionId
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
+				if now - lastSmileyCheck >= 0.14 then
+					lastSmileyCheck = now
+					if tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley() then
+						reason = "smiley-urgent"
+						break
+					end
+				end
 				if precise then
 					if tracked.precise2[obj.ID] ~= obj then reason = "expired" break end
 					if not tokenSys.needsPrecise() then reason = "conversion-off" break end
@@ -63723,10 +63948,13 @@ end
 					break
 				end
 
-				-- Let urgent Token Links or Quest Priority Tokens interrupt low-tier field objects (Bubble/Flame/Fuzz/Leaf)
-				if canInterrupt and (nowC - lastUrgentCheck >= 0.14) then
+				-- Let urgent expiring Smiley interrupt non-critical field objects immediately
+				if not longTimeout and (nowC - lastUrgentCheck >= 0.14) then
 					lastUrgentCheck = nowC
-					if tokenSys and tokenSys.hasUrgentLinkOrQuest and tokenSys.hasUrgentLinkOrQuest(opts) then
+					if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(opts) then
+						return false
+					end
+					if canInterrupt and tokenSys and tokenSys.hasUrgentLinkOrQuest and tokenSys.hasUrgentLinkOrQuest(opts) then
 						return false
 					end
 				end
@@ -64057,6 +64285,9 @@ end
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
+						if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+							return false
+						end
 						RunService.Heartbeat:Wait()
 					end
 
@@ -64091,6 +64322,9 @@ end
 			end
 
 			while not (not v132.v.Parent or not (os.clock() - now2 < 4)) do
+				if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+					return false
+				end
 				RunService.Heartbeat:Wait()
 			end
 		end
@@ -64188,6 +64422,9 @@ end
 						local started = os.clock()
 						while tracked and tracked.precise2[mark.ID] == mark and os.clock() < deadline and tokenSys.needsPrecise()
 							and distanceTo(mark.Position,true) <= 6 do
+							if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
+								return false
+							end
 							logger.observe(label,0.5,mark.Position)
 							RunService.Heartbeat:Wait()
 						end
@@ -64238,9 +64475,11 @@ end
 		end
 
 		local function walkOnto(targetObject, trackedKey)
+			local lastMove = 0
 			if distanceTo(targetObject.Position, true) > 4 then
 				getHumanoid():MoveTo(targetObject.Position)
 				logger.moveSource("Dupe", targetObject.Position)
+				lastMove = os.clock()
 			end
 
 			local now = os.clock()
@@ -64250,8 +64489,15 @@ end
 				if not RunService.Heartbeat:Wait() then
 					return
 				else
-					if os.clock() - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
+					local tNow = os.clock()
+					if tNow - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
 						break
+					end
+
+					if tNow - lastMove >= 0.25 and distanceTo(targetObject.Position, true) > 4 then
+						getHumanoid():MoveTo(targetObject.Position)
+						logger.moveSource("Dupe", targetObject.Position)
+						lastMove = tNow
 					end
 
 					logger.dupePhase(kind, targetObject)
@@ -64259,7 +64505,7 @@ end
 						continue
 					end
 					local chargeStart = targetObject.ChargeStart
-					if os.clock() - chargeStart > 1 then
+					if tNow - chargeStart > 1 then
 						break
 					end
 				end
@@ -64267,6 +64513,9 @@ end
 
 			logger.endAction(kind .. " / ")
 			tracked[trackedKey][targetObject] = nil
+			if tracked.dupeddeadlines then
+				tracked.dupeddeadlines[targetObject] = nil
+			end
 			return true
 		end
 
@@ -89420,67 +89669,18 @@ Are you sure you want to enable it?]])
 
 				antiLagFolder.AddSwitch("Hide Duped Tokens", function(n)
 					if n then
-						local n, p = pcall(function()
-							local y = require(ReplicatedStorage.DupedTokensAnimator)
-
-							if not isfunctionhooked(y.Spawn) then
-								local P
-
-								P = hookfunction(y.Spawn, function(H)
-									if not H or not tracked then
-										return P(H)
-									else
-										tokenFilter:DupedTokenSpawn(H)
-									end
-								end)
-
-								tokenFilter.list[y.Spawn] = true
-								local P
-
-								P = hookfunction(y.Destroy, function(H, Z)
-									if not H or not tracked then
-										return P(H, Z)
-									else
-										tokenFilter.DupedTokenDestroy(H)
-									end
-								end)
-
-								tokenFilter.list[y.Destroy] = true
-								local P
-
-								P = hookfunction(y.Charge, function(H)
-									if not H or not tracked then
-										return P(H)
-									else
-										tokenFilter.DupedTokenCharge(H)
-									end
-								end)
-
-								tokenFilter.list[y.Charge] = true
-								local P
-
-								P = hookfunction(y.Uncharge, function(O)
-									if not O or not tracked then
-										return P(O)
-									else
-										tokenFilter.DupedTokenUncharge(O)
-									end
-								end)
-
-								tokenFilter.list[y.Uncharge] = true
-								local P = workspace.Camera:FindFirstChild("DupedTokens")
-
-								if P then
-									P:Destroy()
-									tracked.dupedbear = {}
-									tracked.dupedsmiley = {}
-									tracked.dupedtokens = {}
-								end
+						local ok, err = tokenFilter:InstallDupedHook()
+						if ok then
+							local P = workspace.Camera:FindFirstChild("DupedTokens")
+							if P then
+								P:Destroy()
+								tracked.dupedbear = {}
+								tracked.dupedsmiley = {}
+								tracked.dupedtokens = {}
+								tracked.dupeddeadlines = {}
 							end
-						end)
-
-						if not n then
-							ui.Notify("Hide Duped Tokens", "Failed to hook function:\n" .. tostring(p))
+						else
+							ui.Notify("Hide Duped Tokens", "Failed to hook function:\n" .. tostring(err))
 						end
 					end
 				end, "antilag", "dupedtokens", { Hook = true })

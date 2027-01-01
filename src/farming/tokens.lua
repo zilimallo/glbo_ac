@@ -358,12 +358,20 @@ do
 				remaining = obj.End - now
 			end
 		elseif typeof(obj) == "Instance" then
-			local deadline = obj:GetAttribute("EndTime")
-			if type(deadline) == "number" then remaining = deadline - workspace.ServerTime.Value end
+			local deadline = (tracked and tracked.dupeddeadlines and tracked.dupeddeadlines[obj]) or obj:GetAttribute("EndTime")
+			if not deadline and tokenFilter and tokenFilter.MatchDupedDeadline then
+				deadline = tokenFilter:MatchDupedDeadline(obj)
+			end
+			if type(deadline) == "number" then
+				remaining = deadline - workspace.ServerTime.Value
+			elseif waitSecs <= 0 then
+				-- Safety fallback if the visible Smiley spawned before the animator hook was installed.
+				remaining = math.max(0.05, 13.5 - age)
+			end
 		end
 
 		if remaining and remaining <= 0 then return false end
-		local bufferSecs=math.clamp(tonumber(farm.smileybuffer) or 2.5,1,5)
+		local bufferSecs = math.clamp(tonumber(farm.smileybuffer) or 2.5, 1, 5)
 		local travel
 		local slack = math.huge
 		if remaining then
@@ -383,7 +391,8 @@ do
 	end
 
 	function tokenSys.pickSmiley(opts)
-		local best, bestSlack
+		opts = opts or {}
+		local best, bestSlack, bestReason
 		for key, value in pairs(tracked.dupedsmiley) do
 			local obj = type(key) == "number" and value or key
 			if obj.Name ~= true and not obj.Parent then continue end
@@ -391,13 +400,71 @@ do
 			local field = getFieldAt(pos)
 			if (opts.ignorefield and field) or (not opts.ignorefield and field ~= currentField) then continue end
 			if opts.avoid and isPathClear(pos, opts.avoid) then continue end
-			local ready, slack = tokenSys.smileyReady(obj.Name == true and obj.Start or value, pos, obj)
+			local ready, slack, reason = tokenSys.smileyReady(obj.Name == true and obj.Start or value, pos, obj)
 			if ready then
-				if slack == nil then return obj end
-				if not best or slack < bestSlack then best, bestSlack = obj, slack end
+				if slack == nil then return obj, nil, reason end
+				if not best or slack < bestSlack then best, bestSlack, bestReason = obj, slack, reason end
 			end
 		end
-		return best
+		return best, bestSlack, bestReason
+	end
+
+	function tokenSys.pickCollectibleSmiley(opts)
+		opts = opts or {}
+		if not cfg or not cfg.autofarm or not cfg.autofarm.smileyadaptive then
+			return nil
+		end
+		tokenSys.sweep()
+		local fName = currentFieldName or "none"
+		local ft = tokenSys.field[fName]
+		if not ft then
+			return nil
+		end
+		local now = os.clock()
+		local root = getRootPart()
+		local rPos = root and root.Position
+		local best, bestSlack, bestReason
+		for _, bucketName in ipairs({ "priotoken", "priotokenloot", "token" }) do
+			local bucket = ft[bucketName]
+			if bucket then
+				for _, entry in pairs(bucket) do
+					if entry.Icon and string.find(entry.Icon, "5877939956", 1, true) then
+						if entry.retryAfter and now < entry.retryAfter then continue end
+						local pos = entry.Position
+						if entry.End and entry.End - now <= 0.15 then continue end
+						if rPos and (opts.checkheight or opts.ignorefield) and math.abs(pos.Y - rPos.Y) >= (opts.checkheight and 6 or 9) then continue end
+						if opts.avoid and isPathClear(pos, opts.avoid) then continue end
+						local ready, slack, reason = tokenSys.smileyReady(entry.Start, pos, entry)
+						if ready then
+							if slack == nil then return entry, nil, reason end
+							if not best or slack < bestSlack then best, bestSlack, bestReason = entry, slack, reason end
+						end
+					end
+				end
+			end
+		end
+		return best, bestSlack, bestReason
+	end
+
+	function tokenSys.hasUrgentSmiley(opts)
+		if not cfg or not cfg.autofarm or not cfg.autofarm.smileyadaptive or not tracked then
+			return false
+		end
+		opts = opts or {}
+		if opts.combo or opts.loot or opts.ignorefield or opts.range or opts.rbc or opts.avoid or opts.petals or opts.nowait then
+			return false
+		end
+		if (cfg.autofarm.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil then
+			local obj, slack, reason = tokenSys.pickSmiley(opts)
+			if obj and (reason == "expiry" or reason == "wait limit" or (slack ~= nil and slack <= 0.5)) then
+				return true
+			end
+		end
+		local cObj, cSlack, cReason = tokenSys.pickCollectibleSmiley(opts)
+		if cObj and (cReason == "expiry" or cReason == "wait limit" or (cSlack ~= nil and cSlack <= 0.5)) then
+			return true
+		end
+		return false
 	end
 
 	-- opts: the pickTarget options. xflame: true while lining up X-Flame (applies opts.range to every token kind).
@@ -1071,7 +1138,8 @@ do
 			if (af.farmblooms or af.farmpetals or opts.petals) and tracked.petals and next(tracked.petals) ~= nil then return true end
 			if af.farmlobs and tracked.lobs and next(tracked.lobs) ~= nil then return true end
 			if af.farmcoconuts and tracked.coconuts and next(tracked.coconuts) ~= nil then return true end
-			if (af.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil then return true end
+			if tokenSys.hasUrgentSmiley(opts) then return true end
+			if (af.farmdupedtokens or opts.dupedtokensquest) and tracked.dupedsmiley and next(tracked.dupedsmiley) ~= nil and tokenSys.pickSmiley(opts) ~= nil then return true end
 			if cfg.combat and cfg.combat.killAphid and tracked.aphids and next(tracked.aphids) ~= nil then return true end
 		end
 		return false
@@ -1205,6 +1273,7 @@ do
 		local lastProgress = chainStart
 		local best = math.huge
 		local steerState = tokenSys.newSteerState()
+		local lastSmileyCheck = chainStart
 		local diagnosticLabel = getTokenLabel(entry, info)
 		tokenSys.currentTarget = { entry = entry, info = info }
 
@@ -1299,6 +1368,14 @@ do
 				end
 				tokenSys.currentTarget = nil
 				return false, "token-stalled"
+			end
+
+			if now - lastSmileyCheck >= 0.14 then
+				lastSmileyCheck = now
+				if not (entry.Icon and string.find(entry.Icon, "5877939956", 1, true)) and tokenSys.hasUrgentSmiley(opts) then
+					tokenSys.currentTarget = nil
+					return false
+				end
 			end
 
 			tokenSys.steerStep(root, humanoid, entry.Position, steerState, (now - lastProgress) >= 0.14)
