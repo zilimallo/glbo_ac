@@ -1701,6 +1701,8 @@ do
 		None = "rbxassetid://10747384394",
 	}
 
+	-- @include src/ui/icons.lua
+
 	local activeTabFrame = nil
 	local activeTabFrame2 = nil
 	local activeTabButton = nil
@@ -2864,6 +2866,21 @@ do
 				title2.Text = text
 				clone5.Parent = box
 
+				if options and (options.Icon or options.IconType) and uiIcons then
+					local iconTarget = type(options.Icon) == "string" and options.Icon or text
+					local swImg, swCol, swBg = uiIcons.resolve(iconTarget, options.IconType or "Auto")
+					if swImg then
+						local swIcon = Instance.new("ImageLabel")
+						swIcon.Name = "SwitchIcon"
+						swIcon.BackgroundTransparency = 1
+						swIcon.Position = UDim2.new(1, 5, 0.5, -7.5)
+						swIcon.Size = UDim2.new(0, 15, 0, 15)
+						swIcon.Parent = switch
+						uiIcons.applyToImage(swIcon, swImg, swCol, swBg)
+						title2.Position = UDim2.new(1, 24, 0, 0)
+					end
+				end
+
 				if not (not options or not options.Tooltip) then
 					local ImageButton2 = Instance.new("ImageButton")
 					ImageButton2.Name = "Indicator"
@@ -3069,17 +3086,77 @@ do
 				local objects = box2.Objects
 				local textButton2 = clone5.TextButton
 				local indicator = textButton2.Indicator
+				textButton2.ClipsDescendants = true
+				textButton2.TextTruncate = Enum.TextTruncate.AtEnd
 				textButton2.Text = "   " .. dropdownTitle
 				clone5.Parent = box
 				local blacklist = options and options.Blacklist
 				local multiple = options and options.Multiple
 				local field = options and options.Field
 				local planter = options and options.Planter
+				local iconType = (field and "Field") or (planter and "Planter") or (options and options.Icon)
+				if iconType == true then
+					iconType = "Auto"
+				end
+				local iconMap = options and options.IconMap
 				local configTable = configSource and type(configSource) == "string" and cfg[configSource] or configSource
+				local currentSingleValue = nil
+
+				local headerIcon = Instance.new("ImageLabel")
+				headerIcon.Name = "HeaderIcon"
+				headerIcon.BackgroundTransparency = 1
+				headerIcon.Position = UDim2.new(0, 6, 0.5, -7.5)
+				headerIcon.Size = UDim2.new(0, 15, 0, 15)
+				headerIcon.Visible = false
+				headerIcon.Parent = textButton2
+
+				local function resolveItemIcon(itemName)
+					if (not iconType and not iconMap) or not uiIcons then
+						return nil
+					end
+					local hint = nil
+					if iconMap and iconMap[itemName] ~= nil then
+						hint = iconMap[itemName]
+					elseif itemsAreKeyed and type(items) == "table" and items[itemName] ~= nil then
+						hint = items[itemName]
+					end
+					return uiIcons.resolve(itemName, iconType or "Auto", hint)
+				end
+
+				local function updateHeader(valOverride)
+					if multiple then
+						headerIcon.Visible = false
+						local cnt = 0
+						for _, isOn in pairs(selected) do
+							if isOn then
+								cnt += 1
+							end
+						end
+						textButton2.Text = cnt > 0 and ("   " .. dropdownTitle .. " (" .. tostring(cnt) .. ")") or ("   " .. dropdownTitle)
+						return
+					end
+					if valOverride ~= nil then
+						currentSingleValue = valOverride
+					end
+					if (options and options.Noupdate) or currentSingleValue == nil then
+						headerIcon.Visible = false
+						textButton2.Text = "   " .. dropdownTitle
+						return
+					end
+					local hImg, hCol, hBg = resolveItemIcon(tostring(currentSingleValue))
+					if hImg then
+						uiIcons.applyToImage(headerIcon, hImg, hCol, hBg)
+						headerIcon.Visible = true
+						textButton2.Text = "       " .. dropdownTitle .. ": " .. tostring(currentSingleValue)
+					else
+						headerIcon.Visible = false
+						textButton2.Text = "   " .. dropdownTitle .. ": " .. tostring(currentSingleValue)
+					end
+				end
 
 				if not multiple and not (not configTable or not configTable[configKey]) then
 					local currentValue = configTable[configKey]
-					textButton2.Text = "   " .. dropdownTitle .. ": " .. currentValue
+					updateHeader(currentValue)
 
 					if callback then
 						callback(currentValue, currentValue)
@@ -3088,40 +3165,35 @@ do
 
 				dropdownApi.Set = function(newValue)
 					if newValue then
-						if not multiple or not itemsAreKeyed then
-							if not multiple then
-								textButton2.Text = "   " .. dropdownTitle .. ": " .. newValue
-							else
-								for _, itemName in ipairs(items) do
-									local itemValue = newValue[itemName]
-									selected[itemName] = itemValue
-
-									if itemValue then
-										for _, child in ipairs(objects:GetChildren()) do
-											if child.ClassName == "TextButton" then
-												if child.Text == "   " .. itemName then
-													child.Text = "   " .. utf8.char(10003) .. " " .. itemName
-												end
-											end
-										end
-									end
-								end
-							end
+						if not multiple then
+							updateHeader(newValue)
 						else
-							for k in pairs(items) do
-								local entryValue = newValue[k]
-								selected[k] = entryValue
-
-								if entryValue then
-									for _, child in ipairs(objects:GetChildren()) do
-										if child.ClassName == "TextButton" then
-											if child.Text == "   " .. k then
-												child.Text = "   " .. utf8.char(10003) .. " " .. k
-											end
-										end
+							local iterKeys = {}
+							if itemsAreKeyed and type(items) == "table" then
+								for k in pairs(items) do
+									table.insert(iterKeys, k)
+								end
+							elseif type(items) == "table" then
+								for _, k in ipairs(items) do
+									table.insert(iterKeys, k)
+								end
+							end
+							for _, k in ipairs(iterKeys) do
+								local on = newValue[k]
+								if blacklist then
+									on = not on
+								end
+								on = on and true or false
+								selected[k] = on
+								local info = itemButtons[k]
+								if info then
+									info[1].Text = on and ("   " .. utf8.char(10003) .. info[4] .. k) or (info[3] .. k)
+									if info[2] then
+										info[2].Position = UDim2.new(0, on and 20 or 5, 0.5, -7.5)
 									end
 								end
 							end
+							updateHeader()
 						end
 
 						local previousValue = nil
@@ -3141,30 +3213,20 @@ do
 				dropdownApi.Add = function(itemName, isSelected)
 					local indentPrefix = "   "
 					local selectedIndent = " "
-					local TextButton3, ImageLabel5 = Instance.new("TextButton")
+					local TextButton3 = Instance.new("TextButton")
+					local ImageLabel5 = nil
 
-					if not field then
-						if planter then
-							indentPrefix = "       "
-							selectedIndent = "      "
-							ImageLabel5 = Instance.new("ImageLabel")
-							ImageLabel5.BackgroundTransparency = 1
-							ImageLabel5.Image = planterImages[itemName]
-							ImageLabel5.Position = UDim2.new(0, isSelected and multiple and 20 or 5, 0.5, -7.5)
-							ImageLabel5.Size = UDim2.new(0, 15, 0, 15)
-							ImageLabel5.Parent = TextButton3
-							ImageLabel5.ZIndex = 2
-						end
-					else
+					local itemImg, itemCol, itemBg = resolveItemIcon(itemName)
+					if itemImg then
 						indentPrefix = "       "
 						selectedIndent = "      "
 						ImageLabel5 = Instance.new("ImageLabel")
 						ImageLabel5.BackgroundTransparency = 1
-						ImageLabel5.Image = fieldImages[itemName]
 						ImageLabel5.Position = UDim2.new(0, isSelected and multiple and 20 or 5, 0.5, -7.5)
 						ImageLabel5.Size = UDim2.new(0, 15, 0, 15)
 						ImageLabel5.Parent = TextButton3
 						ImageLabel5.ZIndex = 2
+						uiIcons.applyToImage(ImageLabel5, itemImg, itemCol, itemBg)
 					end
 
 					TextButton3.Name = "DropdownButton"
@@ -3177,6 +3239,7 @@ do
 					TextButton3.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
 					TextButton3.TextSize = 14
 					TextButton3.TextXAlignment = Enum.TextXAlignment.Left
+					TextButton3.TextTruncate = Enum.TextTruncate.AtEnd
 					TextButton3.Size = UDim2.new(1, 0, 0, 20)
 					TextButton3.Parent = objects
 					TextButton3.ZIndex = 2
@@ -3197,7 +3260,7 @@ do
 					if not multiple then
 						TextButton3.MouseButton1Click:Connect(function()
 							if not options or not options.Noupdate then
-								textButton2.Text = "   " .. dropdownTitle .. ": " .. itemName
+								updateHeader(itemName)
 							end
 
 							isOpen = false
@@ -3250,6 +3313,8 @@ do
 								ImageLabel5.Position = UDim2.new(0, selected[itemName] and 20 or 5, 0.5, -7.5)
 							end
 
+							updateHeader()
+
 							local newSelection = {}
 
 							for k, enabled in pairs(selected) do
@@ -3291,11 +3356,23 @@ do
 							info[2].Position = UDim2.new(0, on and 20 or 5, 0.5, -7.5)
 						end
 					end
+
+					updateHeader()
 				end
 
 				dropdownApi.Remove = function(itemName)
+					local info = itemButtons[itemName]
+					if info and info[1] then
+						info[1]:Destroy()
+						itemButtons[itemName] = nil
+						selected[itemName] = nil
+						if multiple then
+							updateHeader()
+						end
+						return
+					end
 					for _, child in ipairs(objects:GetChildren()) do
-						if not (child.ClassName ~= "TextButton" or child.Text ~= "   " .. itemName) then
+						if child.ClassName == "TextButton" and (child.Text == "   " .. itemName or child.Text == "       " .. itemName) then
 							child:Destroy()
 							break
 						end
@@ -3303,12 +3380,12 @@ do
 				end
 
 				dropdownApi.SetTitle = function(newTitle)
-					textButton2.Text = "   " .. newTitle
 					dropdownTitle = newTitle
+					updateHeader()
 				end
 
 				dropdownApi.SetValue = function(newValue)
-					textButton2.Text = "   " .. dropdownTitle .. ": " .. newValue
+					updateHeader(newValue)
 				end
 
 				dropdownApi.IsVisible = function()
@@ -3516,6 +3593,10 @@ do
 								task.wait(0.01)
 							end
 						end
+					end
+
+					if multiple or currentSingleValue ~= nil then
+						updateHeader()
 					end
 				end)
 
@@ -3831,6 +3912,21 @@ do
 			local isEnabled = false
 			local switch = clone2.Switch
 			switch.Title.Text = itemInfo and itemInfo[1] or itemName
+
+			if uiIcons and (text == "Materials" or text == "RBC Materials" or text == "BQs To Buy" or text == "BQs To Delete") then
+				local mCat = (text == "BQs To Buy" or text == "BQs To Delete") and "Beequip" or "Item"
+				local mImg, mCol, mBg = uiIcons.resolve(itemName, mCat)
+				if mImg then
+					local mIcon = Instance.new("ImageLabel")
+					mIcon.Name = "ItemIcon"
+					mIcon.BackgroundTransparency = 1
+					mIcon.Position = UDim2.new(1, 5, 0.5, -8)
+					mIcon.Size = UDim2.new(0, 16, 0, 16)
+					mIcon.Parent = switch
+					uiIcons.applyToImage(mIcon, mImg, mCol, mBg)
+					switch.Title.Position = UDim2.new(1, 25, 0, 0)
+				end
+			end
 
 			if not (not itemConfig or not itemConfig[1]) then
 				switch.Text = utf8.char(10003)
@@ -14943,6 +15039,10 @@ if setupAttempts == 5 then
 	return StarterGui:SetCore("SendNotification", { Title = "Warning", Text = "Your executor is not supported.", Duration = 10 })
 end
 
+if ui.Icons and ui.Icons.warm then
+	ui.Icons.warm()
+end
+
 do
 	local playerStats = gameApi:Cache()
 	local userId = playerStats.UserId
@@ -15514,19 +15614,19 @@ which bees and get all 3 targets if
 							tokenPriority.sprout[G] = nil
 						end
 					end
-				end, "autofarm", "prioritytokens", { Multiple = true })
+				end, "autofarm", "prioritytokens", { Multiple = true, Icon = "Token" })
 
 				farmFolder.AddDropdown("Allowed Duped Tokens", buffIconIds, true, function(n)
 					for H, G in pairs(buffIconIds) do
 						tokenPriority.duped[G] = n[H] and true or nil
 					end
-				end, "autofarm", "dupedtokens", { Multiple = true })
+				end, "autofarm", "dupedtokens", { Multiple = true, Icon = "Token" })
 
 				farmFolder.AddDropdown("Allowed Lob Tokens", lobIconIds, true, function(n)
 					for label, iconId in pairs(lobIconIds) do
 						tokenPriority.lobs[iconId] = n[label] and true or nil
 					end
-				end, "autofarm", "lobtokens", { Multiple = true })
+				end, "autofarm", "lobtokens", { Multiple = true, Icon = "Token" })
 
 				convertFolder.AddSwitch("Convert Honey", nil, "convert", "convertHoney")
 				convertFolder.AddSlider("Convert Honey At", nil, 1, 100, "convert", "convertHoneyAt")
@@ -15559,9 +15659,9 @@ which bees and get all 3 targets if
 					table.remove(instantConvertTypes, 1)
 				end
 
-				controls["Instant Convert Type"] = convertFolder.AddDropdown("Instant Convert Type", instantConvertTypes, nil, nil, "convert", "instantType", { Multiple = true, Width = 250 })
+				controls["Instant Convert Type"] = convertFolder.AddDropdown("Instant Convert Type", instantConvertTypes, nil, nil, "convert", "instantType", { Multiple = true, Width = 250, Icon = "Auto" })
 				controls["Auto Honey Mask"] = convertFolder.AddSwitch("Auto Honey Mask For Balloon", nil, "convert", "autoHoneyMask")
-				convertFolder.AddDropdown("Default Mask", { "Demon Mask", "Diamond Mask", "Gummy Mask", "Bubble Mask", "Fire Mask" }, nil, nil, "convert", "defaultMask", { Width = 250 })
+				convertFolder.AddDropdown("Default Mask", { "Demon Mask", "Diamond Mask", "Gummy Mask", "Bubble Mask", "Fire Mask" }, nil, nil, "convert", "defaultMask", { Width = 250, Icon = "Mask" })
 
 				if state.beesmas then
 					convertFolder.AddSwitch("Auto Honey Mask For Honey Wreath", nil, "beesmas", "honeymaskforwreath", { BeesmasUnlock = "Honey Wreath" })
@@ -16111,7 +16211,7 @@ which bees and get all 3 targets if
 				controls.bestbluefield = questSettingsFolder.AddDropdown("Best Blue Field", state.bluefields, true, nil, "autoquest", "bestbluefield", { Field = true, Width = 250 })
 				controls.bestredfield = questSettingsFolder.AddDropdown("Best Red Field", state.redfields, true, nil, "autoquest", "bestredfield", { Field = true, Width = 250 })
 				controls.bestwhitefield = questSettingsFolder.AddDropdown("Best White Field", state.whitefields, true, nil, "autoquest", "bestwhitefield", { Field = true, Width = 250 })
-				questSettingsFolder.AddDropdown("Goo Method", { "Passive", "Gumdrops" }, nil, nil, "autoquest", "goomethod")
+				questSettingsFolder.AddDropdown("Goo Method", { "Passive", "Gumdrops" }, nil, nil, "autoquest", "goomethod", { Icon = "Item" })
 
 				if state.beesmas then
 					questSettingsFolder.AddSwitch("Do Xmas Quests", nil, "autoquest", "xmas")
@@ -16162,7 +16262,7 @@ which bees and get all 3 targets if
 					"Scissors",
 					"Clippers",
 					"Scooper",
-				}, nil, nil, "autoquest", "defaulttool", { Width = 250 })
+				}, nil, nil, "autoquest", "defaulttool", { Width = 250, Icon = "Tool" })
 				controls["Auto Quest Planters"] = questSettingsFolder.AddSwitch("Plant Planters", nil, "autoquest", "planters")
 
 				questSettingsFolder.AddDropdown("Allowed Planters", {
@@ -16279,7 +16379,7 @@ which bees and get all 3 targets if
 					"RadBee",
 					"RascalBee",
 					"StubbornBee",
-				}, nil, nil, "autoquest", "rjbl", { Multiple = true, Blacklist = true })
+				}, nil, nil, "autoquest", "rjbl", { Multiple = true, Blacklist = true, Icon = "Bee" })
 
 				feedFolder.Toggle(true, true)
 			end
@@ -16460,7 +16560,7 @@ which bees and get all 3 targets if
 						if not (not presetReady or applyingPreset) then
 							Preset.Set("Custom")
 						end
-					end, nectar, string.lower(nectarName))
+					end, nectar, string.lower(nectarName), { Icon = nectarName, IconType = "Nectar" })
 
 					nectarControls[nectarName .. "p"] = Nectar.AddSlider("Priority", function()
 						if not (not presetReady or applyingPreset) then
@@ -16513,8 +16613,8 @@ which bees and get all 3 targets if
 				local rewards = cfg.planters.rewards
 				monthlyFolder.AddLabel("Warning: Deleting atlasplanters.json will reset all timers.")
 				controls["Auto Monthly Rewards"] = monthlyFolder.AddSwitch("Auto Monthly Rewards", nil, rewards, "enabled")
-				monthlyFolder.AddSwitch("Farm Super Smoothie", nil, rewards, "smoothie", { Tooltip = "This will plant POP in Bamboo Field" })
-				monthlyFolder.AddSwitch("Farm Swirled Wax", nil, rewards, "swirledwax")
+				monthlyFolder.AddSwitch("Farm Super Smoothie", nil, rewards, "smoothie", { Tooltip = "This will plant POP in Bamboo Field", Icon = "Super Smoothie", IconType = "Item" })
+				monthlyFolder.AddSwitch("Farm Swirled Wax", nil, rewards, "swirledwax", { Icon = "Swirled Wax", IconType = "Item" })
 
 				controls["Swirled Wax Planters"] = monthlyFolder.AddDropdown("Swirled Wax Planters", {
 					"Plastic Planter",
@@ -16528,7 +16628,7 @@ which bees and get all 3 targets if
 					"Petal Planter",
 				}, nil, nil, rewards, "swirledwaxp", { Planter = true, Multiple = true })
 
-				monthlyFolder.AddSwitch("Farm Caustic Wax", nil, rewards, "causticwax")
+				monthlyFolder.AddSwitch("Farm Caustic Wax", nil, rewards, "causticwax", { Icon = "Caustic Wax", IconType = "Item" })
 
 				controls["Caustic Wax Planters"] = monthlyFolder.AddDropdown("Caustic Wax Planters", {
 					"Plastic Planter",
@@ -16718,19 +16818,19 @@ which bees and get all 3 targets if
 					"Loaded Dice",
 					"Field Dice",
 					"Glitter",
-				}, nil, nil, "boosters", "allowed", { Multiple = true })
+				}, nil, nil, "boosters", "allowed", { Multiple = true, Icon = "Auto" })
 
 				Boosters.AddSlider("Minimum Field Boost To Farm", nil, 1, 4, "boosters", "min", { Left = true })
 				Boosters.AddSlider("Wanted Field Boost", nil, 1, 4, "boosters", "wanted", { Left = true })
-				Dispensers.AddSwitch("Auto Blueberry Dispenser", nil, "dispensers", "blueberry", { Group = true })
-				Dispensers.AddSwitch("Auto Honey Dispenser", nil, "dispensers", "honey", { Group = true })
-				Dispensers.AddSwitch("Auto Strawberry Dispenser", nil, "dispensers", "strawberry", { Group = true })
-				Dispensers.AddSwitch("Auto Treat Dispenser", nil, "dispensers", "treat", { Group = true })
-				Dispensers.AddSwitch("Auto Coconut Dispenser", nil, "dispensers", "coconut")
-				controls["Auto Ant Pass Dispenser"] = Dispensers.AddSwitch("Auto Ant Pass Dispenser", nil, "dispensers", "antpass")
-				controls["Auto Robo Pass Dispenser"] = Dispensers.AddSwitch("Auto Robo Pass Dispenser", nil, "dispensers", "robopass")
-				controls["Auto Royal Jelly Dispenser"] = Dispensers.AddSwitch("Auto Royal Jelly Dispenser", nil, "dispensers", "royaljelly", { Cannon = true })
-				controls["Auto Glue Dispenser"] = Dispensers.AddSwitch("Auto Glue Dispenser", nil, "dispensers", "glue")
+				Dispensers.AddSwitch("Auto Blueberry Dispenser", nil, "dispensers", "blueberry", { Group = true, Icon = "Blueberry", IconType = "Item" })
+				Dispensers.AddSwitch("Auto Honey Dispenser", nil, "dispensers", "honey", { Group = true, Icon = "Honey", IconType = "Item" })
+				Dispensers.AddSwitch("Auto Strawberry Dispenser", nil, "dispensers", "strawberry", { Group = true, Icon = "Strawberry", IconType = "Item" })
+				Dispensers.AddSwitch("Auto Treat Dispenser", nil, "dispensers", "treat", { Group = true, Icon = "Treat", IconType = "Item" })
+				Dispensers.AddSwitch("Auto Coconut Dispenser", nil, "dispensers", "coconut", { Icon = "Coconut", IconType = "Item" })
+				controls["Auto Ant Pass Dispenser"] = Dispensers.AddSwitch("Auto Ant Pass Dispenser", nil, "dispensers", "antpass", { Icon = "Ant Pass", IconType = "Item" })
+				controls["Auto Robo Pass Dispenser"] = Dispensers.AddSwitch("Auto Robo Pass Dispenser", nil, "dispensers", "robopass", { Icon = "Robo Pass", IconType = "Item" })
+				controls["Auto Royal Jelly Dispenser"] = Dispensers.AddSwitch("Auto Royal Jelly Dispenser", nil, "dispensers", "royaljelly", { Cannon = true, Icon = "Royal Jelly", IconType = "Item" })
+				controls["Auto Glue Dispenser"] = Dispensers.AddSwitch("Auto Glue Dispenser", nil, "dispensers", "glue", { Icon = "Glue", IconType = "Item" })
 
 				local donateIconIds = {
 					Treat = "2028574353",
@@ -16752,7 +16852,7 @@ which bees and get all 3 targets if
 					for l, G in pairs(donateIconIds) do
 						H[G] = n[l] and true or nil
 					end
-				end, "memorymatch", "blacklist", { Multiple = true, Width = 250 })
+				end, "memorymatch", "blacklist", { Multiple = true, Width = 250, Icon = "Item" })
 
 				memoryMatchFolder.AddSwitch("Auto Memory Match", nil, "memorymatch", "basic")
 				memoryMatchFolder.AddSwitch("Auto Mega Memory Match", nil, "memorymatch", "mega")
@@ -16811,14 +16911,14 @@ which bees and get all 3 targets if
 				}, 135, "Materials")
 
 				controls["Auto Sticker Stacker"] = Stickers.AddSwitch("Auto Sticker Stacker", nil, "toys", "stickerstacker")
-				Stickers.AddDropdown("Stack Method", { "Tickets", "Stickers" }, nil, nil, "toys", "stackmethod")
+				Stickers.AddDropdown("Stack Method", { "Tickets", "Stickers" }, nil, nil, "toys", "stackmethod", { Icon = "Auto" })
 				local stackDropdown = nil
 
 				stackDropdown = Stickers.AddDropdown("Manage Stacker Stickers", nil, nil, function(n)
 					stackDropdown.Remove(n)
 					cfg.toys.stackselect[n] = nil
 					saveConfig()
-				end, nil, nil, { Noupdate = true })
+				end, nil, nil, { Noupdate = true, Icon = "Sticker" })
 
 				if cfg.toys.stackselect then
 					for k in pairs(cfg.toys.stackselect) do
@@ -16873,7 +16973,7 @@ which bees and get all 3 targets if
 					cfg.toys.discardselect[n] = nil
 					discardDropdown.Remove(n)
 					saveConfig()
-				end, nil, nil, { Noupdate = true })
+				end, nil, nil, { Noupdate = true, Icon = "Sticker" })
 
 				if cfg.toys.discardselect then
 					for k in pairs(cfg.toys.discardselect) do
@@ -16934,7 +17034,7 @@ which bees and get all 3 targets if
 					"Gifted Gold Egg",
 					"Gifted Diamond Egg",
 					"Gifted Mythic Egg",
-				}, nil, nil, "toys", "printereggs", { Multiple = true })
+				}, nil, nil, "toys", "printereggs", { Multiple = true, Icon = "Item" })
 
 				Stickers.AddSwitch("Auto Collect Hidden Stickers", function(n)
 					if n and not connections:Get("stickers") then
@@ -16974,7 +17074,7 @@ which bees and get all 3 targets if
 			controls["Star Amulet Status"] = Progression.AddLabel("Star amulet: ?")
 			Progression.AddSwitch("Upgrade Star Amulet", nil, "toys", "progamulet", { Tooltip = "Generates and equips a Star Amulet each time\na higher generator tier unlocks" })
 			Progression.AddSwitch("Reroll Star Amulet", nil, "toys", "progamuletreroll", { Tooltip = "After each new gifted type, rerolls the current tier\nand keeps an amulet only if it matches your\nAuto Star Amulet mod config for that tier" })
-			Progression.AddDropdown("Supreme Passive", { "Pop Star", "Scorching Star", "Gummy Star", "Guiding Star", "Star Shower", "Star Saw" }, nil, nil, "toys", "progpassive", { Multiple = true })
+			Progression.AddDropdown("Supreme Passive", { "Pop Star", "Scorching Star", "Gummy Star", "Guiding Star", "Star Shower", "Star Saw" }, nil, nil, "toys", "progpassive", { Multiple = true, Icon = "Passive" })
 
 			Progression.AddTextBox("Import Route", function(routeText)
 				if routeText == "" or not string.find(routeText, "{") or not string.find(routeText, "}") then
@@ -17048,7 +17148,7 @@ which bees and get all 3 targets if
 				gatherLabel.Visible=false
 				folder.AddLabel("Max Craft Per Batch (0 = unlimited)")
 				capBox=folder.AddTextBox("Max Craft Per Batch",setCap,tostring(cfg.toys.maxCraftBatch),true)
-				folder.AddDropdown("Recipe",names,nil,function(name) selected=name end)
+				folder.AddDropdown("Recipe",names,nil,function(name) selected=name end,nil,nil,{ Icon = "Item" })
 				folder.AddTextBox("Amount",function(v) amount=tonumber(v) end,"1",true)
 				local function refresh()
 					q.target,q.nextKind,q.needs,q.checkAt=nil,nil,{},nil
@@ -17402,7 +17502,7 @@ which bees and get all 3 targets if
 
 			local nectarCondenserFolder = toys.AddFolder("Nectar Condenser", true)
 			controls["Auto Condenser"] = nectarCondenserFolder.AddSwitch("Auto Nectar Condenser", nil, "toys", "nectarcondenser")
-			nectarCondenserFolder.AddDropdown("Nectars", { "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }, nil, nil, "toys", "nectars", { Multiple = true })
+			nectarCondenserFolder.AddDropdown("Nectars", { "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }, nil, nil, "toys", "nectars", { Multiple = true, Icon = "Nectar" })
 			local moonAmuletFolder = toys.AddFolder("Auto Moon Amulet", true)
 
 			controls["Auto Moon Amulet"] = moonAmuletFolder.AddSwitch("Auto Moon Amulet", function(enabled)
@@ -17524,7 +17624,7 @@ which bees and get all 3 targets if
 				end, nil, nil, { Bee = true })
 
 				Hive.AddSwitch("Stop On Any Gifted", nil, "hive", "stoprjgifted")
-				Hive.AddDropdown("Bee Types", beeTypes, nil, nil, "hive", "rjbeetypes", { Multiple = true })
+				Hive.AddDropdown("Bee Types", beeTypes, nil, nil, "hive", "rjbeetypes", { Multiple = true, Icon = "Bee" })
 				Hive.AddDropdown("Stop On Bee Rarity", { "Any Common", "Any Rare", "Any Epic", "Any Legendary", "Any Mythic" }, nil, nil, "hive", "rjrarity", { Multiple = true })
 
 				controls["Auto Gifted Basic"] = Hive.AddSwitch("Auto Gifted Basic Bee", function(enabled)
@@ -17583,10 +17683,10 @@ which bees and get all 3 targets if
 						beeTypesDropdown.SetVisible(false)
 						bitterberrySlider.SetVisible(true)
 					end
-				end, "hive", "feedtype")
+				end, "hive", "feedtype", { Icon = "Item" })
 
 				bitterberrySlider = Hive.AddSlider("Bitterberry Feed Amount", nil, 1, 200, "hive", "amount", { Left = true })
-				beeTypesDropdown = Hive.AddDropdown("Bee Types", beeTypes, nil, nil, "hive", "beetypes", { Multiple = true })
+				beeTypesDropdown = Hive.AddDropdown("Bee Types", beeTypes, nil, nil, "hive", "beetypes", { Multiple = true, Icon = "Bee" })
 
 				if hive.feedtype ~= "Royal Jelly" then
 					beeTypesDropdown.SetVisible(false)
@@ -18687,13 +18787,13 @@ which bees and get all 3 targets if
 					cfg.rbc.buydrives = { Blue = true, Red = true, White = true, Glitched = true }
 				end
 
-				rbcFolder.AddDropdown("Drives To Buy", { "Blue", "Red", "White", "Glitched" }, nil, nil, "rbc", "buydrives", { Multiple = true })
+				rbcFolder.AddDropdown("Drives To Buy", { "Blue", "Red", "White", "Glitched" }, nil, nil, "rbc", "buydrives", { Multiple = true, Icon = "Drive" })
 
 				if not cfg.rbc.usedrives then
 					cfg.rbc.usedrives = { Blue = true, Red = true, White = true, Glitched = true }
 				end
 
-				rbcFolder.AddDropdown("Drives To Use", { "Blue", "Red", "White", "Glitched" }, nil, nil, "rbc", "usedrives", { Multiple = true })
+				rbcFolder.AddDropdown("Drives To Use", { "Blue", "Red", "White", "Glitched" }, nil, nil, "rbc", "usedrives", { Multiple = true, Icon = "Drive" })
 				rbcFolder.AddSwitch("Quit After Round", nil, "rbc", "stoproundend")
 				rbcFolder.AddSwitch("Disable RBC After Round", nil, "rbc", "disableroundend", { Tooltip = "This is useful for when you want to do\nthe next round manually" })
 				rbcFolder.AddSlider("Maximum Round", nil, 4, 25, "rbc", "maxround", { Left = true })
@@ -18758,7 +18858,7 @@ more accurate dodging]],
 				rbcQuestFolder.AddDropdown("Best Blue Field", state.bluefields, true, nil, "rbc", "bestbluefield", { Field = true, Width = 250 })
 				rbcQuestFolder.AddDropdown("Best Red Field", state.redfields, true, nil, "rbc", "bestredfield", { Field = true, Width = 250 })
 				rbcQuestFolder.AddDropdown("Best White Field", state.whitefields, true, nil, "rbc", "bestwhitefield", { Field = true, Width = 250 })
-				rbcQuestFolder.AddDropdown("Goo Method", { "Passive", "Gumdrops" }, nil, nil, "rbc", "goomethod")
+				rbcQuestFolder.AddDropdown("Goo Method", { "Passive", "Gumdrops" }, nil, nil, "rbc", "goomethod", { Icon = "Item" })
 				rbcQuestFolder.AddSwitch("Auto Homepage", nil, "rbc", "homepage")
 				rbcQuestFolder.AddSlider("Minimum Level", nil, 1, 10, "rbc", "homepagemin", { Left = true })
 				rbcQuestFolder.AddSwitch("Choose Highest Cog Quest", nil, "rbc", "highestcog")
@@ -18858,14 +18958,14 @@ more accurate dodging]],
 				}
 
 				local toolNames = { "Dark Scythe", "Gummyballer", "Tide Popper", "Petal Wand" }
-				rbcEquipmentFolder.AddDropdown("Best Blue Mask", maskNames, nil, nil, "rbc", "bluemask", { Width = 250 })
-				rbcEquipmentFolder.AddDropdown("Best Red Mask", maskNames, nil, nil, "rbc", "redmask", { Width = 250 })
-				rbcEquipmentFolder.AddDropdown("Best White Mask", maskNames, nil, nil, "rbc", "whitemask", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best Blue Mask", maskNames, nil, nil, "rbc", "bluemask", { Width = 250, Icon = "Mask" })
+				rbcEquipmentFolder.AddDropdown("Best Red Mask", maskNames, nil, nil, "rbc", "redmask", { Width = 250, Icon = "Mask" })
+				rbcEquipmentFolder.AddDropdown("Best White Mask", maskNames, nil, nil, "rbc", "whitemask", { Width = 250, Icon = "Mask" })
 				controls["Auto RBC Tool"] = rbcEquipmentFolder.AddSwitch("Auto Equip Tool", nil, "rbc", "tool")
 				rbcEquipmentFolder.AddSlider("Minimum Round", nil, 4, 25, "rbc", "toolround", { Left = true })
-				rbcEquipmentFolder.AddDropdown("Best Blue Tool", toolNames, nil, nil, "rbc", "bluetool", { Width = 250 })
-				rbcEquipmentFolder.AddDropdown("Best Red Tool", toolNames, nil, nil, "rbc", "redtool", { Width = 250 })
-				rbcEquipmentFolder.AddDropdown("Best White Tool", toolNames, nil, nil, "rbc", "whitetool", { Width = 250 })
+				rbcEquipmentFolder.AddDropdown("Best Blue Tool", toolNames, nil, nil, "rbc", "bluetool", { Width = 250, Icon = "Tool" })
+				rbcEquipmentFolder.AddDropdown("Best Red Tool", toolNames, nil, nil, "rbc", "redtool", { Width = 250, Icon = "Tool" })
+				rbcEquipmentFolder.AddDropdown("Best White Tool", toolNames, nil, nil, "rbc", "whitetool", { Width = 250, Icon = "Tool" })
 				rbcEquipmentFolder.Toggle(true, true)
 				rbcAmuletFolder.AddSwitch("Auto Cog Amulet", nil, "amulet", "rbc")
 				rbcAmuletFolder.AddSwitch("Auto Keep Old", nil, "amulet", "rbc2")
@@ -20669,7 +20769,7 @@ Are you sure you want to enable it?]])
 					for k, iconId in pairs(eggIconIds) do
 						rares[iconId] = selectedRares[k] and true or nil
 					end
-				end, "detected", "rares", { Multiple = true })
+				end, "detected", "rares", { Multiple = true, Icon = "Item" })
 
 				detectedFolder.Toggle(true, true)
 				else
