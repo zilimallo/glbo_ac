@@ -174,6 +174,7 @@
 			fieldbooster = "fielddice",
 			bluefieldbooster = "blueextract",
 			redfieldbooster = "redextract",
+			cog = "cogs",
 		}
 
 		local NPC_FALLBACK = {

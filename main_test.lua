@@ -1877,6 +1877,7 @@ do
 			fieldbooster = "fielddice",
 			bluefieldbooster = "blueextract",
 			redfieldbooster = "redextract",
+			cog = "cogs",
 		}
 
 		local NPC_FALLBACK = {
@@ -87286,7 +87287,7 @@ which bees and get all 3 targets if
 
 				controls["Auto RBC"] = rbcFolder.AddSwitch("Auto RBC", function(n)
 					watchRbcMobs(n)
-				end, "rbc", "enabled")
+				end, "rbc", "enabled", { Icon = "Robo Bear", IconType = "NPC" })
 
 				rbcFolder.AddDropdown("Preset", { "Blue", "Red", "White" }, nil, nil, "rbc", "preset")
 
@@ -87306,9 +87307,9 @@ which bees and get all 3 targets if
 				rbcFolder.AddSlider("Maximum Round", nil, 4, 25, "rbc", "maxround", { Left = true })
 				rbcFolder.AddSwitch("Auto Buy Robo Pass", nil, "rbc", "buypass", { Icon = "Robo Pass", IconType = "Item" })
 				rbcFolder.AddSlider("Purchase Cooldown (mins)", nil, 0, 120, "rbc", "passcooldown", { Left = true })
-				rbcFolder.AddSwitch("Maintain 10x Precision", nil, "rbc", "precise")
+				rbcFolder.AddSwitch("Maintain 10x Precision", nil, "rbc", "precise", { Icon = "Precision", IconType = "Token" })
 				rbcFolder.AddSlider("Minimum Round", nil, 1, 15, "rbc", "precisemin", { Left = true })
-				rbcFolder.AddSwitch("Reroll Bees For Digital", nil, "rbc", "rerollbees")
+				rbcFolder.AddSwitch("Reroll Bees For Digital", nil, "rbc", "rerollbees", { Icon = "Digital", IconType = "Bee" })
 				rbcFolder.AddSlider("Maximum Rerolls", nil, 0, 5, "rbc", "rerollbeesmax", { Left = true })
 				rbcFolder.AddSwitch("Kill Gold Cogmowers", nil, "rbc", "goldcogmowers")
 
@@ -87368,13 +87369,13 @@ more accurate dodging]],
 				rbcQuestFolder.AddDropdown("Goo Method", { "Passive", "Gumdrops" }, nil, nil, "rbc", "goomethod", { Icon = "Item" })
 				rbcQuestFolder.AddSwitch("Auto Homepage", nil, "rbc", "homepage")
 				rbcQuestFolder.AddSlider("Minimum Level", nil, 1, 10, "rbc", "homepagemin", { Left = true })
-				rbcQuestFolder.AddSwitch("Choose Highest Cog Quest", nil, "rbc", "highestcog")
-				rbcQuestFolder.AddSwitch("Allow Convert For Cogs", nil, "rbc", "cogconvert")
+				rbcQuestFolder.AddSwitch("Choose Highest Cog Quest", nil, "rbc", "highestcog", { Icon = "Cog", IconType = "Item" })
+				rbcQuestFolder.AddSwitch("Allow Convert For Cogs", nil, "rbc", "cogconvert", { Icon = "Cog", IconType = "Item" })
 				rbcQuestFolder.AddSlider("Maximum Round For Cog Quest", nil, 1, 15, "rbc", "highestcogmax", { Left = true })
 				rbcQuestFolder.AddSwitch("Reroll If Hive Color Not Met", nil, "rbc", "rerollquests")
 				rbcQuestFolder.AddSlider("Minimum Round For Reroll", nil, 4, 25, "rbc", "rerollmin", { Left = true })
 				rbcQuestFolder.Toggle(true, true)
-				rbcUpgradeFolder.AddSwitch("Buy Cog Upgrades", nil, "rbc", "cogupgrades")
+				rbcUpgradeFolder.AddSwitch("Buy Cog Upgrades", nil, "rbc", "cogupgrades", { Icon = "Cog", IconType = "Item" })
 				controls["Auto Buy Upgrades"] = rbcUpgradeFolder.AddSwitch("Auto Buy Upgrades", nil, "rbc", "upgradesenabled")
 				rbcUpgradeFolder.AddSwitch("Reroll After Buying", nil, "rbc", "rerollupgrades")
 				rbcUpgradeFolder.AddSlider("Maximum Rerolls", nil, 0, 5, "rbc", "rerollupgmax", { Left = true })
