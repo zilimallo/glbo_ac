@@ -1718,6 +1718,7 @@ do
 		local beequipMap = {}
 		local npcMap = {}
 		local maskMap = {}
+		local amuletMap = {}
 
 		local function normalizeKey(str)
 			if type(str) ~= "string" then
@@ -1906,6 +1907,35 @@ do
 			gummymask = { url = "rbxassetid://1837450254", bg = Color3.fromRGB(224, 134, 232) },
 			demonmask = { url = "rbxassetid://1463195639", bg = Color3.fromRGB(178, 42, 46) },
 			diamondmask = { url = "rbxassetid://1463196025", bg = Color3.fromRGB(112, 212, 240) },
+		}
+
+		local AMULET_FALLBACK = {
+			bronzeantamulet = "rbxassetid://2036273769",
+			silverantamulet = "rbxassetid://2036274617",
+			goldantamulet = "rbxassetid://2036275869",
+			diamondantamulet = "rbxassetid://2036276857",
+			supremeantamulet = "rbxassetid://2252685255",
+			kingbeetleamulet = "rbxassetid://2036277795",
+			moonamulet = "rbxassetid://2324231474",
+			bronzestaramulet = "rbxassetid://2036361635",
+			silverstaramulet = "rbxassetid://2036362894",
+			goldstaramulet = "rbxassetid://2036363764",
+			diamondstaramulet = "rbxassetid://2036364719",
+			supremestaramulet = "rbxassetid://5145010513",
+			bronzeshellamulet = "rbxassetid://2569348518",
+			silvershellamulet = "rbxassetid://2569348998",
+			goldshellamulet = "rbxassetid://2569349481",
+			diamondshellamulet = "rbxassetid://2569349995",
+			supremeshellamulet = "rbxassetid://3985226749",
+			bronzestickbugamulet = "rbxassetid://2569369918",
+			silverstickbugamulet = "rbxassetid://2569370474",
+			goldstickbugamulet = "rbxassetid://2569370995",
+			diamondstickbugamulet = "rbxassetid://2569371609",
+			bronzecogamulet = "rbxassetid://11783082821",
+			silvercogamulet = "rbxassetid://11783084597",
+			goldcogamulet = "rbxassetid://11783085716",
+			diamondcogamulet = "rbxassetid://11783087177",
+			supremecogamulet = "rbxassetid://11783088577",
 		}
 
 		-- Bee face tint & soft rarity chip background so dark faces pop cleanly on dark/light UIs
@@ -2243,6 +2273,13 @@ do
 					end
 				end
 
+				-- Amulet icons from RS.Amulets.Icons
+				local amuletsInst = ReplicatedStorage:FindFirstChild("Amulets")
+				local amuletIcons = amuletsInst and amuletsInst:FindFirstChild("Icons")
+				if amuletIcons then
+					scanDecalFolder(amuletIcons, amuletMap)
+				end
+
 				-- NPC / Bear icons from RS.Gui.QuestMenu.NPCIcons
 				local qMenu = ReplicatedStorage:FindFirstChild("Gui") and ReplicatedStorage.Gui:FindFirstChild("QuestMenu")
 				local npcIcons = qMenu and qMenu:FindFirstChild("NPCIcons")
@@ -2367,6 +2404,13 @@ do
 			elseif category == "Token" then
 				local u = hintUrl or TOKEN_MAP[nk] or lookupItem(nk) or buffMap[nk] or stickerMap[nk]
 				return u
+			elseif category == "Amulet" then
+				local u = amuletMap[nk] or AMULET_FALLBACK[nk]
+				if not u then
+					u = amuletMap["supreme" .. nk] or AMULET_FALLBACK["supreme" .. nk]
+						or amuletMap["diamond" .. nk] or AMULET_FALLBACK["diamond" .. nk]
+				end
+				return u
 			elseif category == "NPC" then
 				local npcKey = string.gsub(nk, "^auto", "")
 				local entry = npcMap[npcKey] or NPC_FALLBACK[npcKey] or npcMap[nk] or NPC_FALLBACK[nk]
@@ -2405,6 +2449,8 @@ do
 				or lookupItem(nk)
 				or TOKEN_MAP[nk]
 				or PASSIVE_MAP[nk]
+				or amuletMap[nk]
+				or AMULET_FALLBACK[nk]
 				or buffMap[nk]
 				or equipMap[nk]
 				or beequipMap[nk]
@@ -8388,6 +8434,24 @@ do
 			clone:Destroy()
 			return
 		end
+
+		local titleIcon = nil
+		if ui.Icons then
+			local tKey = v70 and text or (selectedTier .. " " .. text)
+			local tImg, tCol, tBg = ui.Icons.resolve(tKey, "Amulet")
+			if tImg then
+				titleIcon = Instance.new("ImageLabel")
+				titleIcon.Name = "TitleIcon"
+				titleIcon.BackgroundTransparency = 1
+				titleIcon.Position = UDim2.new(0, 0, 0, 1)
+				titleIcon.Size = UDim2.new(0, 18, 0, 18)
+				titleIcon.ZIndex = 65
+				titleIcon.Parent = search
+				ui.Icons.applyToImage(titleIcon, tImg, tCol, tBg)
+				search.Title.Position = UDim2.new(0, 24, 0, 0)
+				search.Title.Size = UDim2.new(1, -24, 0, 20)
+			end
+		end
 		local statRows = {}
 
 		local function getStatSuffix(statText, v78)
@@ -8606,26 +8670,21 @@ do
 			local clone2 = uiParts.dropdown:Clone()
 			clone2.Size = UDim2.new(1, 0, 0, 20)
 			clone2.Parent = box
-			local tierColors = {
-				Bronze = Color3.fromRGB(196, 132, 78),
-				Silver = Color3.fromRGB(198, 208, 220),
-				Gold = Color3.fromRGB(234, 198, 86),
-				Diamond = Color3.fromRGB(110, 212, 240),
-				Supreme = Color3.fromRGB(184, 154, 242),
-			}
 			local textButton = clone2.TextButton
 			textButton.Text = "       Amulet Type: " .. selectedTier
-			local headerDot = Instance.new("Frame")
-			headerDot.Name = "TierDot"
-			headerDot.BackgroundColor3 = tierColors[selectedTier] or Color3.fromRGB(198, 208, 220)
-			headerDot.BorderSizePixel = 0
-			headerDot.Position = UDim2.new(0, 8, 0.5, -5)
-			headerDot.Size = UDim2.new(0, 10, 0, 10)
-			headerDot.ZIndex = 65
-			headerDot.Parent = textButton
-			local headerDotCorner = Instance.new("UICorner")
-			headerDotCorner.CornerRadius = UDim.new(1, 0)
-			headerDotCorner.Parent = headerDot
+			local headerImg = Instance.new("ImageLabel")
+			headerImg.Name = "TierIcon"
+			headerImg.BackgroundTransparency = 1
+			headerImg.Position = UDim2.new(0, 6, 0.5, -8)
+			headerImg.Size = UDim2.new(0, 16, 0, 16)
+			headerImg.ZIndex = 65
+			headerImg.Parent = textButton
+			if ui.Icons then
+				local hImg, hCol, hBg = ui.Icons.resolve(selectedTier .. " " .. text, "Amulet")
+				if hImg then
+					ui.Icons.applyToImage(headerImg, hImg, hCol, hBg)
+				end
+			end
 			local box2 = clone2.Box
 			local objects = box2.Objects
 			local indicator = textButton.Indicator
@@ -8666,17 +8725,19 @@ do
 				TextButton3.Size = UDim2.new(1, 0, 0, 20)
 				TextButton3.Parent = objects
 				TextButton3.ZIndex = 65
-				local optDot = Instance.new("Frame")
-				optDot.Name = "TierDot"
-				optDot.BackgroundColor3 = tierColors[optionName] or Color3.fromRGB(198, 208, 220)
-				optDot.BorderSizePixel = 0
-				optDot.Position = UDim2.new(0, 8, 0.5, -5)
-				optDot.Size = UDim2.new(0, 10, 0, 10)
-				optDot.ZIndex = 66
-				optDot.Parent = TextButton3
-				local optDotCorner = Instance.new("UICorner")
-				optDotCorner.CornerRadius = UDim.new(1, 0)
-				optDotCorner.Parent = optDot
+				if ui.Icons then
+					local oImg, oCol, oBg = ui.Icons.resolve(optionName .. " " .. text, "Amulet")
+					if oImg then
+						local optImg = Instance.new("ImageLabel")
+						optImg.Name = "TierIcon"
+						optImg.BackgroundTransparency = 1
+						optImg.Position = UDim2.new(0, 6, 0.5, -8)
+						optImg.Size = UDim2.new(0, 16, 0, 16)
+						optImg.ZIndex = 66
+						optImg.Parent = TextButton3
+						ui.Icons.applyToImage(optImg, oImg, oCol, oBg)
+					end
+				end
 				local UICorner7 = Instance.new("UICorner")
 				UICorner7.Name = "UICorner"
 				UICorner7.CornerRadius = UDim.new(0, 4)
@@ -8692,7 +8753,15 @@ do
 
 				TextButton3.MouseButton1Click:Connect(function()
 					textButton.Text = "       Amulet Type: " .. optionName
-					headerDot.BackgroundColor3 = tierColors[optionName] or Color3.fromRGB(198, 208, 220)
+					if ui.Icons then
+						local nImg, nCol, nBg = ui.Icons.resolve(optionName .. " " .. text, "Amulet")
+						if nImg then
+							ui.Icons.applyToImage(headerImg, nImg, nCol, nBg)
+							if titleIcon then
+								ui.Icons.applyToImage(titleIcon, nImg, nCol, nBg)
+							end
+						end
+					end
 					toggleDropdown()
 					selectedTier = optionName
 					amuletData = state.amulets[selectedTier .. " " .. text]
@@ -83689,7 +83758,7 @@ which bees and get all 3 targets if
 				Bosses.AddSwitch("Wait For Baby Love", nil, "combat", "babylove")
 				Bosses.AddSwitch("Auto Kill Tunnel Bear", nil, "combat", "killtunnelbear")
 				Bosses.AddSwitch("Auto Kill King Beetle", nil, "combat", "killkingbeetle")
-				Bosses.AddSwitch("Auto King Beetle Amulet", nil, "amulet", "kb")
+				Bosses.AddSwitch("Auto King Beetle Amulet", nil, "amulet", "kb", { Icon = "King Beetle Amulet", IconType = "Amulet" })
 				Bosses.AddSwitch("Auto Keep Old", nil, "amulet", "kb2")
 				Bosses.AddAmuletModal("King Beetle Amulet", "kb", true)
 				Monsters.AddSwitch("Auto Avoid Mobs", nil, "combat", "avoidmobs")
@@ -83853,7 +83922,7 @@ which bees and get all 3 targets if
 				antFolder.AddLabel("Fire cannot be dodged if hide flowers is enabled")
 				antFolder.AddSwitch("Auto Ant Challenge", nil, "ant", "enabled")
 				antFolder.AddSwitch("Auto Buy Ant Pass", nil, "ant", "antpass")
-				antFolder.AddSwitch("Auto Ant Amulet", nil, "amulet", "ant")
+				antFolder.AddSwitch("Auto Ant Amulet", nil, "amulet", "ant", { Icon = "Supreme Ant Amulet", IconType = "Amulet" })
 				antFolder.AddSwitch("Auto Keep Old", nil, "amulet", "ant2")
 				antFolder.AddAmuletModal("Ant Amulet", "ant")
 				commandoFolder.AddSwitch("Auto Kill Commando Chick", nil, "combat", "killcommando", { Tween = true })
@@ -83861,7 +83930,7 @@ which bees and get all 3 targets if
 				commandoFolder.AddSwitch("Respawn When Shell", nil, "combat", "commandoshell")
 				commandoFolder.AddSwitch("Help Alt", nil, "combat", "commandohelp")
 				snailFolder.AddSwitch("Train Stump Snail", nil, "combat", "snail")
-				snailFolder.AddSwitch("Auto Shell Amulet", nil, "amulet", "snail")
+				snailFolder.AddSwitch("Auto Shell Amulet", nil, "amulet", "snail", { Icon = "Supreme Shell Amulet", IconType = "Amulet" })
 				snailFolder.AddSwitch("Auto Keep Old", nil, "amulet", "snail2")
 				snailFolder.AddAmuletModal("Shell Amulet", "snail")
 				local stickBugFolder = combat.AddFolder("Stick Bug Challenge", true)
@@ -83872,7 +83941,7 @@ which bees and get all 3 targets if
 				stickBugFolder.AddSwitch("Auto Spawn", nil, "stickbug", "spawn")
 				stickBugFolder.AddSwitch("Use Tickets", nil, "stickbug", "tickets")
 				stickBugFolder.AddSwitch("Maintain Nymph Blessing", nil, "stickbug", "maintain")
-				stickBugFolder.AddSwitch("Auto Stick Bug Amulet", nil, "amulet", "sb")
+				stickBugFolder.AddSwitch("Auto Stick Bug Amulet", nil, "amulet", "sb", { Icon = "Diamond Stick Bug Amulet", IconType = "Amulet" })
 				stickBugFolder.AddSwitch("Auto Keep Old", nil, "amulet", "sb2")
 				stickBugFolder.AddAmuletModal("Stick Bug Amulet", "sb")
 
@@ -84791,8 +84860,8 @@ which bees and get all 3 targets if
 			Progression.AddSwitch("Show Blender Messages", nil, "toys", "progblender")
 			Progression.AddSwitch("Use Tickets to Speed Up Blender", nil, "toys", "progblendertickets", { Tooltip = "Spend Tickets to instantly complete\nBlender crafting orders during\nAuto Progression" })
 			controls["Star Amulet Status"] = Progression.AddLabel("Star amulet: ?")
-			Progression.AddSwitch("Upgrade Star Amulet", nil, "toys", "progamulet", { Tooltip = "Generates and equips a Star Amulet each time\na higher generator tier unlocks" })
-			Progression.AddSwitch("Reroll Star Amulet", nil, "toys", "progamuletreroll", { Tooltip = "After each new gifted type, rerolls the current tier\nand keeps an amulet only if it matches your\nAuto Star Amulet mod config for that tier" })
+			Progression.AddSwitch("Upgrade Star Amulet", nil, "toys", "progamulet", { Tooltip = "Generates and equips a Star Amulet each time\na higher generator tier unlocks", Icon = "Supreme Star Amulet", IconType = "Amulet" })
+			Progression.AddSwitch("Reroll Star Amulet", nil, "toys", "progamuletreroll", { Tooltip = "After each new gifted type, rerolls the current tier\nand keeps an amulet only if it matches your\nAuto Star Amulet mod config for that tier", Icon = "Supreme Star Amulet", IconType = "Amulet" })
 			Progression.AddDropdown("Supreme Passive", { "Pop Star", "Scorching Star", "Gummy Star", "Guiding Star", "Star Shower", "Star Saw" }, nil, nil, "toys", "progpassive", { Multiple = true, Icon = "Passive" })
 
 			Progression.AddTextBox("Import Route", function(routeText)
@@ -85245,7 +85314,7 @@ which bees and get all 3 targets if
 					threads:Add("Auto Moon Amulet", autoMoonAmulet)
 					controls["Stop Everything"].Set(true)
 				end
-			end, nil, nil, { Tween = true, Tooltip = "This will stop after finding an amulet\nto replace" })
+			end, nil, nil, { Tween = true, Tooltip = "This will stop after finding an amulet\nto replace", Icon = "Moon Amulet", IconType = "Amulet" })
 
 			moonAmuletFolder.AddAmuletModal("Moon Amulet", "moon", true)
 			moonAmuletFolder.Toggle(true, true)
@@ -85271,7 +85340,7 @@ which bees and get all 3 targets if
 					threads:Add("Auto Star Amulet", autoStarAmulet)
 					controls["Stop Everything"].Set(true)
 				end
-			end, nil, nil, { Cannon = true, Tooltip = "This will stop after finding an amulet\nto replace" })
+			end, nil, nil, { Cannon = true, Tooltip = "This will stop after finding an amulet\nto replace", Icon = "Supreme Star Amulet", IconType = "Amulet" })
 
 			starAmuletFolder.AddSwitch("Roll Double Passive", nil, "misc", "rolldouble")
 			starAmuletFolder.AddAmuletModal("Star Amulet", "star")
@@ -87366,7 +87435,7 @@ more accurate dodging]],
 				rbcEquipmentFolder.AddDropdown("Best Red Tool", toolNames, nil, nil, "rbc", "redtool", { Width = 250, Icon = "Tool" })
 				rbcEquipmentFolder.AddDropdown("Best White Tool", toolNames, nil, nil, "rbc", "whitetool", { Width = 250, Icon = "Tool" })
 				rbcEquipmentFolder.Toggle(true, true)
-				rbcAmuletFolder.AddSwitch("Auto Cog Amulet", nil, "amulet", "rbc")
+				rbcAmuletFolder.AddSwitch("Auto Cog Amulet", nil, "amulet", "rbc", { Icon = "Supreme Cog Amulet", IconType = "Amulet" })
 				rbcAmuletFolder.AddSwitch("Auto Keep Old", nil, "amulet", "rbc2")
 				rbcAmuletFolder.AddAmuletModal("Cog Amulet", "rbc")
 				rbcAmuletFolder.Toggle(true, true)

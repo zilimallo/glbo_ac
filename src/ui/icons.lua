@@ -15,6 +15,7 @@
 		local beequipMap = {}
 		local npcMap = {}
 		local maskMap = {}
+		local amuletMap = {}
 
 		local function normalizeKey(str)
 			if type(str) ~= "string" then
@@ -203,6 +204,35 @@
 			gummymask = { url = "rbxassetid://1837450254", bg = Color3.fromRGB(224, 134, 232) },
 			demonmask = { url = "rbxassetid://1463195639", bg = Color3.fromRGB(178, 42, 46) },
 			diamondmask = { url = "rbxassetid://1463196025", bg = Color3.fromRGB(112, 212, 240) },
+		}
+
+		local AMULET_FALLBACK = {
+			bronzeantamulet = "rbxassetid://2036273769",
+			silverantamulet = "rbxassetid://2036274617",
+			goldantamulet = "rbxassetid://2036275869",
+			diamondantamulet = "rbxassetid://2036276857",
+			supremeantamulet = "rbxassetid://2252685255",
+			kingbeetleamulet = "rbxassetid://2036277795",
+			moonamulet = "rbxassetid://2324231474",
+			bronzestaramulet = "rbxassetid://2036361635",
+			silverstaramulet = "rbxassetid://2036362894",
+			goldstaramulet = "rbxassetid://2036363764",
+			diamondstaramulet = "rbxassetid://2036364719",
+			supremestaramulet = "rbxassetid://5145010513",
+			bronzeshellamulet = "rbxassetid://2569348518",
+			silvershellamulet = "rbxassetid://2569348998",
+			goldshellamulet = "rbxassetid://2569349481",
+			diamondshellamulet = "rbxassetid://2569349995",
+			supremeshellamulet = "rbxassetid://3985226749",
+			bronzestickbugamulet = "rbxassetid://2569369918",
+			silverstickbugamulet = "rbxassetid://2569370474",
+			goldstickbugamulet = "rbxassetid://2569370995",
+			diamondstickbugamulet = "rbxassetid://2569371609",
+			bronzecogamulet = "rbxassetid://11783082821",
+			silvercogamulet = "rbxassetid://11783084597",
+			goldcogamulet = "rbxassetid://11783085716",
+			diamondcogamulet = "rbxassetid://11783087177",
+			supremecogamulet = "rbxassetid://11783088577",
 		}
 
 		-- Bee face tint & soft rarity chip background so dark faces pop cleanly on dark/light UIs
@@ -540,6 +570,13 @@
 					end
 				end
 
+				-- Amulet icons from RS.Amulets.Icons
+				local amuletsInst = ReplicatedStorage:FindFirstChild("Amulets")
+				local amuletIcons = amuletsInst and amuletsInst:FindFirstChild("Icons")
+				if amuletIcons then
+					scanDecalFolder(amuletIcons, amuletMap)
+				end
+
 				-- NPC / Bear icons from RS.Gui.QuestMenu.NPCIcons
 				local qMenu = ReplicatedStorage:FindFirstChild("Gui") and ReplicatedStorage.Gui:FindFirstChild("QuestMenu")
 				local npcIcons = qMenu and qMenu:FindFirstChild("NPCIcons")
@@ -664,6 +701,13 @@
 			elseif category == "Token" then
 				local u = hintUrl or TOKEN_MAP[nk] or lookupItem(nk) or buffMap[nk] or stickerMap[nk]
 				return u
+			elseif category == "Amulet" then
+				local u = amuletMap[nk] or AMULET_FALLBACK[nk]
+				if not u then
+					u = amuletMap["supreme" .. nk] or AMULET_FALLBACK["supreme" .. nk]
+						or amuletMap["diamond" .. nk] or AMULET_FALLBACK["diamond" .. nk]
+				end
+				return u
 			elseif category == "NPC" then
 				local npcKey = string.gsub(nk, "^auto", "")
 				local entry = npcMap[npcKey] or NPC_FALLBACK[npcKey] or npcMap[nk] or NPC_FALLBACK[nk]
@@ -702,6 +746,8 @@
 				or lookupItem(nk)
 				or TOKEN_MAP[nk]
 				or PASSIVE_MAP[nk]
+				or amuletMap[nk]
+				or AMULET_FALLBACK[nk]
 				or buffMap[nk]
 				or equipMap[nk]
 				or beequipMap[nk]
