@@ -16206,7 +16206,7 @@ which bees and get all 3 targets if
 					table.remove(questNpcs, 1)
 				end
 
-				Quests.AddDropdown("Auto Claim Quests", questNpcs, nil, nil, "autoquest", "claim2", { Multiple = true })
+				Quests.AddDropdown("Auto Claim Quests", questNpcs, nil, nil, "autoquest", "claim2", { Multiple = true, Icon = "NPC" })
 				Quests.Toggle(true)
 				controls.bestbluefield = questSettingsFolder.AddDropdown("Best Blue Field", state.bluefields, true, nil, "autoquest", "bestbluefield", { Field = true, Width = 250 })
 				controls.bestredfield = questSettingsFolder.AddDropdown("Best Red Field", state.redfields, true, nil, "autoquest", "bestredfield", { Field = true, Width = 250 })
@@ -16328,9 +16328,9 @@ which bees and get all 3 targets if
 				stickerQuestFolder.Toggle(true, true)
 
 				if state.beesmas then
-					mainQuestFolder.AddSwitch("Auto Bee Bear", nil, "autoquest", "beebear")
-					mainQuestFolder.AddSwitch("Auto Gummy Bear", nil, "autoquest", "gummybear")
-					mainQuestFolder.AddSwitch("Auto Stick Bug", nil, "autoquest", "stickbug")
+					mainQuestFolder.AddSwitch("Auto Bee Bear", nil, "autoquest", "beebear", { Icon = "Bee Bear", IconType = "NPC" })
+					mainQuestFolder.AddSwitch("Auto Gummy Bear", nil, "autoquest", "gummybear", { Icon = "Gummy Bear", IconType = "NPC" })
+					mainQuestFolder.AddSwitch("Auto Stick Bug", nil, "autoquest", "stickbug", { Icon = "Stick Bug", IconType = "NPC" })
 				end
 
 				for _, questEntry in ipairs({
@@ -16342,7 +16342,7 @@ which bees and get all 3 targets if
 					{ "Auto Onett", "onett" },
 					{ "Auto Spirit Bear", "spiritbear" },
 				}) do
-					mainQuestFolder.AddSwitch(questEntry[1], nil, "autoquest", questEntry[2])
+					mainQuestFolder.AddSwitch(questEntry[1], nil, "autoquest", questEntry[2], { Icon = string.gsub(questEntry[1], "^Auto ", ""), IconType = "NPC" })
 				end
 
 				mainQuestFolder.Toggle(true, true)
@@ -16356,7 +16356,7 @@ which bees and get all 3 targets if
 					{ "Auto Polar Bear", "polarbear" },
 					{ "Auto Sticker-Seeker", "stickerseeker" },
 				}) do
-					repeatQuestFolder.AddSwitch(repeatQuestEntry[1], nil, "autoquest", repeatQuestEntry[2])
+					repeatQuestFolder.AddSwitch(repeatQuestEntry[1], nil, "autoquest", repeatQuestEntry[2], { Icon = string.gsub(repeatQuestEntry[1], "^Auto ", ""), IconType = "NPC" })
 				end
 
 				repeatQuestFolder.Toggle(true, true)

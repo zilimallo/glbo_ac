@@ -13,6 +13,8 @@
 		local buffMap = {}
 		local equipMap = {}
 		local beequipMap = {}
+		local npcMap = {}
+		local maskMap = {}
 
 		local function normalizeKey(str)
 			if type(str) ~= "string" then
@@ -43,7 +45,7 @@
 			if string.match(raw, "^%d+$") then
 				return "rbxassetid://" .. raw
 			end
-			if string.sub(raw, 1, 13) == "rbxassetid://" or string.sub(raw, 1, 7) == "http://" or string.sub(raw, 1, 8) == "https://" then
+			if string.sub(raw, 1, 13) == "rbxassetid://" or string.sub(raw, 1, 11) == "rbxasset://" or string.sub(raw, 1, 7) == "http://" or string.sub(raw, 1, 8) == "https://" then
 				return raw
 			end
 			local digits = string.match(raw, "%d+")
@@ -171,6 +173,36 @@
 			fieldbooster = "fielddice",
 			bluefieldbooster = "blueextract",
 			redfieldbooster = "redextract",
+		}
+
+		local NPC_FALLBACK = {
+			stickbug = { url = "rbxassetid://134696927769330" },
+			stickerseeker = { url = "rbxassetid://15859974319" },
+			brownbear = { url = "rbxassetid://1472425802", bg = Color3.fromRGB(130, 97, 57) },
+			blackbear = { url = "rbxassetid://1472491940", bg = Color3.fromRGB(58, 66, 74) },
+			pandabear = { url = "rbxassetid://1472571731", bg = Color3.fromRGB(205, 205, 205) },
+			polarbear = { url = "rbxassetid://1472532912", bg = Color3.fromRGB(237, 234, 234) },
+			motherbear = { url = "rbxassetid://2032949183", bg = Color3.fromRGB(218, 196, 94) },
+			sciencebear = { url = "rbxassetid://1489734171", bg = Color3.fromRGB(150, 101, 27) },
+			gummybear = { url = "rbxassetid://1837410537", bg = Color3.fromRGB(242, 129, 255) },
+			spiritbear = { url = "rbxassetid://3986042487", bg = Color3.fromRGB(168, 168, 164) },
+			dapperbear = { url = "rbxassetid://8278094445", bg = Color3.fromRGB(130, 102, 82) },
+			onett = { url = "rbxasset://textures/face.png", bg = Color3.fromRGB(196, 56, 44) },
+			beebear = { url = "rbxassetid://2648864670", bg = Color3.fromRGB(237, 234, 234) },
+			sunbear = { url = "rbxassetid://1675894431", bg = Color3.fromRGB(196, 152, 72) },
+			robobear = { url = "rbxassetid://11908843437", bg = Color3.fromRGB(69, 72, 80) },
+			rileybee = { url = "rbxassetid://1463201282", bg = Color3.fromRGB(186, 42, 34) },
+			buckobee = { url = "rbxassetid://1463233085", bg = Color3.fromRGB(48, 108, 214) },
+			honeybee = { url = "rbxassetid://1463198396", bg = Color3.fromRGB(229, 207, 56) },
+		}
+
+		local MASK_FALLBACK = {
+			bubblemask = { url = "rbxassetid://1463286833", bg = Color3.fromRGB(98, 178, 238) },
+			firemask = { url = "rbxassetid://1463197016", bg = Color3.fromRGB(224, 92, 54) },
+			honeymask = { url = "rbxassetid://1463198396", bg = Color3.fromRGB(236, 198, 72) },
+			gummymask = { url = "rbxassetid://1837450254", bg = Color3.fromRGB(224, 134, 232) },
+			demonmask = { url = "rbxassetid://1463195639", bg = Color3.fromRGB(178, 42, 46) },
+			diamondmask = { url = "rbxassetid://1463196025", bg = Color3.fromRGB(112, 212, 240) },
 		}
 
 		-- Bee face tint & soft rarity chip background so dark faces pop cleanly on dark/light UIs
@@ -469,7 +501,35 @@
 				for _, eqName in ipairs({ "Accessories", "AccessoryTypes", "Collectors", "CollectorTypes", "Equipments" }) do
 					scanTypeModule(ReplicatedStorage:FindFirstChild(eqName), equipMap)
 				end
-				for _, bqName in ipairs({ "BeequipTypes", "Beequips", "BeequipStats" }) do
+
+				-- Masks face decals from RS.Accessories[maskName].Face
+				local accInst = ReplicatedStorage:FindFirstChild("Accessories")
+				if accInst then
+					for _, accChild in ipairs(accInst:GetChildren()) do
+						local facePart = accChild:FindFirstChild("Face")
+						if facePart then
+							local fDecal = facePart:FindFirstChild("FaceTexture") or facePart:FindFirstChild("Decal") or facePart:FindFirstChildOfClass("Decal")
+							local fUrl = toAssetUrl(fDecal)
+							if fUrl then
+								local mk = normalizeKey(accChild.Name)
+								if mk ~= "" and not maskMap[mk] then
+									maskMap[mk] = {
+										url = fUrl,
+										bg = facePart:IsA("BasePart") and facePart.Color or nil,
+									}
+								end
+							end
+						end
+					end
+				end
+
+				-- Beequips live in RS.Beequips.BeequipTypes (each entry has .Icon = rbxassetid://...)
+				local bqRoot = ReplicatedStorage:FindFirstChild("Beequips")
+				if bqRoot then
+					scanTypeModule(bqRoot:FindFirstChild("BeequipTypes"), beequipMap)
+					scanTypeModule(bqRoot, beequipMap)
+				end
+				for _, bqName in ipairs({ "BeequipTypes", "BeequipStats" }) do
 					scanTypeModule(ReplicatedStorage:FindFirstChild(bqName), beequipMap)
 				end
 				local bqMenus = ReplicatedStorage:FindFirstChild("Gui") and ReplicatedStorage.Gui:FindFirstChild("BeequipMenus")
@@ -477,6 +537,49 @@
 					scanDecalFolder(bqMenus, beequipMap)
 					for _, sub in ipairs(bqMenus:GetChildren()) do
 						scanDecalFolder(sub, beequipMap)
+					end
+				end
+
+				-- NPC / Bear icons from RS.Gui.QuestMenu.NPCIcons
+				local qMenu = ReplicatedStorage:FindFirstChild("Gui") and ReplicatedStorage.Gui:FindFirstChild("QuestMenu")
+				local npcIcons = qMenu and qMenu:FindFirstChild("NPCIcons")
+				if npcIcons then
+					for _, ch in ipairs(npcIcons:GetChildren()) do
+						local nk = normalizeKey(ch.Name)
+						if nk ~= "" then
+							if ch:IsA("Decal") then
+								local u = toAssetUrl(ch)
+								if u then
+									npcMap[nk] = { url = u }
+								end
+							else
+								local bestDecal = nil
+								for _, d in ipairs(ch:GetDescendants()) do
+									if d:IsA("Decal") then
+										local dn = string.lower(d.Name)
+										if dn == "face" or dn == "facetexture" or string.find(dn, "dapper", 1, true) then
+											bestDecal = d
+											break
+										elseif not bestDecal then
+											bestDecal = d
+										end
+									end
+								end
+								local u = toAssetUrl(bestDecal)
+								if u then
+									local bg = nil
+									if nk ~= "stickerseeker" and nk ~= "stickbug" then
+										local fb = NPC_FALLBACK[nk]
+										if fb and fb.bg then
+											bg = fb.bg
+										elseif bestDecal and bestDecal.Parent and bestDecal.Parent:IsA("BasePart") then
+											bg = bestDecal.Parent.Color
+										end
+									end
+									npcMap[nk] = { url = u, bg = bg }
+								end
+							end
+						end
 					end
 				end
 			end)
@@ -561,7 +664,26 @@
 			elseif category == "Token" then
 				local u = hintUrl or TOKEN_MAP[nk] or lookupItem(nk) or buffMap[nk] or stickerMap[nk]
 				return u
-			elseif category == "Tool" or category == "Mask" or category == "Equipment" then
+			elseif category == "NPC" then
+				local npcKey = string.gsub(nk, "^auto", "")
+				local entry = npcMap[npcKey] or NPC_FALLBACK[npcKey] or npcMap[nk] or NPC_FALLBACK[nk]
+				if entry then
+					return entry.url, nil, entry.bg
+				end
+				return stickerMap[npcKey] or stickerMap[nk]
+			elseif category == "Mask" then
+				local mEntry = MASK_FALLBACK[nk] or maskMap[nk]
+				if mEntry then
+					return mEntry.url, nil, mEntry.bg
+				end
+				return equipMap[nk] or lookupItem(nk) or stickerMap[nk] or buffMap[nk]
+			elseif category == "Tool" or category == "Equipment" then
+				if nk == "stickerseeker" then
+					local ss = npcMap.stickerseeker or NPC_FALLBACK.stickerseeker
+					if ss then
+						return ss.url
+					end
+				end
 				local u = equipMap[nk] or lookupItem(nk) or stickerMap[nk] or buffMap[nk]
 				return u
 			elseif category == "Beequip" then
