@@ -2404,6 +2404,45 @@ do
 			elseif category == "Token" then
 				local u = hintUrl or TOKEN_MAP[nk] or lookupItem(nk) or buffMap[nk] or stickerMap[nk]
 				return u
+			elseif category == "Boss" then
+				if nk == "antchallenge" then
+					return amuletMap.supremeantamulet or AMULET_FALLBACK.supremeantamulet
+				elseif nk == "coconutcrab" then
+					return lookupItem("coconut")
+				elseif nk == "commandochick" then
+					return stickerMap.commandochick or "rbxassetid://4866023853"
+				elseif nk == "kingbeetle" then
+					return amuletMap.kingbeetleamulet or AMULET_FALLBACK.kingbeetleamulet
+				elseif nk == "mondochick" then
+					return "rbxassetid://4866023853"
+				elseif nk == "roboparty" or nk == "robobear" then
+					local rb = npcMap.robobear or NPC_FALLBACK.robobear
+					if rb then
+						return rb.url, nil, rb.bg
+					end
+				elseif nk == "snowbear" then
+					return lookupItem("snowflake")
+				elseif nk == "stickbug" then
+					local sb = npcMap.stickbug or NPC_FALLBACK.stickbug
+					if sb then
+						return sb.url
+					end
+				elseif nk == "stumpsnail" then
+					return amuletMap.supremeshellamulet or AMULET_FALLBACK.supremeshellamulet
+				elseif nk == "tunnelbear" then
+					if stickerMap.tunnelbear then
+						return stickerMap.tunnelbear
+					end
+					local bb = npcMap.blackbear or NPC_FALLBACK.blackbear
+					if bb then
+						return bb.url, nil, bb.bg
+					end
+				elseif nk == "viciousbee" or nk == "vicious" then
+					return lookupBee("vicious")
+				elseif nk == "windybee" or nk == "windy" then
+					return lookupBee("windy")
+				end
+				return stickerMap[nk] or lookupItem(nk)
 			elseif category == "Amulet" then
 				local u = amuletMap[nk] or AMULET_FALLBACK[nk]
 				if not u then
@@ -83707,7 +83746,7 @@ which bees and get all 3 targets if
 					"Stick Bug",
 					"Stump Snail",
 					"Tunnel Bear",
-				}, nil, nil, "combat", "dmwhitelist", { Multiple = true })
+				}, nil, nil, "combat", "dmwhitelist", { Multiple = true, Icon = "Boss" })
 
 				Combat.AddSwitch("Auto Stingers", nil, "combat", "stingers", { Icon = "Stinger", IconType = "Item" })
 
@@ -83720,7 +83759,7 @@ which bees and get all 3 targets if
 					"Snowbear",
 					"Stick Bug",
 					"Stump Snail",
-				}, nil, nil, "combat", "wlstingers", { Multiple = true })
+				}, nil, nil, "combat", "wlstingers", { Multiple = true, Icon = "Boss" })
 
 				Combat.AddSwitch("Auto Star Saw", nil, "combat", "starsaw", { Icon = "Star Saw", IconType = "Passive" })
 
@@ -83733,7 +83772,7 @@ which bees and get all 3 targets if
 					"Snowbear",
 					"Stick Bug",
 					"Stump Snail",
-				}, nil, nil, "combat", "wlstarsaw", { Multiple = true })
+				}, nil, nil, "combat", "wlstarsaw", { Multiple = true, Icon = "Boss" })
 
 				Combat.Toggle(true)
 				local commandoLabel = bossTimersFolder.AddLabel("Commando Chick: 0?")
@@ -83755,9 +83794,9 @@ which bees and get all 3 targets if
 					end
 				end)
 
-				Bosses.AddSwitch("Wait For Baby Love", nil, "combat", "babylove")
-				Bosses.AddSwitch("Auto Kill Tunnel Bear", nil, "combat", "killtunnelbear")
-				Bosses.AddSwitch("Auto Kill King Beetle", nil, "combat", "killkingbeetle")
+				Bosses.AddSwitch("Wait For Baby Love", nil, "combat", "babylove", { Icon = "Baby Love", IconType = "Token" })
+				Bosses.AddSwitch("Auto Kill Tunnel Bear", nil, "combat", "killtunnelbear", { Icon = "Tunnel Bear", IconType = "Boss" })
+				Bosses.AddSwitch("Auto Kill King Beetle", nil, "combat", "killkingbeetle", { Icon = "King Beetle", IconType = "Boss" })
 				Bosses.AddSwitch("Auto King Beetle Amulet", nil, "amulet", "kb", { Icon = "King Beetle Amulet", IconType = "Amulet" })
 				Bosses.AddSwitch("Auto Keep Old", nil, "amulet", "kb2")
 				Bosses.AddAmuletModal("King Beetle Amulet", "kb", true)
@@ -83769,7 +83808,7 @@ which bees and get all 3 targets if
 				Monsters.AddSwitch("Auto Kill Mantis", nil, "combat", "killMantis")
 				Monsters.AddSwitch("Auto Kill Scorpion", nil, "combat", "killScorpion")
 				Monsters.AddSwitch("Auto Kill Werewolf", nil, "combat", "killWerewolf")
-				controls["Auto Kill Vicious Bee"] = viciousFolder.AddSwitch("Auto Kill Vicious Bee", nil, "combat", "killvicious")
+				controls["Auto Kill Vicious Bee"] = viciousFolder.AddSwitch("Auto Kill Vicious Bee", nil, "combat", "killvicious", { Icon = "Vicious", IconType = "Bee" })
 				controls["Gifted Vicious Only"] = viciousFolder.AddSwitch("Gifted Vicious Only", function(n)
 					state.serverHop.mirror("Hop Gifted Vicious Only", n)
 				end, "combat", "giftedvicious")
@@ -83787,11 +83826,11 @@ which bees and get all 3 targets if
 					if not n then
 						threads:Cancel("windyfield")
 					end
-				end, "combat", "killwindy")
+				end, "combat", "killwindy", { Icon = "Windy", IconType = "Bee" })
 
 				controls["Auto Donate Cloud Vials"] = windyFolder.AddSwitch("Auto Donate Cloud Vials", function(n)
 					state.serverHop.mirror("Hop Auto Donate Cloud Vials", n)
-				end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled" })
+				end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled", Icon = "Cloud Vial", IconType = "Item" })
 				controls["Windy Min Level"] = windyFolder.AddSlider("Min Level", function(n)
 					state.serverHop.mirror("Hop Windy Min Level", n)
 				end, 1, 25, "combat", "windymin", { Left = true })
@@ -83807,7 +83846,7 @@ which bees and get all 3 targets if
 						end
 
 						state.serverHop.sync()
-					end, "hopping", "vicious", { Tooltip = "Hops servers until one has a Vicious Bee,\nthen claims a hive, kills it and hops again." })
+					end, "hopping", "vicious", { Tooltip = "Hops servers until one has a Vicious Bee,\nthen claims a hive, kills it and hops again.", Icon = "Vicious", IconType = "Bee" })
 
 					controls["Hop Gifted Vicious Only"] = controls.hopVicious.AddSwitch("Gifted Vicious Only", function(n)
 						state.serverHop.mirror("Gifted Vicious Only", n)
@@ -83867,11 +83906,11 @@ which bees and get all 3 targets if
 						end
 
 						state.serverHop.sync()
-					end, "hopping", "windy", { Tooltip = "Hops servers until one has a Windy Bee,\nthen claims a hive, kills it and hops again." })
+					end, "hopping", "windy", { Tooltip = "Hops servers until one has a Windy Bee,\nthen claims a hive, kills it and hops again.", Icon = "Windy", IconType = "Bee" })
 
 					controls["Hop Auto Donate Cloud Vials"] = controls.hopWindy.AddSwitch("Auto Donate Cloud Vials", function(n)
 						state.serverHop.mirror("Auto Donate Cloud Vials", n)
-					end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled" })
+					end, "combat", "donatevials", { Tooltip = "Auto toys also needs to be enabled", Icon = "Cloud Vial", IconType = "Item" })
 
 					controls["Hop Windy Min Level"] = controls.hopWindy.AddSlider("Min Level", function(n)
 						state.serverHop.mirror("Windy Min Level", n)
@@ -83899,7 +83938,7 @@ which bees and get all 3 targets if
 						state.serverHop.stop()
 					end
 				end
-				controls["Auto Coconut Crab"] = crabFolder.AddSwitch("Auto Kill Coconut Crab", nil, "combat", "killcrab")
+				controls["Auto Coconut Crab"] = crabFolder.AddSwitch("Auto Kill Coconut Crab", nil, "combat", "killcrab", { Icon = "Coconut Crab", IconType = "Boss" })
 				local crabMethodDropdown = nil
 
 				crabMethodDropdown = crabFolder.AddDropdown("Kill Method", { "Walk", "Tween" }, nil, function(n)
@@ -83914,32 +83953,32 @@ which bees and get all 3 targets if
 
 				crabMethodDropdown.Set(combat2.crabmethod)
 				crabFolder.AddSwitch("Auto Oil", nil, "combat", "craboil", { Icon = "Oil", IconType = "Item" })
-				mondoFolder.AddSwitch("Auto Kill Mondo Chick", nil, "combat", "killmondochick")
+				mondoFolder.AddSwitch("Auto Kill Mondo Chick", nil, "combat", "killmondochick", { Icon = "Mondo Chick", IconType = "Boss" })
 				mondoFolder.AddSwitch("Collect Mondo Chick Loot", nil, "combat", "lootmondo")
 				mondoFolder.AddSlider("Time To Kill Mondo Chick At (minutes)", nil, 1, 15, "combat", "mondochicktime", { Left = true })
 				mondoFolder.AddSwitch("Prepare To Kill Mondo Chick", nil, "combat", "mondoprep")
 				mondoFolder.AddSlider("Time Before Spawning (seconds)", nil, 1, 60, "combat", "mondopreptime", { Left = true })
 				antFolder.AddLabel("Fire cannot be dodged if hide flowers is enabled")
-				antFolder.AddSwitch("Auto Ant Challenge", nil, "ant", "enabled")
-				antFolder.AddSwitch("Auto Buy Ant Pass", nil, "ant", "antpass")
+				antFolder.AddSwitch("Auto Ant Challenge", nil, "ant", "enabled", { Icon = "Ant Challenge", IconType = "Boss" })
+				antFolder.AddSwitch("Auto Buy Ant Pass", nil, "ant", "antpass", { Icon = "Ant Pass", IconType = "Item" })
 				antFolder.AddSwitch("Auto Ant Amulet", nil, "amulet", "ant", { Icon = "Supreme Ant Amulet", IconType = "Amulet" })
 				antFolder.AddSwitch("Auto Keep Old", nil, "amulet", "ant2")
 				antFolder.AddAmuletModal("Ant Amulet", "ant")
-				commandoFolder.AddSwitch("Auto Kill Commando Chick", nil, "combat", "killcommando", { Tween = true })
+				commandoFolder.AddSwitch("Auto Kill Commando Chick", nil, "combat", "killcommando", { Tween = true, Icon = "Commando Chick", IconType = "Boss" })
 				commandoFolder.AddDropdown("Kill Method", { "Walk", "Tween" }, nil, nil, "combat", "commandomethod")
 				commandoFolder.AddSwitch("Respawn When Shell", nil, "combat", "commandoshell")
 				commandoFolder.AddSwitch("Help Alt", nil, "combat", "commandohelp")
-				snailFolder.AddSwitch("Train Stump Snail", nil, "combat", "snail")
+				snailFolder.AddSwitch("Train Stump Snail", nil, "combat", "snail", { Icon = "Stump Snail", IconType = "Boss" })
 				snailFolder.AddSwitch("Auto Shell Amulet", nil, "amulet", "snail", { Icon = "Supreme Shell Amulet", IconType = "Amulet" })
 				snailFolder.AddSwitch("Auto Keep Old", nil, "amulet", "snail2")
 				snailFolder.AddAmuletModal("Shell Amulet", "snail")
 				local stickBugFolder = combat.AddFolder("Stick Bug Challenge", true)
-				controls["Auto Stick Bug"] = stickBugFolder.AddSwitch("Auto Stick Bug", nil, "stickbug", "enabled", { Tween = true })
+				controls["Auto Stick Bug"] = stickBugFolder.AddSwitch("Auto Stick Bug", nil, "stickbug", "enabled", { Tween = true, Icon = "Stick Bug", IconType = "NPC" })
 				stickBugFolder.AddSwitch("Tween In Circle", nil, "stickbug", "circle", { Tooltip = "This is to avoid sticknymphs launching\nup and killing you" })
 				stickBugFolder.AddSwitch("Destroy Totems", nil, "stickbug", "totem")
 				stickBugFolder.AddSwitch("Collect Loot", nil, "stickbug", "loot")
 				stickBugFolder.AddSwitch("Auto Spawn", nil, "stickbug", "spawn")
-				stickBugFolder.AddSwitch("Use Tickets", nil, "stickbug", "tickets")
+				stickBugFolder.AddSwitch("Use Tickets", nil, "stickbug", "tickets", { Icon = "Ticket", IconType = "Item" })
 				stickBugFolder.AddSwitch("Maintain Nymph Blessing", nil, "stickbug", "maintain")
 				stickBugFolder.AddSwitch("Auto Stick Bug Amulet", nil, "amulet", "sb", { Icon = "Diamond Stick Bug Amulet", IconType = "Amulet" })
 				stickBugFolder.AddSwitch("Auto Keep Old", nil, "amulet", "sb2")
@@ -83947,13 +83986,13 @@ which bees and get all 3 targets if
 
 				if state.beesmas then
 					local Beesmas = combat.AddFolder("Beesmas", true)
-					controls["Auto Snowbear"] = Beesmas.AddSwitch("Auto Snowbear", nil, "beesmas", "snowbear", { BeesmasUnlock = "Auto Snowbear" })
+					controls["Auto Snowbear"] = Beesmas.AddSwitch("Auto Snowbear", nil, "beesmas", "snowbear", { BeesmasUnlock = "Auto Snowbear", Icon = "Snowbear", IconType = "Boss" })
 
 					controls["Auto Robo Party"] = Beesmas.AddSwitch("Auto Robo Party", function(n)
 						watchRbcMobs(n)
-					end, "beesmas", "roboparty")
+					end, "beesmas", "roboparty", { Icon = "Robo Party", IconType = "Boss" })
 
-					Beesmas.AddSwitch("Auto Spawn Robo Party", nil, "beesmas", "partyspawn", { BeesmasUnlock = "Auto Spawn Robo Party" })
+					Beesmas.AddSwitch("Auto Spawn Robo Party", nil, "beesmas", "partyspawn", { BeesmasUnlock = "Auto Spawn Robo Party", Icon = "Robo Party", IconType = "Boss" })
 
 					Beesmas.AddDropdown("Mobs To Kill", {
 						"Party Cogmower",
@@ -85412,7 +85451,7 @@ which bees and get all 3 targets if
 						threads:Add("Auto Royal Jelly", autoRoyalJelly)
 						controls["Stop Everything"].Set(true)
 					end
-				end, nil, nil, { Bee = true })
+				end, nil, nil, { Bee = true, Icon = "Royal Jelly", IconType = "Item" })
 
 				Hive.AddSwitch("Stop On Any Gifted", nil, "hive", "stoprjgifted")
 				Hive.AddDropdown("Bee Types", beeTypes, nil, nil, "hive", "rjbeetypes", { Multiple = true, Icon = "Bee" })
@@ -85438,7 +85477,7 @@ which bees and get all 3 targets if
 						threads:Add("Auto Gifted Basic", autoGiftedBasic)
 						controls["Stop Everything"].Set(true)
 					end
-				end, nil, nil, { Bee = true })
+				end, nil, nil, { Bee = true, Icon = "Basic", IconType = "Bee" })
 
 				controls["Auto Mutations"] = Hive.AddSwitch("Auto Mutations", function(enabled)
 					if not enabled or threads:Get("Auto Mutations") then
@@ -85464,7 +85503,7 @@ which bees and get all 3 targets if
 
 				local bitterberrySlider = nil
 				local beeTypesDropdown = nil
-				Hive.AddSwitch("Feed Neonberry", nil, "hive", "neonberry")
+				Hive.AddSwitch("Feed Neonberry", nil, "hive", "neonberry", { Icon = "Neonberry", IconType = "Item" })
 
 				Hive.AddDropdown("Feed Type", { "Bitterberry", "Royal Jelly" }, nil, function(n)
 					if bitterberrySlider and n == "Royal Jelly" then
@@ -87265,7 +87304,7 @@ which bees and get all 3 targets if
 				rbcFolder.AddSwitch("Quit After Round", nil, "rbc", "stoproundend")
 				rbcFolder.AddSwitch("Disable RBC After Round", nil, "rbc", "disableroundend", { Tooltip = "This is useful for when you want to do\nthe next round manually" })
 				rbcFolder.AddSlider("Maximum Round", nil, 4, 25, "rbc", "maxround", { Left = true })
-				rbcFolder.AddSwitch("Auto Buy Robo Pass", nil, "rbc", "buypass")
+				rbcFolder.AddSwitch("Auto Buy Robo Pass", nil, "rbc", "buypass", { Icon = "Robo Pass", IconType = "Item" })
 				rbcFolder.AddSlider("Purchase Cooldown (mins)", nil, 0, 120, "rbc", "passcooldown", { Left = true })
 				rbcFolder.AddSwitch("Maintain 10x Precision", nil, "rbc", "precise")
 				rbcFolder.AddSlider("Minimum Round", nil, 1, 15, "rbc", "precisemin", { Left = true })

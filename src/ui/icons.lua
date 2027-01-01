@@ -701,6 +701,45 @@
 			elseif category == "Token" then
 				local u = hintUrl or TOKEN_MAP[nk] or lookupItem(nk) or buffMap[nk] or stickerMap[nk]
 				return u
+			elseif category == "Boss" then
+				if nk == "antchallenge" then
+					return amuletMap.supremeantamulet or AMULET_FALLBACK.supremeantamulet
+				elseif nk == "coconutcrab" then
+					return lookupItem("coconut")
+				elseif nk == "commandochick" then
+					return stickerMap.commandochick or "rbxassetid://4866023853"
+				elseif nk == "kingbeetle" then
+					return amuletMap.kingbeetleamulet or AMULET_FALLBACK.kingbeetleamulet
+				elseif nk == "mondochick" then
+					return "rbxassetid://4866023853"
+				elseif nk == "roboparty" or nk == "robobear" then
+					local rb = npcMap.robobear or NPC_FALLBACK.robobear
+					if rb then
+						return rb.url, nil, rb.bg
+					end
+				elseif nk == "snowbear" then
+					return lookupItem("snowflake")
+				elseif nk == "stickbug" then
+					local sb = npcMap.stickbug or NPC_FALLBACK.stickbug
+					if sb then
+						return sb.url
+					end
+				elseif nk == "stumpsnail" then
+					return amuletMap.supremeshellamulet or AMULET_FALLBACK.supremeshellamulet
+				elseif nk == "tunnelbear" then
+					if stickerMap.tunnelbear then
+						return stickerMap.tunnelbear
+					end
+					local bb = npcMap.blackbear or NPC_FALLBACK.blackbear
+					if bb then
+						return bb.url, nil, bb.bg
+					end
+				elseif nk == "viciousbee" or nk == "vicious" then
+					return lookupBee("vicious")
+				elseif nk == "windybee" or nk == "windy" then
+					return lookupBee("windy")
+				end
+				return stickerMap[nk] or lookupItem(nk)
 			elseif category == "Amulet" then
 				local u = amuletMap[nk] or AMULET_FALLBACK[nk]
 				if not u then
