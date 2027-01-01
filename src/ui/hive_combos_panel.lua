@@ -1,6 +1,6 @@
 			;(function()
 				local hcCfg = cfg.hivecombos
-				local hcFolder = toys.AddFolder("Hive Combos", true)
+				local hcFolder = (controls.hive or toys).AddFolder("Hive Combos")
 
 				local badgeLbl = hcFolder.AddLabel("Badge: Loading...")
 				local sacLbl = hcFolder.AddLabel("Sacrifice: 0 slots | Doable: 0 | RJ: 0")

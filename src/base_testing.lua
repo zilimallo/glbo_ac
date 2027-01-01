@@ -1835,7 +1835,7 @@ do
 	uiParts.tab = Frame3
 	local UIListLayout = Instance.new("UIListLayout")
 	UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	UIListLayout.Padding = UDim.new(0, 5)
+	UIListLayout.Padding = UDim.new(0, 7)
 	UIListLayout.Parent = Frame3
 	local Frame4 = Instance.new("Frame")
 	Frame4.Name = "Folder"
@@ -2034,7 +2034,9 @@ do
 		ScrollingFrame.BackgroundTransparency = 1
 		ScrollingFrame.BorderSizePixel = 0
 		ScrollingFrame.CanvasSize = UDim2.new()
-		ScrollingFrame.ScrollBarThickness = 6
+		ScrollingFrame.ScrollBarThickness = 4
+		ScrollingFrame.ScrollBarImageTransparency = 0.45
+		ScrollingFrame.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
 		ScrollingFrame.ScrollingDirection = Enum.ScrollingDirection.Y
 		ScrollingFrame.Size = UDim2.new(1, 0, 1, 0)
 		ScrollingFrame.Parent = Frame9
@@ -2101,8 +2103,9 @@ do
 		Frame8.Name = "Modal"
 		Frame8.BackgroundColor3 = Color3.fromRGB(27, 27, 29)
 		Frame8.BorderSizePixel = 0
-		Frame8.Position = UDim2.new(0.5, -150, 0.05, 0)
-		Frame8.Size = UDim2.new(0, 300, 0.9, 0)
+		Frame8.Position = UDim2.new(0.5, -155, 0.06, 0)
+		Frame8.Size = UDim2.new(0, 310, 0.88, 0)
+		Frame8.ZIndex = 60
 		uiParts.modal = Frame8
 		local UICorner5 = Instance.new("UICorner")
 		UICorner5.Name = "UICorner"
@@ -2114,7 +2117,9 @@ do
 		ScrollingFrame.BackgroundTransparency = 1
 		ScrollingFrame.BorderSizePixel = 0
 		ScrollingFrame.CanvasSize = UDim2.new()
-		ScrollingFrame.ScrollBarThickness = 6
+		ScrollingFrame.ScrollBarThickness = 4
+		ScrollingFrame.ScrollBarImageTransparency = 0.45
+		ScrollingFrame.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
 		ScrollingFrame.ScrollingDirection = Enum.ScrollingDirection.Y
 		ScrollingFrame.Size = UDim2.new(1, 0, 1, 0)
 		ScrollingFrame.Parent = Frame8
@@ -2658,8 +2663,10 @@ do
 	TextBox.Text = ""
 	TextBox.TextColor3 = Color3.fromRGB(237, 237, 237)
 	TextBox.TextSize = 11.5
-	TextBox.Position = UDim2.new(0, 0, 0, 0)
-	TextBox.Size = UDim2.new(1, 0, 0, 23)
+	TextBox.Position = UDim2.new(0, 20, 0, 0)
+	TextBox.Size = UDim2.new(1, -38, 0, 23)
+	TextBox.TextXAlignment = Enum.TextXAlignment.Left
+	TextBox.ClipsDescendants = true
 	TextBox.Parent = Frame10
 	local ImageLabel4 = Instance.new("ImageLabel")
 	ImageLabel4.Name = "SearchIcon"
@@ -2669,27 +2676,268 @@ do
 	ImageLabel4.Size = UDim2.new(0, 12, 0, 12)
 	ImageLabel4.Parent = Frame10
 
-	TextBox.Changed:Connect(function()
-		if #TextBox.Text > 0 and TextBox.Text ~= "Search" then
-			for _, child in ipairs(ScrollingFrame:GetChildren()) do
-				if child.Name == "TextButton" then
-					child.Visible = string.find(string.lower(child.Text), string.lower(TextBox.Text), 1, true) ~= nil
-				end
-			end
+	do (function()
+		local clearBtn = Instance.new("TextButton")
+		clearBtn.Name = "ClearSearch"
+		clearBtn.AutoButtonColor = false
+		clearBtn.BackgroundTransparency = 1
+		clearBtn.Font = Enum.Font.GothamBold
+		clearBtn.Text = "×"
+		clearBtn.TextColor3 = Color3.fromRGB(190, 198, 212)
+		clearBtn.TextSize = 14
+		clearBtn.Position = UDim2.new(1, -18, 0, 0)
+		clearBtn.Size = UDim2.new(0, 18, 0, 23)
+		clearBtn.Visible = false
+		clearBtn.Parent = Frame10
 
-			for _, fieldClone in pairs(fieldClones) do
-				if string.find(string.lower(fieldClone[1]), string.lower(TextBox.Text), 1, true) then
-					fieldClone[2].Visible = true
-				end
+		local overlay = Instance.new("Frame")
+		overlay.Name = "SearchResults"
+		overlay.BackgroundColor3 = Color3.fromRGB(24, 26, 30)
+		overlay.BackgroundTransparency = 0.04
+		overlay.BorderSizePixel = 0
+		overlay.Position = UDim2.new(0, 96, 0, 32)
+		overlay.Size = UDim2.new(1, -102, 1, -38)
+		overlay.Visible = false
+		overlay.ZIndex = 35
+		overlay.Parent = ImageLabel
+		local ovCorner = Instance.new("UICorner")
+		ovCorner.CornerRadius = UDim.new(0, 6)
+		ovCorner.Parent = overlay
+		local ovStroke = Instance.new("UIStroke")
+		ovStroke.Color = Color3.fromRGB(64, 73, 88)
+		ovStroke.Thickness = 1
+		ovStroke.Transparency = 0.35
+		ovStroke.Parent = overlay
+
+		local ovHeader = Instance.new("TextLabel")
+		ovHeader.Name = "Header"
+		ovHeader.BackgroundTransparency = 1
+		ovHeader.Font = Enum.Font.GothamSemibold
+		ovHeader.Text = "Search Results"
+		ovHeader.TextColor3 = Color3.fromRGB(168, 178, 194)
+		ovHeader.TextSize = 12
+		ovHeader.TextXAlignment = Enum.TextXAlignment.Left
+		ovHeader.Position = UDim2.new(0, 10, 0, 4)
+		ovHeader.Size = UDim2.new(1, -20, 0, 18)
+		ovHeader.ZIndex = 36
+		ovHeader.Parent = overlay
+
+		local ovScroll = Instance.new("ScrollingFrame")
+		ovScroll.Name = "List"
+		ovScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		ovScroll.BackgroundTransparency = 1
+		ovScroll.BorderSizePixel = 0
+		ovScroll.CanvasSize = UDim2.new()
+		ovScroll.ScrollBarThickness = 4
+		ovScroll.ScrollBarImageTransparency = 0.45
+		ovScroll.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
+		ovScroll.ScrollingDirection = Enum.ScrollingDirection.Y
+		ovScroll.Position = UDim2.new(0, 6, 0, 24)
+		ovScroll.Size = UDim2.new(1, -12, 1, -30)
+		ovScroll.ZIndex = 36
+		ovScroll.Parent = overlay
+		local ovLayout = Instance.new("UIListLayout")
+		ovLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		ovLayout.Padding = UDim.new(0, 3)
+		ovLayout.Parent = ovScroll
+
+		local curPal = nil
+		if uiLook and uiLook.bind then
+			uiLook.bind(overlay, function(pal)
+				curPal = pal
+				overlay.BackgroundColor3 = pal.bgCol
+				ovStroke.Color = pal.strokeCol
+				ovHeader.TextColor3 = pal.subText
+			end)
+		end
+
+		local function flashTarget(inst)
+			if not inst or not inst:IsA("GuiObject") then
+				return
 			end
-		else
-			for _, child in ipairs(ScrollingFrame:GetChildren()) do
-				if child.Name == "TextButton" then
-					child.Visible = true
+			local hi = Instance.new("UIStroke")
+			hi.Name = "SearchHighlight"
+			hi.Color = Color3.fromRGB(118, 182, 232)
+			hi.Thickness = 1.6
+			hi.Transparency = 0.1
+			hi.Parent = inst
+			task.delay(0.95, function()
+				if hi and hi.Parent then
+					local tw = TweenService:Create(hi, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 })
+					tw:Play()
+					tw.Completed:Wait()
+					if hi and hi.Parent then
+						hi:Destroy()
+					end
+				end
+			end)
+		end
+
+		local function closeSearch(clearText)
+			overlay.Visible = false
+			if clearText and TextBox.Text ~= "" then
+				TextBox.Text = ""
+			end
+			clearBtn.Visible = (#TextBox.Text > 0)
+			if #TextBox.Text == 0 then
+				for _, child in ipairs(ScrollingFrame:GetChildren()) do
+					if child.Name == "TextButton" then
+						child.Visible = true
+					end
 				end
 			end
 		end
-	end)
+
+		ui._closeSearch = closeSearch
+
+		clearBtn.MouseButton1Click:Connect(function()
+			closeSearch(true)
+		end)
+
+		local function refreshSearch()
+			local rawQ = TextBox.Text or ""
+			local q = string.lower((string.gsub(rawQ, "^%s*(.-)%s*$", "%1")))
+			clearBtn.Visible = (#rawQ > 0)
+
+			if #q == 0 or q == "search" then
+				overlay.Visible = false
+				for _, child in ipairs(ScrollingFrame:GetChildren()) do
+					if child.Name == "TextButton" then
+						child.Visible = true
+					end
+				end
+				return
+			end
+
+			for _, child in ipairs(ScrollingFrame:GetChildren()) do
+				if child.Name == "TextButton" then
+					child.Visible = string.find(string.lower(child.Text), q, 1, true) ~= nil
+				end
+			end
+
+			local matches = {}
+			local seen = {}
+			for _, entry in ipairs(fieldClones) do
+				local label = tostring(entry[1] or "")
+				local tabName = tostring(entry.tabName or "")
+				local folderName = tostring(entry.folderName or "")
+				local loLabel = string.lower(label)
+				local loFolder = string.lower(folderName)
+				local loTab = string.lower(tabName)
+				local posL = string.find(loLabel, q, 1, true)
+				local posF = string.find(loFolder, q, 1, true)
+				local posT = string.find(loTab, q, 1, true)
+				if posL or posF or posT then
+					if entry[2] then
+						entry[2].Visible = true
+					end
+					if entry.selectTab then
+						local dedup = tabName .. "|" .. folderName .. "|" .. label
+						if not seen[dedup] then
+							seen[dedup] = true
+							local score = posL == 1 and 1 or (posL and 2 or (posF and 3 or 4))
+							table.insert(matches, { score = score, entry = entry, label = label, tabName = tabName, folderName = folderName })
+						end
+					end
+				end
+			end
+
+			table.sort(matches, function(a, b)
+				if a.score ~= b.score then
+					return a.score < b.score
+				end
+				return string.lower(a.label) < string.lower(b.label)
+			end)
+
+			for _, ch in ipairs(ovScroll:GetChildren()) do
+				if ch:IsA("TextButton") then
+					ch:Destroy()
+				end
+			end
+
+			local shown = math.min(#matches, 35)
+			ovHeader.Text = shown > 0
+				and string.format("Results (%d%s) — click to jump", shown, #matches > shown and "+" or "")
+				or ("No matches for \"" .. rawQ .. "\"")
+
+			local rowCol = (curPal and curPal.rowCol) or Color3.fromRGB(36, 39, 46)
+			local titleCol = (curPal and curPal.titleText) or Color3.fromRGB(234, 240, 248)
+			local subCol = (curPal and curPal.subText) or Color3.fromRGB(160, 170, 186)
+
+			for i = 1, shown do
+				local m = matches[i]
+				local btn = Instance.new("TextButton")
+				btn.Name = "Res_" .. tostring(i)
+				btn.AutoButtonColor = false
+				btn.BackgroundColor3 = rowCol
+				btn.BackgroundTransparency = 0.28
+				btn.BorderSizePixel = 0
+				btn.Text = ""
+				btn.Size = UDim2.new(1, -6, 0, 24)
+				btn.ZIndex = 37
+				btn.Parent = ovScroll
+				local bc = Instance.new("UICorner")
+				bc.CornerRadius = UDim.new(0, 4)
+				bc.Parent = btn
+
+				local leftLbl = Instance.new("TextLabel")
+				leftLbl.BackgroundTransparency = 1
+				leftLbl.Font = Enum.Font.GothamSemibold
+				leftLbl.Text = m.label
+				leftLbl.TextColor3 = titleCol
+				leftLbl.TextSize = 12
+				leftLbl.TextXAlignment = Enum.TextXAlignment.Left
+				leftLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				leftLbl.Position = UDim2.new(0, 8, 0, 0)
+				leftLbl.Size = UDim2.new(0.58, -8, 1, 0)
+				leftLbl.ZIndex = 38
+				leftLbl.Parent = btn
+
+				local pathText = m.folderName ~= "" and (m.folderName ~= m.label and (m.tabName .. " › " .. m.folderName) or m.tabName) or m.tabName
+				local rightLbl = Instance.new("TextLabel")
+				rightLbl.BackgroundTransparency = 1
+				rightLbl.Font = Enum.Font.Gotham
+				rightLbl.Text = pathText
+				rightLbl.TextColor3 = subCol
+				rightLbl.TextSize = 11
+				rightLbl.TextXAlignment = Enum.TextXAlignment.Right
+				rightLbl.TextTruncate = Enum.TextTruncate.AtEnd
+				rightLbl.Position = UDim2.new(0.58, 0, 0, 0)
+				rightLbl.Size = UDim2.new(0.42, -8, 1, 0)
+				rightLbl.ZIndex = 38
+				rightLbl.Parent = btn
+
+				btn.MouseEnter:Connect(function()
+					btn.BackgroundTransparency = 0.05
+				end)
+				btn.MouseLeave:Connect(function()
+					btn.BackgroundTransparency = 0.28
+				end)
+				btn.MouseButton1Click:Connect(function()
+					local e = m.entry
+					closeSearch(true)
+					if e.selectTab then
+						e.selectTab()
+					end
+					if e.openFolder then
+						e.openFolder(true)
+					end
+					task.delay(0.11, function()
+						if e.scroll and e.target and e.target.Parent then
+							local dy = e.target.AbsolutePosition.Y - e.scroll.AbsolutePosition.Y + e.scroll.CanvasPosition.Y - 36
+							e.scroll.CanvasPosition = Vector2.new(0, math.max(0, dy))
+							flashTarget(e.target)
+						end
+					end)
+				end)
+			end
+
+			ovScroll.CanvasPosition = Vector2.new(0, 0)
+			overlay.Visible = true
+		end
+
+		TextBox:GetPropertyChangedSignal("Text"):Connect(refreshSearch)
+	end)() end
 
 	ui.AddTab = function(tabName, image, twoColumn, v71)
 		local clone = uiParts.tabbutton:Clone()
@@ -2702,15 +2950,16 @@ do
 		ScrollingFrame2.BackgroundTransparency = 1
 		ScrollingFrame2.BorderSizePixel = 0
 		ScrollingFrame2.CanvasSize = UDim2.new()
-		ScrollingFrame2.ScrollBarThickness = 5
-		ScrollingFrame2.ScrollBarImageTransparency = 1
+		ScrollingFrame2.ScrollBarThickness = 4
+		ScrollingFrame2.ScrollBarImageTransparency = 0.55
+		ScrollingFrame2.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
 		ScrollingFrame2.ScrollingDirection = Enum.ScrollingDirection.Y
 		ScrollingFrame2.VerticalScrollBarInset = Enum.ScrollBarInset.None
 		ScrollingFrame2.Position = UDim2.new(0, 95, 0, 30)
 		ScrollingFrame2.Size = UDim2.new(1, -95, 1, -30)
 		uiParts[tabName] = ScrollingFrame2
 		local UIPadding3 = Instance.new("UIPadding")
-		UIPadding3.PaddingBottom = UDim.new(0, 5)
+		UIPadding3.PaddingBottom = UDim.new(0, 8)
 		UIPadding3.Parent = ScrollingFrame2
 		local tabApi = {}
 		local ScrollingFrame3 = nil
@@ -2725,15 +2974,16 @@ do
 			ScrollingFrame3.BackgroundTransparency = 1
 			ScrollingFrame3.BorderSizePixel = 0
 			ScrollingFrame3.CanvasSize = UDim2.new()
-			ScrollingFrame3.ScrollBarThickness = 5
-			ScrollingFrame3.ScrollBarImageTransparency = 1
+			ScrollingFrame3.ScrollBarThickness = 4
+			ScrollingFrame3.ScrollBarImageTransparency = 0.55
+			ScrollingFrame3.ScrollBarImageColor3 = Color3.fromRGB(148, 158, 174)
 			ScrollingFrame3.ScrollingDirection = Enum.ScrollingDirection.Y
 			ScrollingFrame3.VerticalScrollBarInset = Enum.ScrollBarInset.None
 			ScrollingFrame3.Position = UDim2.new(0.5, 47.5, 0, 30)
 			ScrollingFrame2.Size = UDim2.new(0.5, -47.5, 1, -30)
 			ScrollingFrame3.Size = ScrollingFrame2.Size
 			local UIPadding4 = Instance.new("UIPadding")
-			UIPadding4.PaddingBottom = UDim.new(0, 5)
+			UIPadding4.PaddingBottom = UDim.new(0, 8)
 			UIPadding4.Parent = ScrollingFrame3
 			clone2 = uiParts.tab:Clone()
 			clone2.Parent = ScrollingFrame3
@@ -2752,7 +3002,10 @@ do
 			end
 		end)
 
-		clone.MouseButton1Click:Connect(function()
+		local function selectTab()
+			if ui._closeSearch then
+				ui._closeSearch(false)
+			end
 			if activeTabFrame and activeTabButton ~= clone then
 				activeTabFrame.Parent = nil
 
@@ -2771,7 +3024,9 @@ do
 					ScrollingFrame3.Parent = ImageLabel
 				end
 			end
-		end)
+		end
+
+		clone.MouseButton1Click:Connect(selectTab)
 
 		if v71 then
 			TweenService:Create(clone, TweenInfo.new(0.15, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { BackgroundTransparency = 0.85 }):Play()
@@ -2789,6 +3044,23 @@ do
 			local clone4 = uiParts.folder:Clone()
 			local textButton = clone4.TextButton
 			local box = clone4.Box
+			local targetScroll = (isDesktop and useRightColumn and ScrollingFrame3) or ScrollingFrame2
+			local function regSearch(label, targetInst)
+				table.insert(fieldClones, {
+					label,
+					clone,
+					tabName = tabName,
+					folderName = folderName,
+					selectTab = selectTab,
+					openFolder = function(open)
+						if folderApi.Toggle then
+							folderApi.Toggle(open)
+						end
+					end,
+					target = targetInst or clone4,
+					scroll = targetScroll,
+				})
+			end
 			table.insert(uiLook.folders, { frame = clone4, color = clone4.BackgroundColor3, transparency = clone4.BackgroundTransparency })
 
 			if _G.background then
@@ -2819,12 +3091,11 @@ do
 				L.Text = n
 				L.Size = UDim2.new(1, 0, 0, 17)
 				L.Parent = box
-				table.insert(fieldClones, { n, clone })
+				regSearch(n, L)
 				return L
 			end
 
 			folderApi.AddButton = function(text, callback, width)
-				table.insert(fieldClones, { text, clone })
 				local clone5 = uiParts.button:Clone()
 
 				if width then
@@ -2833,6 +3104,7 @@ do
 
 				clone5.Text = text
 				clone5.Parent = box
+				regSearch(text, clone5)
 
 				clone5.MouseButton1Click:Connect(function()
 					threadCount += 1
@@ -3019,7 +3291,7 @@ do
 					clone5.Visible = visible2
 				end
 
-				table.insert(fieldClones, { text, clone })
+				regSearch(text, clone5)
 				return switchApi
 			end
 
@@ -3067,7 +3339,7 @@ do
 					end
 				end
 
-				table.insert(fieldClones, { placeholderText, clone })
+				regSearch(placeholderText, clone5)
 				return textBoxApi
 			end
 
@@ -3109,6 +3381,50 @@ do
 				headerIcon.Size = UDim2.new(0, 15, 0, 15)
 				headerIcon.Visible = false
 				headerIcon.Parent = textButton2
+
+				local filterBox = Instance.new("TextBox")
+				filterBox.Name = "FilterBox"
+				filterBox.BackgroundColor3 = color_2
+				filterBox.BackgroundTransparency = 0.15
+				filterBox.BorderSizePixel = 0
+				filterBox.Font = Enum.Font.Gotham
+				filterBox.PlaceholderText = "Filter..."
+				filterBox.PlaceholderColor3 = Color3.fromRGB(150, 160, 176)
+				filterBox.Text = ""
+				filterBox.TextColor3 = Color3.fromRGB(232, 238, 246)
+				filterBox.TextSize = 12
+				filterBox.TextXAlignment = Enum.TextXAlignment.Left
+				filterBox.ClearTextOnFocus = false
+				filterBox.Position = UDim2.new(0, 4, 0, 2)
+				filterBox.Size = UDim2.new(1, -8, 0, 18)
+				filterBox.Visible = false
+				filterBox.ZIndex = 3
+				filterBox.Parent = box2
+				local filterCorner = Instance.new("UICorner")
+				filterCorner.CornerRadius = UDim.new(0, 4)
+				filterCorner.Parent = filterBox
+				local filterPad = Instance.new("UIPadding")
+				filterPad.PaddingLeft = UDim.new(0, 6)
+				filterPad.PaddingRight = UDim.new(0, 6)
+				filterPad.Parent = filterBox
+
+				local function applyDropdownFilter()
+					local q = string.lower((string.gsub(filterBox.Text or "", "^%s*(.-)%s*$", "%1")))
+					local visCount = 0
+					for itemName, info in pairs(itemButtons) do
+						local show = (q == "" or string.find(string.lower(itemName), q, 1, true) ~= nil)
+						info[1].Visible = show
+						if show then
+							visCount += 1
+						end
+					end
+					if isOpen then
+						objects.CanvasSize = UDim2.new(0, 0, 0, visCount * 20 + 5)
+						objects.CanvasPosition = Vector2.new(0, 0)
+					end
+				end
+
+				filterBox:GetPropertyChangedSignal("Text"):Connect(applyDropdownFilter)
 
 				local function resolveItemIcon(itemName)
 					if (not iconType and not iconMap) or not ui.Icons then
@@ -3263,28 +3579,7 @@ do
 								updateHeader(itemName)
 							end
 
-							isOpen = false
-							objects.CanvasSize = UDim2.new()
-							TweenService:Create(clone5, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, options and options.Width or 200, 0, 20) }):Play()
-							TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Rotation = isOpen and 90 or -90 }):Play()
-
-							if not isOpen then
-								if not isOpen then
-									openDropdownBoxes[objects] = nil
-								end
-							else
-								openDropdownBoxes[objects] = true
-							end
-
-							box2.Size = UDim2.new(1, 0, 1, isOpen and -25 or -20)
-							local totalHeight = 0
-
-							for k in pairs(openDropdownBoxes) do
-								local contentHeight = (#k:GetChildren() - 2) * 20 + 5
-								totalHeight += contentHeight > 160 and 160 or contentHeight
-							end
-
-							TweenService:Create(clone4, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(1, 0, 0, v79 + totalHeight) }):Play()
+							dropdownApi.Toggle(false)
 							local previousValue = nil
 
 							if configTable then
@@ -3397,46 +3692,61 @@ do
 				end
 
 				dropdownApi.Toggle = function(open)
-					if #objects:GetChildren() - 2 > 0 then
-						isOpen = open
+					local totalItems = #objects:GetChildren() - 2
+					if totalItems > 0 or not open then
+						isOpen = open and (totalItems > 0) or false
 						local contentHeight = 0
 
 						if not isOpen then
+							if filterBox.Text ~= "" then
+								filterBox.Text = ""
+							end
+							for _, info in pairs(itemButtons) do
+								info[1].Visible = true
+							end
+							filterBox.Visible = false
+							objects.Position = UDim2.new(0, 0, 0, 0)
+							objects.Size = UDim2.new(1, 0, 1, 0)
 							objects.CanvasSize = UDim2.new()
 						else
-							contentHeight = (#objects:GetChildren() - 2) * 20 + 5
-
-							if contentHeight > 160 then
-								objects.CanvasSize = UDim2.new(1, 0, 1, contentHeight - 160)
-								contentHeight = 160
+							local useFilter = totalItems >= 12
+							local listHeight = totalItems * 20 + 5
+							local maxListH = 160
+							local shownListH = listHeight > maxListH and maxListH or listHeight
+							if useFilter then
+								filterBox.Visible = true
+								objects.Position = UDim2.new(0, 0, 0, 22)
+								objects.Size = UDim2.new(1, 0, 1, -22)
+								contentHeight = shownListH + 22
+							else
+								filterBox.Visible = false
+								objects.Position = UDim2.new(0, 0, 0, 0)
+								objects.Size = UDim2.new(1, 0, 1, 0)
+								contentHeight = shownListH
 							end
+							objects.CanvasSize = UDim2.new(0, 0, 0, listHeight)
+							objects.CanvasPosition = Vector2.new(0, 0)
 						end
 
 						TweenService:Create(clone5, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(0, options and options.Width or 200, 0, contentHeight + 20) }):Play()
 						TweenService:Create(indicator, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Rotation = isOpen and 90 or -90 }):Play()
 
 						if not isOpen then
-							if not isOpen then
-								openDropdownBoxes[objects] = nil
-							end
+							openDropdownBoxes[objects] = nil
 						else
-							openDropdownBoxes[objects] = true
+							openDropdownBoxes[objects] = contentHeight
 						end
 
 						local totalHeight = 0
 
-						for k in pairs(openDropdownBoxes) do
-							local itemHeight = (#k:GetChildren() - 2) * 20 + 5
-
-							if itemHeight > 160 then
-								itemHeight = 160
-							end
-
-							totalHeight += itemHeight
+						for _, openH in pairs(openDropdownBoxes) do
+							totalHeight += openH
 						end
 
 						box2.Size = UDim2.new(1, 0, 1, isOpen and -25 or -20)
-						TweenService:Create(clone4, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(1, 0, 0, v79 + totalHeight) }):Play()
+						if v79 then
+							TweenService:Create(clone4, TweenInfo.new(0.08, Enum.EasingStyle.Linear, Enum.EasingDirection.In), { Size = UDim2.new(1, 0, 0, v79 + totalHeight) }):Play()
+						end
 					end
 				end
 
@@ -3447,6 +3757,14 @@ do
 				threadCount += 1
 
 				threads:Add(threadCount, function()
+					local batchCount = 0
+					local function batchYield()
+						batchCount += 1
+						if batchCount % 25 == 0 then
+							RunService.Heartbeat:Wait()
+						end
+					end
+
 					if not (not options or not options.Start) then
 						dropdownApi.Add(options.Start)
 					end
@@ -3476,7 +3794,7 @@ do
 							if items then
 								for _, item in ipairs(items) do
 									dropdownApi.Add(item)
-									task.wait(0.01)
+									batchYield()
 								end
 							end
 						else
@@ -3490,7 +3808,7 @@ do
 
 							for _, key in ipairs(keys) do
 								dropdownApi.Add(key)
-								task.wait(0.01)
+								batchYield()
 							end
 						end
 					elseif not blacklist and not (not configTable or not configTable[configKey]) then
@@ -3501,7 +3819,7 @@ do
 								local itemValue = savedSelection[itemKey]
 								selected[itemKey] = itemValue
 								dropdownApi.Add(itemKey, itemValue)
-								task.wait(0.01)
+								batchYield()
 							end
 						else
 							local keys = {}
@@ -3516,7 +3834,7 @@ do
 								local itemValue = savedSelection[key]
 								selected[key] = itemValue
 								dropdownApi.Add(key, itemValue)
-								task.wait(0.01)
+								batchYield()
 							end
 						end
 
@@ -3528,7 +3846,7 @@ do
 							for _, item in ipairs(items) do
 								selected[item] = false
 								dropdownApi.Add(item)
-								task.wait(0.01)
+								batchYield()
 							end
 						else
 							local keys = {}
@@ -3542,7 +3860,7 @@ do
 							for _, key in ipairs(keys) do
 								selected[key] = false
 								dropdownApi.Add(key)
-								task.wait(0.01)
+								batchYield()
 							end
 						end
 					elseif not (not blacklist or not configTable or not configTable[configKey]) then
@@ -3553,7 +3871,7 @@ do
 								local itemValue = savedSelection[itemKey]
 								selected[itemKey] = not itemValue
 								dropdownApi.Add(itemKey, not itemValue)
-								task.wait(0.01)
+								batchYield()
 							end
 						else
 							local keys = {}
@@ -3568,7 +3886,7 @@ do
 								local itemValue = savedSelection[key]
 								selected[key] = not itemValue
 								dropdownApi.Add(key, not itemValue)
-								task.wait(0.01)
+								batchYield()
 							end
 						end
 					elseif blacklist then
@@ -3576,7 +3894,7 @@ do
 							for _, item in ipairs(items) do
 								selected[item] = true
 								dropdownApi.Add(item, true)
-								task.wait(0.01)
+								batchYield()
 							end
 						else
 							local keys = {}
@@ -3590,7 +3908,7 @@ do
 							for _, key in ipairs(keys) do
 								selected[key] = true
 								dropdownApi.Add(key, true)
-								task.wait(0.01)
+								batchYield()
 							end
 						end
 					end
@@ -3601,15 +3919,15 @@ do
 				end)
 
 				dropdowns[dropdownApi] = true
-				table.insert(fieldClones, { dropdownTitle, clone })
+				regSearch(dropdownTitle, clone5)
 				return dropdownApi
 			end
 
 			folderApi.AddSlider = function(sliderTitle, callback, minValue, maxValue, configSource, configKey, options)
-				table.insert(fieldClones, { sliderTitle, clone })
 				local sliderApi = {}
 				local clone5 = uiParts.slider:Clone()
 				clone5.Parent = box
+				regSearch(sliderTitle, clone5)
 				local button = clone5.Button
 				local indicator = clone5.Indicator
 				local value = clone5.Value
@@ -3686,11 +4004,11 @@ do
 			end
 
 			folderApi.AddModal = function(n, y, o, Z, p)
-				table.insert(fieldClones, { n, clone })
 				local P = uiParts.button:Clone()
 				P.Size = UDim2.new(0, o, 0, 20)
 				P.Text = n
 				P.Parent = box
+				regSearch(n, P)
 
 				P.MouseButton1Click:Connect(function()
 					ui.Modal(Z, y, p)
@@ -3698,11 +4016,11 @@ do
 			end
 
 			folderApi.AddAmuletModal = function(n, y, o)
-				table.insert(fieldClones, { n, clone })
 				local H = uiParts.button:Clone()
 				H.Size = UDim2.new(0, 130, 0, 20)
 				H.Text = "Configure Amulet"
 				H.Parent = box
+				regSearch(n, H)
 
 				H.MouseButton1Click:Connect(function()
 					ui.AmuletModal(n, y, o)
@@ -3730,7 +4048,7 @@ do
 					ui.HivePreview(configKey, v81, false)
 				end)
 
-				table.insert(fieldClones, { text, clone })
+				regSearch(text, TextButton3)
 			end
 
 			folderApi.Toggle = function(visible2, v80)
@@ -3800,7 +4118,7 @@ do
 				folderApi.Toggle(not v76)
 			end)
 
-			table.insert(fieldClones, { folderName, clone })
+			regSearch(folderName, clone4)
 			return folderApi
 		end
 
@@ -3820,6 +4138,18 @@ do
 		local search = box.Search
 		search.Title.Text = text
 		local textBox = search.TextBox
+		clone.ZIndex = 60
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("GuiObject") and d.ZIndex < 61 then
+				d.ZIndex = 60 + math.max(1, d.ZIndex)
+			end
+		end
+		close.ZIndex = 68
+		clone.DescendantAdded:Connect(function(d)
+			if d:IsA("GuiObject") and d.ZIndex < 61 then
+				d.ZIndex = 60 + math.max(1, d.ZIndex)
+			end
+		end)
 		clone.Parent = ScreenGui
 
 		if uiLook and uiLook.bind then
@@ -4876,12 +5206,37 @@ do
 		end
 
 		local clone = uiParts.modal:Clone()
-		clone.Parent = ScreenGui
 		local box = clone.Box
 		local close = clone.Close
 		local search = box.Search
 		search.Title.Text = text
 		search.TextBox:Destroy()
+		clone.ZIndex = 60
+		for _, d in ipairs(clone:GetDescendants()) do
+			if d:IsA("GuiObject") and d.ZIndex < 61 then
+				d.ZIndex = 60 + math.max(1, d.ZIndex)
+			end
+		end
+		close.ZIndex = 68
+		clone.DescendantAdded:Connect(function(d)
+			if d:IsA("GuiObject") and d.ZIndex < 61 then
+				d.ZIndex = 60 + math.max(1, d.ZIndex)
+			end
+		end)
+		clone.Parent = ScreenGui
+
+		if uiLook and uiLook.bind then
+			local mStroke = clone:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
+			mStroke.Thickness = 1
+			mStroke.Parent = clone
+			uiLook.bind(clone, function(pal)
+				clone.BackgroundColor3 = pal.bgCol
+				mStroke.Color = pal.strokeCol
+				close.BackgroundColor3 = pal.btnCol
+				close.TextColor3 = pal.titleText
+				search.Title.TextColor3 = pal.titleText
+			end)
+		end
 
 		close.MouseButton1Click:Connect(function()
 			clone:Destroy()
@@ -5140,8 +5495,26 @@ do
 			local clone2 = uiParts.dropdown:Clone()
 			clone2.Size = UDim2.new(1, 0, 0, 20)
 			clone2.Parent = box
+			local tierColors = {
+				Bronze = Color3.fromRGB(196, 132, 78),
+				Silver = Color3.fromRGB(198, 208, 220),
+				Gold = Color3.fromRGB(234, 198, 86),
+				Diamond = Color3.fromRGB(110, 212, 240),
+				Supreme = Color3.fromRGB(184, 154, 242),
+			}
 			local textButton = clone2.TextButton
-			textButton.Text = "   Amulet Type: " .. selectedTier
+			textButton.Text = "       Amulet Type: " .. selectedTier
+			local headerDot = Instance.new("Frame")
+			headerDot.Name = "TierDot"
+			headerDot.BackgroundColor3 = tierColors[selectedTier] or Color3.fromRGB(198, 208, 220)
+			headerDot.BorderSizePixel = 0
+			headerDot.Position = UDim2.new(0, 8, 0.5, -5)
+			headerDot.Size = UDim2.new(0, 10, 0, 10)
+			headerDot.ZIndex = 65
+			headerDot.Parent = textButton
+			local headerDotCorner = Instance.new("UICorner")
+			headerDotCorner.CornerRadius = UDim.new(1, 0)
+			headerDotCorner.Parent = headerDot
 			local box2 = clone2.Box
 			local objects = box2.Objects
 			local indicator = textButton.Indicator
@@ -5175,13 +5548,24 @@ do
 				TextButton3.BackgroundColor3 = uicolor
 				TextButton3.BorderSizePixel = 0
 				TextButton3.Font = Enum.Font.GothamBold
-				TextButton3.Text = "   " .. optionName
+				TextButton3.Text = "       " .. optionName
 				TextButton3.TextColor3 = Color3.new(0.784314, 0.784314, 0.784314)
 				TextButton3.TextSize = 14
 				TextButton3.TextXAlignment = Enum.TextXAlignment.Left
 				TextButton3.Size = UDim2.new(1, 0, 0, 20)
 				TextButton3.Parent = objects
-				TextButton3.ZIndex = 2
+				TextButton3.ZIndex = 65
+				local optDot = Instance.new("Frame")
+				optDot.Name = "TierDot"
+				optDot.BackgroundColor3 = tierColors[optionName] or Color3.fromRGB(198, 208, 220)
+				optDot.BorderSizePixel = 0
+				optDot.Position = UDim2.new(0, 8, 0.5, -5)
+				optDot.Size = UDim2.new(0, 10, 0, 10)
+				optDot.ZIndex = 66
+				optDot.Parent = TextButton3
+				local optDotCorner = Instance.new("UICorner")
+				optDotCorner.CornerRadius = UDim.new(1, 0)
+				optDotCorner.Parent = optDot
 				local UICorner7 = Instance.new("UICorner")
 				UICorner7.Name = "UICorner"
 				UICorner7.CornerRadius = UDim.new(0, 4)
@@ -5196,7 +5580,8 @@ do
 				end)
 
 				TextButton3.MouseButton1Click:Connect(function()
-					textButton.Text = "   Amulet Type: " .. optionName
+					textButton.Text = "       Amulet Type: " .. optionName
+					headerDot.BackgroundColor3 = tierColors[optionName] or Color3.fromRGB(198, 208, 220)
 					toggleDropdown()
 					selectedTier = optionName
 					amuletData = state.amulets[selectedTier .. " " .. text]
@@ -5294,6 +5679,7 @@ do
 		quests = ui.AddTab("Quests", "rbxassetid://10709781824", true),
 		planters = ui.AddTab("Planters", "rbxassetid://10747362748", true),
 		toys = ui.AddTab("Toys", "rbxassetid://10747361919", true),
+		hive = ui.AddTab("Hive", "rbxassetid://10723407092", true),
 		rbc = ui.AddTab("RBC", "http://www.roblox.com/asset/?id=113324128574355", true),
 		webhook = ui.AddTab("Webhook", "rbxassetid://10723426722", true),
 		config = ui.AddTab("Config", "rbxassetid://10734950309", true),
@@ -15260,7 +15646,7 @@ do
 				local Farming = farming.AddFolder("Farming")
 				local farmFolder = farming.AddFolder("Farm Settings")
 				local convertFolder = farming.AddFolder("Convert Settings")
-				local guidingStarFolder = farming.AddFolder("Guiding Star Settings")
+				local guidingStarFolder = farming.AddFolder("Guiding Star Settings", true)
 				local sproutFolder = farming.AddFolder("Sprout Settings", true)
 				patternFolder = farming.AddFolder("Natro Patterns")
 				faceFolder = farming.AddFolder("Face Settings")
@@ -15907,7 +16293,7 @@ which bees and get all 3 targets if
 				local snailFolder = combat.AddFolder("Stump Snail", true)
 				local commandoFolder = combat.AddFolder("Commando Chick", true)
 				local combat2 = cfg.combat
-				controls["Auto Demon Mask"] = Combat.AddSwitch("Auto Demon Mask", nil, "combat", "demonmask", { Tween = true, Tooltip = "Default mask is located in\nconvert settings" })
+				controls["Auto Demon Mask"] = Combat.AddSwitch("Auto Demon Mask", nil, "combat", "demonmask", { Tween = true, Tooltip = "Default mask is located in\nconvert settings", Icon = "Demon Mask", IconType = "Mask" })
 
 				Combat.AddDropdown("Demon Mask Whitelist", {
 					"Ant Challenge",
@@ -15922,7 +16308,7 @@ which bees and get all 3 targets if
 					"Tunnel Bear",
 				}, nil, nil, "combat", "dmwhitelist", { Multiple = true })
 
-				Combat.AddSwitch("Auto Stingers", nil, "combat", "stingers")
+				Combat.AddSwitch("Auto Stingers", nil, "combat", "stingers", { Icon = "Stinger", IconType = "Item" })
 
 				Combat.AddDropdown("Stingers Whitelist", {
 					"Ant Challenge",
@@ -15935,7 +16321,7 @@ which bees and get all 3 targets if
 					"Stump Snail",
 				}, nil, nil, "combat", "wlstingers", { Multiple = true })
 
-				Combat.AddSwitch("Auto Star Saw", nil, "combat", "starsaw")
+				Combat.AddSwitch("Auto Star Saw", nil, "combat", "starsaw", { Icon = "Star Saw", IconType = "Passive" })
 
 				Combat.AddDropdown("Star Saw Whitelist", {
 					"Ant Challenge",
@@ -16126,7 +16512,7 @@ which bees and get all 3 targets if
 				end)
 
 				crabMethodDropdown.Set(combat2.crabmethod)
-				crabFolder.AddSwitch("Auto Oil", nil, "combat", "craboil")
+				crabFolder.AddSwitch("Auto Oil", nil, "combat", "craboil", { Icon = "Oil", IconType = "Item" })
 				mondoFolder.AddSwitch("Auto Kill Mondo Chick", nil, "combat", "killmondochick")
 				mondoFolder.AddSwitch("Collect Mondo Chick Loot", nil, "combat", "lootmondo")
 				mondoFolder.AddSlider("Time To Kill Mondo Chick At (minutes)", nil, 1, 15, "combat", "mondochicktime", { Left = true })
@@ -16365,7 +16751,7 @@ which bees and get all 3 targets if
 				feedFolder.AddSwitch("Purchase Treats To Level Up", nil, "autoquest", "treats")
 				feedFolder.AddSwitch("Use Royal Jelly", nil, "autoquest", "rj")
 				feedFolder.AddSwitch("Auto Hive Combos (Sacrifice Slots)", nil, "autoquest", "hivecombos", {
-					Tooltip = "OFF by default. When ON, Auto Quest solves Discover Hive Combo &\nHive Combo Badge tasks using ONLY your Sacrifice Slots in Toys > Hive Combos.",
+					Tooltip = "OFF by default. When ON, Auto Quest solves Discover Hive Combo &\nHive Combo Badge tasks using ONLY your Sacrifice Slots in Hive > Hive Combos.",
 				})
 
 				feedFolder.AddDropdown("Allowed Bees To RJ", {
@@ -16704,7 +17090,7 @@ which bees and get all 3 targets if
 				local memoryMatchFolder = toys.AddFolder("Memory Match")
 				local windShrineFolder = toys.AddFolder("Wind Shrine")
 				local Materials = toys.AddFolder("Materials")
-				local Stickers = toys.AddFolder("Stickers")
+				local Stickers = toys.AddFolder("Stickers", true)
 				local conversionsSlider = nil
 				local whitelistDropdown = nil
 				Toys.AddSwitch("Auto Toys", nil, "toys", "enabled")
@@ -17056,7 +17442,8 @@ which bees and get all 3 targets if
 				end, "toys", "hiddenstickers")
 			end
 
-			local Progression = toys.AddFolder("Progression")
+			local hiveTab = controls.hive or toys
+			local Progression = hiveTab.AddFolder("Progression", true)
 			Progression.AddLabel("Default route is blue.")
 			controls["Next Item"] = Progression.AddLabel("Next item: ?")
 			controls["Hive Slot"] = Progression.AddLabel("Next hive slot: 0?")
@@ -17104,6 +17491,7 @@ which bees and get all 3 targets if
 				cfg.toys.route = false
 				saveConfig()
 			end, 90)
+			Progression.Toggle(true, true)
 
 			do
 				local folder=toys.AddFolder("Blender Queue")
@@ -17503,7 +17891,7 @@ which bees and get all 3 targets if
 			local nectarCondenserFolder = toys.AddFolder("Nectar Condenser", true)
 			controls["Auto Condenser"] = nectarCondenserFolder.AddSwitch("Auto Nectar Condenser", nil, "toys", "nectarcondenser")
 			nectarCondenserFolder.AddDropdown("Nectars", { "Comforting", "Motivating", "Satisfying", "Refreshing", "Invigorating" }, nil, nil, "toys", "nectars", { Multiple = true, Icon = "Nectar" })
-			local moonAmuletFolder = toys.AddFolder("Auto Moon Amulet", true)
+			local moonAmuletFolder = hiveTab.AddFolder("Auto Moon Amulet", true)
 
 			controls["Auto Moon Amulet"] = moonAmuletFolder.AddSwitch("Auto Moon Amulet", function(enabled)
 				if not enabled or threads:Get("Auto Moon Amulet") then
@@ -17528,7 +17916,8 @@ which bees and get all 3 targets if
 			end, nil, nil, { Tween = true, Tooltip = "This will stop after finding an amulet\nto replace" })
 
 			moonAmuletFolder.AddAmuletModal("Moon Amulet", "moon", true)
-			local starAmuletFolder = toys.AddFolder("Auto Star Amulet", true)
+			moonAmuletFolder.Toggle(true, true)
+			local starAmuletFolder = hiveTab.AddFolder("Auto Star Amulet", true)
 
 			controls["Auto Star Amulet"] = starAmuletFolder.AddSwitch("Auto Star Amulet", function(enabled)
 				if not enabled or threads:Get("Auto Star Amulet") then
@@ -17554,10 +17943,11 @@ which bees and get all 3 targets if
 
 			starAmuletFolder.AddSwitch("Roll Double Passive", nil, "misc", "rolldouble")
 			starAmuletFolder.AddAmuletModal("Star Amulet", "star")
+			starAmuletFolder.Toggle(true, true)
 
 			do
 				local hive = cfg.hive
-				local Hive = toys.AddFolder("Hive", true)
+				local Hive = hiveTab.AddFolder("Hive")
 				Hive.AddButton("Hive Preview", function()
 					ui.HivePreview(nil, nil, "leveler", { onChanged = state.syncLevelerSlotsUi })
 				end, 110)
@@ -17719,11 +18109,12 @@ which bees and get all 3 targets if
 					InstantConversion = { "+% Instant Conversion", 0.08, 0.2 },
 					Movespeed = { "+ Movespeed", 2, 6 },
 				})
+				Hive.Toggle(true)
 			end
 
 			;(function()
 				local hl = cfg.hiveleveler
-				local HiveLeveler = toys.AddFolder("Hive Leveler", true)
+				local HiveLeveler = hiveTab.AddFolder("Hive Leveler")
 
 				-- Cumulative total bond required to reach Level (index + 1), matching BSS & questData.bond
 				-- Per-level delta = BOND_TABLE[L] - (BOND_TABLE[L - 1] or 0):
