@@ -3,10 +3,19 @@
 -- sub-pixel anti-aliased vector curves with gradient fills, 16-level AA Lato typography,
 -- soft-outlined badges, per-icon RGBA Bilinear icons, and fast Fixed-Huffman DEFLATE PNG output.
 -- Runs cleanly in Roblox Luau (buffer + task.wait) and standalone luau.exe.
-return function(config, glyphs, icons, p, seconds, series)
+return function(config, glyphs, icons, p, seconds, series, yieldOverride)
 	local floor, round, ceil, max, min, abs, sqrt = math.floor, math.round, math.ceil, math.max, math.min, math.abs, math.sqrt
 	local clamp = math.clamp
-	local yieldFn = type(task) == "table" and task.wait or nil
+	local osClock = os.clock
+	local bufReadu8, bufWriteu8, bufReadu32, bufCopy, bufReadstr = buffer.readu8, buffer.writeu8, buffer.readu32, buffer.copy, buffer.readstring
+	local yieldFn = type(yieldOverride) == "function" and yieldOverride or (type(task) == "table" and type(task.wait) == "function" and task.wait) or nil
+	local sliceStart = osClock()
+	local function maybeYield()
+		if yieldFn and (osClock() - sliceStart) >= 0.003 then
+			yieldFn()
+			sliceStart = osClock()
+		end
+	end
 
 	local span = max(10, floor(tonumber(seconds) or 3600))
 	local nowTs = tonumber(p.time) or os.time()
@@ -386,7 +395,8 @@ return function(config, glyphs, icons, p, seconds, series)
 			off += 3
 		end
 		for row = 0, L.H - 1 do
-			buffer.copy(pixels, row * L.stride, bgRow, 0, L.stride)
+			bufCopy(pixels, row * L.stride, bgRow, 0, L.stride)
+			if row % 256 == 0 then maybeYield() end
 		end
 	end
 
@@ -413,9 +423,9 @@ return function(config, glyphs, icons, p, seconds, series)
 		function G.putRGB(x, y, r, g, b)
 			if x >= 0 and x < W and y >= 0 and y < H then
 				local off = y * stride + 1 + x * 3
-				buffer.writeu8(pixels, off, r)
-				buffer.writeu8(pixels, off + 1, g)
-				buffer.writeu8(pixels, off + 2, b)
+				bufWriteu8(pixels, off, r)
+				bufWriteu8(pixels, off + 1, g)
+				bufWriteu8(pixels, off + 2, b)
 			end
 		end
 
@@ -423,15 +433,15 @@ return function(config, glyphs, icons, p, seconds, series)
 			if a <= 0.002 or x < 0 or x >= W or y < 0 or y >= H then return end
 			local off = y * stride + 1 + x * 3
 			if a >= 0.998 then
-				buffer.writeu8(pixels, off, r)
-				buffer.writeu8(pixels, off + 1, g)
-				buffer.writeu8(pixels, off + 2, b)
+				bufWriteu8(pixels, off, r)
+				bufWriteu8(pixels, off + 1, g)
+				bufWriteu8(pixels, off + 2, b)
 				return
 			end
 			local inv = 1 - a
-			buffer.writeu8(pixels, off, floor(buffer.readu8(pixels, off) * inv + r * a + 0.5))
-			buffer.writeu8(pixels, off + 1, floor(buffer.readu8(pixels, off + 1) * inv + g * a + 0.5))
-			buffer.writeu8(pixels, off + 2, floor(buffer.readu8(pixels, off + 2) * inv + b * a + 0.5))
+			bufWriteu8(pixels, off, floor(bufReadu8(pixels, off) * inv + r * a + 0.5))
+			bufWriteu8(pixels, off + 1, floor(bufReadu8(pixels, off + 1) * inv + g * a + 0.5))
+			bufWriteu8(pixels, off + 2, floor(bufReadu8(pixels, off + 2) * inv + b * a + 0.5))
 		end
 
 		function G.box(x, y, w, h, col, alpha)
@@ -445,7 +455,7 @@ return function(config, glyphs, icons, p, seconds, series)
 				local byteLen = (x1 - x0) * 3
 				local xOff = 1 + x0 * 3
 				for row = y0, y1 - 1 do
-					buffer.copy(pixels, row * stride + xOff, fillRow, 0, byteLen)
+					bufCopy(pixels, row * stride + xOff, fillRow, 0, byteLen)
 				end
 			else
 				local inv = 1 - alpha
@@ -453,9 +463,9 @@ return function(config, glyphs, icons, p, seconds, series)
 				for row = y0, y1 - 1 do
 					local off = row * stride + 1 + x0 * 3
 					for _ = x0, x1 - 1 do
-						buffer.writeu8(pixels, off, floor(buffer.readu8(pixels, off) * inv + ra))
-						buffer.writeu8(pixels, off + 1, floor(buffer.readu8(pixels, off + 1) * inv + ga))
-						buffer.writeu8(pixels, off + 2, floor(buffer.readu8(pixels, off + 2) * inv + ba))
+						bufWriteu8(pixels, off, floor(bufReadu8(pixels, off) * inv + ra))
+						bufWriteu8(pixels, off + 1, floor(bufReadu8(pixels, off + 1) * inv + ga))
+						bufWriteu8(pixels, off + 2, floor(bufReadu8(pixels, off + 2) * inv + ba))
 						off += 3
 					end
 				end
@@ -989,19 +999,20 @@ return function(config, glyphs, icons, p, seconds, series)
 			end
 		end
 
-		-- Exact distance from point (px, py) to segment (ax, ay)-(bx, by)
-		local function segDist(px, py, ax, ay, bx, by)
+		-- Exact squared distance from point (px, py) to segment (ax, ay)-(bx, by)
+		local function segDistSq(px, py, ax, ay, bx, by)
 			local dx, dy = bx - ax, by - ay
 			local lenSq = dx * dx + dy * dy
 			if lenSq < 1e-6 then
-				return sqrt((px - ax) ^ 2 + (py - ay) ^ 2)
+				local ex, ey = px - ax, py - ay
+				return ex * ex + ey * ey
 			end
 			local t = clamp(((px - ax) * dx + (py - ay) * dy) / lenSq, 0, 1)
-			local cx, cy = ax + dx * t, ay + dy * t
-			return sqrt((px - cx) ^ 2 + (py - cy) ^ 2)
+			local ex, ey = px - (ax + dx * t), py - (ay + dy * t)
+			return ex * ex + ey * ey
 		end
 
-		-- Smooth Anti-Aliased Vector Curve + Vertical Gradient Area Fill (zero jagged staircases!)
+		-- Smooth Anti-Aliased Vector Curve + Vertical Gradient Area Fill (inline RGB blending, zero jagged staircases!)
 		function G.curve(x, y, w, h, arr, limit, lineCol, fillAlphaMax, modeByStatus, yMin)
 			local nArr = #arr
 			if nArr < 1 or w < 2 then return end
@@ -1024,7 +1035,7 @@ return function(config, glyphs, icons, p, seconds, series)
 				end
 			end
 
-			-- Pass 1: Smooth vertical gradient area fill (consistent Chart.js/Grafana vertical gradient clipped under curve)
+			-- Pass 1: Smooth vertical gradient area fill (inlined buffer blend)
 			local aMax = fillAlphaMax or 0.28
 			if aMax > 0.005 then
 				local invPlotH = 1 / max(1, h)
@@ -1036,20 +1047,29 @@ return function(config, glyphs, icons, p, seconds, series)
 						local topRow = max(y, floor(yc))
 						local px = x + i
 						local localSpan = max(14, yBot - yc)
+						local invLocal = 1 / localSpan
+						local xOff = 1 + px * 3
 						for py = topRow, yBot do
 							local subCov = py == topRow and clamp((py + 1) - yc, 0, 1) or 1
 							local gPlot = clamp((py - y) * invPlotH, 0, 1)
-							local gLocal = clamp((py - yc) / localSpan, 0, 1)
-							local depth = gPlot * 0.55 + gLocal * 0.45
-							local fa = (aMax * (1 - depth * 0.84) + 0.025) * subCov
-							G.blendRGB(px, py, r0, g0, b0, fa)
+							local gLocal = clamp((py - yc) * invLocal, 0, 1)
+							local fa = (aMax * (1 - (gPlot * 0.55 + gLocal * 0.45) * 0.84) + 0.025) * subCov
+							if fa > 0.002 then
+								local off = py * stride + xOff
+								local inv = 1 - fa
+								bufWriteu8(pixels, off, floor(bufReadu8(pixels, off) * inv + r0 * fa + 0.5))
+								bufWriteu8(pixels, off + 1, floor(bufReadu8(pixels, off + 1) * inv + g0 * fa + 0.5))
+								bufWriteu8(pixels, off + 2, floor(bufReadu8(pixels, off + 2) * inv + b0 * fa + 0.5))
+							end
 						end
 					end
+					if i % 128 == 0 then maybeYield() end
 				end
 			end
 
-			-- Pass 2: True constant-width anti-aliased stroke (single blend per pixel -> zero vertex blobs!)
-			local halfStroke = 0.85
+			-- Pass 2: True constant-width anti-aliased stroke (skips sqrt outside 1.35px band!)
+			local rad = 1.35
+			local radSq = rad * rad
 			for i = 0, w - 1 do
 				local yCur = ys[i]
 				local yPrev = i > 0 and ys[i - 1] or yCur
@@ -1058,20 +1078,33 @@ return function(config, glyphs, icons, p, seconds, series)
 				local yHi = min(yBot, ceil(max(yPrev, yCur, yNext)) + 2)
 				local col = cols[i]
 				local r0, g0, b0 = col[1], col[2], col[3]
-				local px = x + i
+				local xOff = 1 + (x + i) * 3
 				local fx = i + 0.5
 				for py = yLo, yHi do
 					local fy = py + 0.5
-					local d = segDist(fx, fy, i - 0.5, yPrev, fx, yCur)
+					local dSq = segDistSq(fx, fy, i - 0.5, yPrev, fx, yCur)
 					if i < w - 1 then
-						local d2 = segDist(fx, fy, fx, yCur, i + 1.5, yNext)
-						if d2 < d then d = d2 end
+						local dSq2 = segDistSq(fx, fy, fx, yCur, i + 1.5, yNext)
+						if dSq2 < dSq then dSq = dSq2 end
 					end
-					local cov = clamp(halfStroke + 0.5 - d, 0, 1)
-					if cov > 0.005 then
-						G.blendRGB(px, py, r0, g0, b0, cov)
+					if dSq < radSq then
+						local cov = clamp(rad - sqrt(dSq), 0, 1)
+						if cov > 0.005 then
+							local off = py * stride + xOff
+							if cov >= 0.995 then
+								bufWriteu8(pixels, off, r0)
+								bufWriteu8(pixels, off + 1, g0)
+								bufWriteu8(pixels, off + 2, b0)
+							else
+								local inv = 1 - cov
+								bufWriteu8(pixels, off, floor(bufReadu8(pixels, off) * inv + r0 * cov + 0.5))
+								bufWriteu8(pixels, off + 1, floor(bufReadu8(pixels, off + 1) * inv + g0 * cov + 0.5))
+								bufWriteu8(pixels, off + 2, floor(bufReadu8(pixels, off + 2) * inv + b0 * cov + 0.5))
+							end
+						end
 					end
 				end
+				if i % 128 == 0 then maybeYield() end
 			end
 		end
 	end
@@ -1247,6 +1280,7 @@ return function(config, glyphs, icons, p, seconds, series)
 		G.txt(L.statX, hpsPlotY + floor(hpsPlotH / 2) + 4, F.fmt(hpsPeak, true) .. " peak, at " .. F.clock(startTs + hpsPeakIdx * 60), 12, C.muted, nil, nil, L.leftX + L.leftW - L.statX - 10)
 
 		-- Total honey
+		maybeYield()
 		local totY = L.coreCardY + L.hpsH + 8
 		G.box(L.leftX + 14, totY - 4, L.leftW - 28, 1, C.divider)
 		local totPlotY, totPlotH = totY + 10, L.totalHoneyH - 22
@@ -1278,6 +1312,7 @@ return function(config, glyphs, icons, p, seconds, series)
 		end
 
 		-- Backpack (smooth continuous 24-bit vertical gradient + sub-pixel AA top!)
+		maybeYield()
 		local bagY = totY + L.totalHoneyH + 8
 		G.box(L.leftX + 14, bagY - 4, L.leftW - 28, 1, C.divider)
 		local bagPlotY, bagPlotH = bagY + 10, L.bagH - 22
@@ -1333,6 +1368,7 @@ return function(config, glyphs, icons, p, seconds, series)
 				local gc = rowGrad[fullH + 1]
 				G.blendRGB(px, bagPlotY + bagPlotH - fullH - 1, gc[1], gc[2], gc[3], fracTop)
 			end
+			if i % 128 == 0 then maybeYield() end
 		end
 
 		local fw = G.txt(L.statX, bagPlotY + floor(bagPlotH / 2) - 14, F.durShort(fullSecs), "16b", C.white)
@@ -1470,7 +1506,7 @@ return function(config, glyphs, icons, p, seconds, series)
 				local w1 = G.txt(L.statX, midY - 8, round(st.uptime) .. "%", "14b", C.white)
 				G.txt(L.statX + w1 + 5, midY - 7, "uptime", 12, C.muted)
 			end
-			if yieldFn and i % 6 == 0 then yieldFn() end
+			maybeYield()
 		end
 
 		G.timeAxis(L.bottomAxisY)
@@ -1510,36 +1546,54 @@ return function(config, glyphs, icons, p, seconds, series)
 		local scp = min(100 - sgp, round(sc / sTot * 100))
 
 		local pieCX, pieCY, pieR = sx + 64, L.rTimeY + 99, 43
+		local pieRSq = pieR * pieR
 		local gFrac, cFrac = hg / hTot, hc / hTot
+		local gcFrac = gFrac + cFrac
 		local twoPi = math.pi * 2
+		local function nearAngle(a, target, tol)
+			local d = abs(a - target)
+			if d > 0.5 then d = 1 - d end
+			return d <= tol
+		end
 		for py = pieCY - pieR - 2, pieCY + pieR + 2 do
 			for px = pieCX - pieR - 2, pieCX + pieR + 2 do
 				local cdx = (px + 0.5) - pieCX
 				local cdy = (py + 0.5) - pieCY
 				local cdist = sqrt(cdx * cdx + cdy * cdy)
 				if cdist <= pieR + 1.2 then
-					-- 4x4 supersampling across the pie guarantees silky-smooth edges & radial slice dividers
-					local sr, sgC, sb, covSum = 0, 0, 0, 0
-					for sy = 0, 3 do
-						local dy = (py + (sy + 0.5) * 0.25) - pieCY
-						for sxSub = 0, 3 do
-							local dx = (px + (sxSub + 0.5) * 0.25) - pieCX
-							if dx * dx + dy * dy <= pieR * pieR then
-								local ang = (math.atan2(dx, -dy) / twoPi + 1) % 1
-								local c = ang < gFrac and C.greenBright or (ang < gFrac + cFrac and C.gold or C.slate)
-								sr += c[1]
-								sgC += c[2]
-								sb += c[3]
-								covSum += 1
+					local cAng = (math.atan2(cdx, -cdy) / twoPi + 1) % 1
+					local angTol = 1.6 / max(2, cdist) / twoPi
+					local needAA = cdist >= pieR - 1.2 or cdist <= 3.0
+						or nearAngle(cAng, 0, angTol)
+						or (gFrac > 0 and gFrac < 1 and nearAngle(cAng, gFrac, angTol))
+						or (cFrac > 0 and gcFrac < 1 and nearAngle(cAng, gcFrac, angTol))
+					if not needAA then
+						local c = cAng < gFrac and C.greenBright or (cAng < gcFrac and C.gold or C.slate)
+						G.putRGB(px, py, c[1], c[2], c[3])
+					else
+						local sr, sgC, sb, covSum = 0, 0, 0, 0
+						for sy = 0, 3 do
+							local dy = (py + (sy + 0.5) * 0.25) - pieCY
+							for sxSub = 0, 3 do
+								local dx = (px + (sxSub + 0.5) * 0.25) - pieCX
+								if dx * dx + dy * dy <= pieRSq then
+									local ang = (math.atan2(dx, -dy) / twoPi + 1) % 1
+									local c = ang < gFrac and C.greenBright or (ang < gcFrac and C.gold or C.slate)
+									sr += c[1]
+									sgC += c[2]
+									sb += c[3]
+									covSum += 1
+								end
 							end
 						end
-					end
-					if covSum > 0 then
-						G.blendRGB(px, py, sr / covSum, sgC / covSum, sb / covSum, covSum / 16)
+						if covSum > 0 then
+							G.blendRGB(px, py, sr / covSum, sgC / covSum, sb / covSum, covSum / 16)
+						end
 					end
 				end
 			end
 		end
+		maybeYield()
 
 		for i, tr in ipairs({
 			{ "Gather", C.greenBright, hgp, hg, sgp, sg },
@@ -1622,6 +1676,7 @@ return function(config, glyphs, icons, p, seconds, series)
 				G.txt(tx + floor(tileSz / 2), ty + tileSz + 5, stTile.l1, 12, C.muted, "c")
 				G.txt(tx + floor(tileSz / 2), ty + tileSz + 18, stTile.l2, 12, C.muted, "c")
 			end
+			maybeYield()
 		end
 
 		for i, nt in ipairs(NECTAR_STYLES) do
@@ -1631,9 +1686,11 @@ return function(config, glyphs, icons, p, seconds, series)
 			G.nectarTile(tx, ty, tileSz, 9, pct, nt)
 			G.txtOutlined(tx + tileSz - 4, ty + tileSz - 16, pct .. "%", "14b", C.white, C.black, "r")
 			G.txt(tx + floor(tileSz / 2), ty + tileSz + 6, nt.name, 12, C.muted, "c", nil, tileSz + 7)
+			maybeYield()
 		end
 
 		-- Stats Card
+		maybeYield()
 		sideCard(L.rStatY, L.rStatH, "Stats", "Session", "This hour")
 		local statsNow, statsOld = p.stats or {}, p.statsold
 		for i, sr in ipairs({
@@ -1661,6 +1718,7 @@ return function(config, glyphs, icons, p, seconds, series)
 		end
 
 		-- Planters Card
+		maybeYield()
 		sideCard(L.rPlanY, L.rPlanH, "Planters", "Ready")
 		local planters = p.planters or {}
 		if #planters == 0 then
@@ -1690,6 +1748,7 @@ return function(config, glyphs, icons, p, seconds, series)
 		end
 
 		-- Gathering by field Card
+		maybeYield()
 		sideCard(L.rFieldY, L.rFieldH, "Gathering by field")
 		if #D.gatherByField == 0 then
 			G.txt(sx + floor(sw / 2), L.rFieldY + floor(L.rFieldH / 2) + 4, "No field gathering yet", 12, C.muted, "c")
@@ -1768,7 +1827,7 @@ return function(config, glyphs, icons, p, seconds, series)
 		local distStrideVal, distStrideBits = packDist(L.stride)
 		local canUseStride = L.stride <= 32768
 
-		-- Fast output byte-chunk writer
+		-- Fast output byte-chunk writer (localized buffer calls + 3ms time-budget yielding)
 		local outCap = 262144
 		local outBuf = buffer.create(outCap)
 		local outLen = 0
@@ -1777,7 +1836,7 @@ return function(config, glyphs, icons, p, seconds, series)
 
 		local function flushOutBuf()
 			if outLen > 0 then
-				table.insert(outChunks, buffer.readstring(outBuf, 0, outLen))
+				table.insert(outChunks, bufReadstr(outBuf, 0, outLen))
 				outLen = 0
 			end
 		end
@@ -1786,7 +1845,7 @@ return function(config, glyphs, icons, p, seconds, series)
 			bitCnt += n
 			while bitCnt >= 8 do
 				if outLen >= outCap then flushOutBuf() end
-				buffer.writeu8(outBuf, outLen, band(bitAcc, 255))
+				bufWriteu8(outBuf, outLen, band(bitAcc, 255))
 				outLen += 1
 				bitAcc = rshift(bitAcc, 8)
 				bitCnt -= 8
@@ -1805,12 +1864,13 @@ return function(config, glyphs, icons, p, seconds, series)
 
 			-- Candidate 1: Vertical scanline copy (dist = stride)
 			if canUseStride and pos >= stride and maxM >= 4 then
-				if buffer.readu32(pixels, pos) == buffer.readu32(pixels, pos - stride) then
+				local pPrev = pos - stride
+				if bufReadu32(pixels, pos) == bufReadu32(pixels, pPrev) then
 					local m = 4
-					while m + 4 <= maxM and buffer.readu32(pixels, pos + m) == buffer.readu32(pixels, pos - stride + m) do
+					while m + 4 <= maxM and bufReadu32(pixels, pos + m) == bufReadu32(pixels, pPrev + m) do
 						m += 4
 					end
-					while m < maxM and buffer.readu8(pixels, pos + m) == buffer.readu8(pixels, pos - stride + m) do
+					while m < maxM and bufReadu8(pixels, pos + m) == bufReadu8(pixels, pPrev + m) do
 						m += 1
 					end
 					bestLen, bestDistVal, bestDistBits = m, distStrideVal, distStrideBits
@@ -1819,15 +1879,15 @@ return function(config, glyphs, icons, p, seconds, series)
 
 			-- Candidate 2: Horizontal solid RGB pixel run (dist = 3)
 			if bestLen < 258 and pos >= 3 and maxM >= 4 then
-				if buffer.readu32(pixels, pos) == buffer.readu32(pixels, pos - 3) then
+				local p3 = pos - 3
+				if bufReadu32(pixels, pos) == bufReadu32(pixels, p3) then
 					local m = 4
-					while m + 4 <= maxM and buffer.readu32(pixels, pos + m) == buffer.readu32(pixels, pos - 3 + m) do
+					while m + 4 <= maxM and bufReadu32(pixels, pos + m) == bufReadu32(pixels, p3 + m) do
 						m += 4
 					end
-					while m < maxM and buffer.readu8(pixels, pos + m) == buffer.readu8(pixels, pos - 3 + m) do
+					while m < maxM and bufReadu8(pixels, pos + m) == bufReadu8(pixels, p3 + m) do
 						m += 1
 					end
-					-- Prefer dist=3 when length is at least equal (dist=3 costs only 5 bits vs 16 bits for dist=stride)
 					if m > bestLen or (m == bestLen and m >= 4) then
 						bestLen, bestDistVal, bestDistBits = m, dist3Val, dist3Bits
 					end
@@ -1839,16 +1899,16 @@ return function(config, glyphs, icons, p, seconds, series)
 				putBits(bestDistVal, bestDistBits)
 				pos += bestLen
 			else
-				local b = buffer.readu8(pixels, pos)
+				local b = bufReadu8(pixels, pos)
 				putBits(litCode[b], litLen[b])
 				pos += 1
 			end
 
 			if yieldFn then
 				yieldStep += 1
-				if yieldStep >= 250000 then
+				if yieldStep >= 1024 then
 					yieldStep = 0
-					yieldFn()
+					maybeYield()
 				end
 			end
 		end
@@ -1857,39 +1917,44 @@ return function(config, glyphs, icons, p, seconds, series)
 		putBits(litCode[256], litLen[256])
 		if bitCnt > 0 then
 			if outLen >= outCap then flushOutBuf() end
-			buffer.writeu8(outBuf, outLen, band(bitAcc, 255))
+			bufWriteu8(outBuf, outLen, band(bitAcc, 255))
 			outLen += 1
 		end
 		flushOutBuf()
+		maybeYield()
 
-		-- Fast batched Adler32 over uncompressed pixels (modulo only once per 5552 bytes)
+		-- Fast u32-batched Adler32 over uncompressed pixels with 3ms frame-budget yielding
 		local adA, adB = 1, 0
 		local pAd = 0
+		local adBlock = 0
 		while pAd < total do
 			local blockEnd = min(total, pAd + 5552)
-			while pAd + 8 <= blockEnd do
-				local b0 = buffer.readu8(pixels, pAd);     adA += b0; adB += adA
-				local b1 = buffer.readu8(pixels, pAd + 1); adA += b1; adB += adA
-				local b2 = buffer.readu8(pixels, pAd + 2); adA += b2; adB += adA
-				local b3 = buffer.readu8(pixels, pAd + 3); adA += b3; adB += adA
-				local b4 = buffer.readu8(pixels, pAd + 4); adA += b4; adB += adA
-				local b5 = buffer.readu8(pixels, pAd + 5); adA += b5; adB += adA
-				local b6 = buffer.readu8(pixels, pAd + 6); adA += b6; adB += adA
-				local b7 = buffer.readu8(pixels, pAd + 7); adA += b7; adB += adA
-				pAd += 8
+			while pAd + 4 <= blockEnd do
+				local v = bufReadu32(pixels, pAd)
+				adA += band(v, 255); adB += adA
+				adA += band(rshift(v, 8), 255); adB += adA
+				adA += band(rshift(v, 16), 255); adB += adA
+				adA += rshift(v, 24); adB += adA
+				pAd += 4
 			end
 			while pAd < blockEnd do
-				adA += buffer.readu8(pixels, pAd)
+				adA += bufReadu8(pixels, pAd)
 				adB += adA
 				pAd += 1
 			end
 			adA %= 65521
 			adB %= 65521
+			adBlock += 1
+			if yieldFn and adBlock % 4 == 0 then
+				maybeYield()
+			end
 		end
 		table.insert(outChunks, be(adB * 65536 + adA))
 		local idatPayload = table.concat(outChunks)
+		maybeYield()
 
-		-- CRC32 only hashes the small compressed IDAT payload (~250-450 KB)!
+		-- CRC32 only hashes the small compressed IDAT payload (~650 KB) with 3ms frame-budget yielding
+		local strByte = string.byte
 		local crc = {}
 		for i = 0, 255 do
 			local n = i
@@ -1902,8 +1967,8 @@ return function(config, glyphs, icons, p, seconds, series)
 			local hash = 4294967295
 			local function update(s)
 				for i = 1, #s do
-					hash = bxor(rshift(hash, 8), crc[band(bxor(hash, string.byte(s, i)), 255)])
-					if yieldFn and i % 131072 == 0 then yieldFn() end
+					hash = bxor(rshift(hash, 8), crc[band(bxor(hash, strByte(s, i)), 255)])
+					if yieldFn and i % 16384 == 0 then maybeYield() end
 				end
 			end
 			update(kind)
@@ -1918,9 +1983,14 @@ return function(config, glyphs, icons, p, seconds, series)
 	end
 
 	drawHeaderAndKpi()
+	maybeYield()
 	drawActivityAndField()
+	maybeYield()
 	drawCoreMetrics()
+	maybeYield()
 	drawBuffRows()
+	maybeYield()
 	drawSidebar()
+	maybeYield()
 	return encodePng()
 end

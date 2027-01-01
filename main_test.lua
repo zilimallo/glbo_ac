@@ -55265,14 +55265,16 @@ discord.status("GumTune graph","Sending")
 			end
 		end
 		local function fetchRaw(base,path,maxBytes)
-			local okReq,response=pcall(http_request,{Method="GET",Url=base..path.."?v=4"})
+			local okReq,response=pcall(http_request,{Method="GET",Url=base..path.."?v=5"})
 			if not okReq or type(response)~="table" or tonumber(response.StatusCode)~=200 or type(response.Body)~="string" or #response.Body>(maxBytes or 600000) then return nil end
 			return response.Body
 		end
 		local function fetchJson(base,name)
 			local body=fetchRaw(base,name..".json",600000)
 			if not body then return nil end
+			task.wait()
 			local okDec,decoded=pcall(HttpService.JSONDecode,HttpService,body)
+			task.wait()
 			if okDec and type(decoded)=="table" then return decoded end
 			return nil
 		end
@@ -55285,7 +55287,9 @@ discord.status("GumTune graph","Sending")
 					if fonts and fonts["14"] then
 						local rendererSrc=fetchRaw(base,"renderer.luau",300000)
 						if type(rendererSrc)=="string" and #rendererSrc>1000 then
+							task.wait()
 							local chunk=loadstring(rendererSrc)
+							task.wait()
 							if type(chunk)=="function" then
 								local okInit,renderFn=pcall(chunk)
 								if okInit and type(renderFn)=="function" then
@@ -55304,7 +55308,7 @@ discord.status("GumTune graph","Sending")
 	function discord.makeChart(payload,seconds,series,isTest)
 		local assets=discord.chartAssets(isTest and not discord.chartCache)
 		if not assets or type(assets.render)~="function" then return nil end
-		return assets.render(assets.config,assets.fonts,assets.icons,payload,seconds,series)
+		return assets.render(assets.config,assets.fonts,assets.icons,payload,seconds,series,task.wait)
 	end
 
 	function discord.resolveGraphWebhookUrl()
@@ -87627,8 +87631,15 @@ discord.statusLabels["Discord graph"]=graphFolder.AddLabel("Discord graph | Idle
 				graphUrlBox.Set(webhook2.graphurl)
 
 				graphFolder.AddButton("Send Test", function()
-					local ok,sent,reason=pcall(discord.SendGraph,discord,true,false)
-					ui.Notify("Discord graph",ok and sent and "Graph sent." or (ok and reason or "Could not prepare graph."))
+					if discord.renderingGraph then
+						ui.Notify("Discord graph","Graph already rendering.")
+						return
+					end
+					ui.Notify("Discord graph","Rendering HD report...")
+					task.spawn(function()
+						local ok,sent,reason=pcall(discord.SendGraph,discord,true,false)
+						ui.Notify("Discord graph",ok and sent and "Graph sent." or (ok and reason or "Could not prepare graph."))
+					end)
 				end, 86)
 
 				graphFolder.Toggle(true, true)
