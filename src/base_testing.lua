@@ -8290,6 +8290,10 @@ do
 		}
 		local lastServerSyncClock = 0
 
+		local function getBoostServerNow()
+			return math.floor((workspace and workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or os.time())
+		end
+
 		local function ensureBoostSources()
 			if type(cache.Materials.boostSources) ~= "table" then
 				cache.Materials.boostSources = {}
@@ -8307,13 +8311,18 @@ do
 				entry = {}
 				all[fieldName] = entry
 			end
-			local stamp = math.floor(tonumber(ts) or os.time())
+			local stamp = math.floor(tonumber(ts) or getBoostServerNow())
 			local prev = entry[kind]
 			if type(prev) == "table" and prev.name == label and math.abs((prev.time or 0) - stamp) <= 2 then
 				return false
 			end
 			entry[kind] = { name = label or kind, time = stamp }
-			if kind == "glitter" then
+			if kind == "booster" and label then
+				if type(cache.Materials.lastBoosterOwner) ~= "table" then
+					cache.Materials.lastBoosterOwner = {}
+				end
+				cache.Materials.lastBoosterOwner[label] = { field = fieldName, time = stamp }
+			elseif kind == "glitter" then
 				local g = cache.Materials.glitter
 				if not g or g.field ~= fieldName or stamp > (g.time or 0) then
 					cache.Materials.glitter = { field = fieldName, time = stamp }
@@ -8338,6 +8347,25 @@ do
 			end
 			local nowTs = (workspace and workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or os.time()
 			return (nowTs - (entry.booster.time or 0)) <= 915
+		end
+
+		buffs.isDiceOnlyBoost = function(fieldName)
+			local all = cache and cache.Materials and cache.Materials.boostSources
+			local entry = all and fieldName and all[fieldName]
+			if type(entry) ~= "table" or type(entry.dice) ~= "table" then
+				return false
+			end
+			local nowTs = (workspace and workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or os.time()
+			if (nowTs - (entry.dice.time or 0)) > 915 then
+				return false
+			end
+			for _, kind in ipairs({ "booster", "glitter", "wind", "other" }) do
+				local item = entry[kind]
+				if type(item) == "table" and (nowTs - (item.time or 0)) <= 915 then
+					return false
+				end
+			end
+			return true
 		end
 
 		buffs.formatSources = function(fieldName)
@@ -8475,6 +8503,24 @@ do
 			end
 
 			-- 3) Match each active field's BuffTile.TimerStart against server timestamps
+			local function isSingleSourceOwnedElsewhere(targetField, kind, expectedName, refTs, tol)
+				if kind == "booster" and expectedName and type(cache.Materials.lastBoosterOwner) == "table" then
+					local owner = cache.Materials.lastBoosterOwner[expectedName]
+					if type(owner) == "table" and owner.field and owner.field ~= targetField and math.abs((owner.time or 0) - refTs) <= tol then
+						return true
+					end
+				end
+				for otherF, otherEntry in pairs(all) do
+					if otherF ~= targetField and type(otherEntry) == "table" then
+						local item = otherEntry[kind]
+						if type(item) == "table" and (not expectedName or item.name == expectedName) and math.abs((item.time or 0) - refTs) <= tol then
+							return true
+						end
+					end
+				end
+				return false
+			end
+
 			local fieldCombo = {}
 			local glitterTs = tonumber(activeTimes.Glitter)
 			local windTs = tonumber(sysTimes.WindShrine)
@@ -8494,7 +8540,9 @@ do
 				fieldCombo[fName] = combo
 
 				if tStart then
-					if glitterTs and math.abs(tStart - glitterTs) <= 3.0 then
+					local entryNow = all[fName]
+					local diceExplainsStart = type(entryNow) == "table" and type(entryNow.dice) == "table" and math.abs((entryNow.dice.time or 0) - tStart) <= 3.5
+					if glitterTs and math.abs(tStart - glitterTs) <= 3.0 and not diceExplainsStart and not isSingleSourceOwnedElsewhere(fName, "glitter", nil, glitterTs, 30) then
 						if buffs.recordBoostSource(fName, "glitter", "Glitter", glitterTs, true) then dirty = true end
 					elseif ldTs and math.abs(tStart - ldTs) <= 3.5 then
 						if buffs.recordBoostSource(fName, "dice", "Loaded Dice", ldTs, true) then dirty = true end
@@ -8502,22 +8550,22 @@ do
 						if buffs.recordBoostSource(fName, "dice", "Smooth Dice", sdTs, true) then dirty = true end
 					elseif fdTs and math.abs(tStart - fdTs) <= 3.5 then
 						if buffs.recordBoostSource(fName, "dice", "Field Dice", fdTs, true) then dirty = true end
-					else
+					elseif not diceExplainsStart then
 						local matchedToy = false
 						local bName = boosterForField[fName]
 						local bTs = bName and tonumber(toyTimes[bName])
-						if bTs and math.abs(tStart - bTs) <= 4.5 then
+						if bTs and math.abs(tStart - bTs) <= 4.5 and not isSingleSourceOwnedElsewhere(fName, "booster", bName, bTs, 30) then
 							if buffs.recordBoostSource(fName, "booster", bName, bTs, true) then dirty = true end
 							matchedToy = true
 						end
-						if not matchedToy and windTs and math.abs(tStart - windTs) <= 5.0 then
+						if not matchedToy and windTs and math.abs(tStart - windTs) <= 5.0 and not isSingleSourceOwnedElsewhere(fName, "wind", nil, windTs, 30) then
 							if buffs.recordBoostSource(fName, "wind", "Wind Shrine", windTs, true) then dirty = true end
 							matchedToy = true
 						end
 						if not matchedToy then
 							for _, toyName in ipairs(otherBoostToys) do
 								local oTs = tonumber(toyTimes[toyName])
-								if oTs and math.abs(tStart - oTs) <= 4.5 then
+								if oTs and math.abs(tStart - oTs) <= 4.5 and not isSingleSourceOwnedElsewhere(fName, "other", toyName, oTs, 30) then
 									if buffs.recordBoostSource(fName, "other", toyName, oTs, true) then dirty = true end
 									break
 								end
@@ -8533,14 +8581,8 @@ do
 				if not (entry and entry.booster) then
 					local bName = boosterForField[fName]
 					local bTs = bName and tonumber(toyTimes[bName])
-					if bTs and (serverNow - bTs >= -5) and (serverNow - bTs <= 905) then
-						local ownedElsewhere = false
-						for otherF, otherEntry in pairs(all) do
-							if otherF ~= fName and boosterForField[otherF] == bName and type(otherEntry) == "table" and type(otherEntry.booster) == "table" and math.abs((otherEntry.booster.time or 0) - bTs) <= 10 then
-								ownedElsewhere = true
-								break
-							end
-						end
+					if bTs and (serverNow - bTs >= -5) and (serverNow - bTs <= 895) then
+						local ownedElsewhere = isSingleSourceOwnedElsewhere(fName, "booster", bName, bTs, 30)
 						if not ownedElsewhere then
 							local explained = 0
 							if type(entry) == "table" then
@@ -8549,7 +8591,7 @@ do
 									local dn = entry.dice.name
 									explained += (dn == "Loaded Dice" and 3 or (dn == "Smooth Dice" and 2 or 1))
 								end
-								if entry.wind then explained += 1 end
+								if entry.wind then explained += 3 end
 								if entry.other then explained += 1 end
 							end
 							if combo > explained then
@@ -8573,6 +8615,8 @@ do
 			sync = buffs.syncSourcesFromServer,
 			format = buffs.formatSources,
 			hasBooster = buffs.hasFieldBoosterSource,
+			isDiceOnly = buffs.isDiceOnlyBoost,
+			serverNow = getBoostServerNow,
 		}
 
 		buffs.refreshFields = function(forceSourceSync)
@@ -8721,7 +8765,7 @@ do
 		return boostAmt >= wantedBoost
 	end
 
-	pickBoostedField = function(v119, v120)
+	pickBoostedField = function(v119, v120, inPlaceOnly)
 		if not v119 then
 			if not v120 then
 				local candidates = {}
@@ -8738,12 +8782,33 @@ do
 					if buffs.refreshFields then
 						buffs.refreshFields()
 					end
+					local fieldEntries = {}
+					local hasAnyBoosterField = false
 					for k, field in pairs(buffs.Fields) do
-						local amountText = string.gsub(field.Text.Text, "x", "")
-						local boostAmount = tonumber(amountText) or 1
+						if (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[k]) and (k ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
+							local hasB = buffs.hasFieldBoosterSource and buffs.hasFieldBoosterSource(k) or false
+							if hasB then
+								hasAnyBoosterField = true
+							end
+							local amountText = string.gsub(field.Text.Text, "x", "")
+							local boostAmount = tonumber(amountText) or 1
 
-						if cfg.boosters.min <= boostAmount and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[k]) and (k ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
-							table.insert(candidates, { field = k, amount = boostAmount })
+							if cfg.boosters.min <= boostAmount then
+								table.insert(fieldEntries, { field = k, amount = boostAmount, hasBooster = hasB })
+							end
+						end
+					end
+					for _, entry in ipairs(fieldEntries) do
+						if cfg.boosters.required then
+							if hasAnyBoosterField then
+								if entry.hasBooster then
+									table.insert(candidates, { field = entry.field, amount = entry.amount })
+								end
+							elseif not (buffs.isDiceOnlyBoost and buffs.isDiceOnlyBoost(entry.field)) then
+								table.insert(candidates, { field = entry.field, amount = entry.amount })
+							end
+						else
+							table.insert(candidates, { field = entry.field, amount = entry.amount })
 						end
 					end
 				end
@@ -8771,7 +8836,8 @@ do
 				end
 				local hasDice = selectedDice == "Field Dice" or selectedDice == "Smooth Dice" or selectedDice == "Loaded Dice"
 				local glitter = allowedBoosters.Glitter
-				local topBoostField, remainingBoost = getBoostedFields()
+				local reqBooster = cfg.boosters.required == true
+				local topBoostField, remainingBoost = getBoostedFields(reqBooster)
 
 				local function runFieldBoosterToy(toyName)
 					local prevAmt, prevPct = {}, {}
@@ -8798,25 +8864,20 @@ do
 							end
 						end
 					end
-					topBoostField, remainingBoost = getBoostedFields()
+					topBoostField, remainingBoost = getBoostedFields(reqBooster)
 				end
 
-				if remainingBoost > 0 and allowedBoosters["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
-					runFieldBoosterToy("Blue Field Booster")
-				end
+				if not inPlaceOnly then
+					if remainingBoost > 0 and allowedBoosters["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
+						runFieldBoosterToy("Blue Field Booster")
+					end
 
-				if remainingBoost > 0 and allowedBoosters["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
-					runFieldBoosterToy("Field Booster")
-				end
+					if remainingBoost > 0 and allowedBoosters["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
+						runFieldBoosterToy("Field Booster")
+					end
 
-				if remainingBoost > 0 and allowedBoosters["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
-					runFieldBoosterToy("Red Field Booster")
-				end
-
-				if cfg.boosters.required and (not topBoostField or not (buffs.hasFieldBoosterSource and buffs.hasFieldBoosterSource(topBoostField.field))) then
-					local boosterField, boosterRem = getBoostedFields(true)
-					if boosterField then
-						topBoostField, remainingBoost = boosterField, boosterRem
+					if remainingBoost > 0 and allowedBoosters["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
+						runFieldBoosterToy("Red Field Booster")
 					end
 				end
 
@@ -8880,6 +8941,9 @@ do
 						if not hasDice or not canUseAction then
 							return false
 						end
+						if inPlaceOnly and selectedDice == "Loaded Dice" then
+							return false
+						end
 						local targetF = (selectedDice == "Loaded Dice") and loadedField or field
 						local t1 = (selectedDice == "Loaded Dice") and 780 or timeout1
 						return not isDiceBlockedOnField(targetF, t1, 720) and hasStock(selectedDice)
@@ -8893,6 +8957,9 @@ do
 					end
 
 					local function canUseGlitter()
+						if inPlaceOnly then
+							return false
+						end
 						return glitter and canUseAction and canGlitterCooldown and hasStock("Glitter")
 					end
 
@@ -8911,7 +8978,7 @@ do
 								chosenBooster = selectedDice
 							end
 						end
-					elseif remainingBoost > 0 and (not cfg.boosters.required or (topBoostField and buffs.hasFieldBoosterSource and buffs.hasFieldBoosterSource(topBoostField.field))) then
+					elseif remainingBoost > 0 and (not reqBooster or (topBoostField and buffs.hasFieldBoosterSource and buffs.hasFieldBoosterSource(topBoostField.field))) then
 						local diceTimeout = (topBoostField and topBoostField.percent < 0.3) and 600 or 720
 						local preferDice = (cfg.boosters.priority == "Dice First" or cfg.boosters.priority == "Field Dice First")
 						if preferDice then
@@ -8958,6 +9025,7 @@ do
 						end
 
 						if inventory:Use(chosenBooster) then
+							local nowSrv = (state.boostSourcesApi and state.boostSourcesApi.serverNow and state.boostSourcesApi.serverNow()) or os.time()
 							if chosenBooster == "Field Dice" then
 								cache.Materials.usedice = os.time()
 								saveConfig(true)
@@ -8974,7 +9042,7 @@ do
 							elseif chosenBooster == "Glitter" or remainingBoost < 1 then
 								cache.Materials.glitter = { field = useField, time = os.time() }
 								if buffs.recordBoostSource and useField then
-									buffs.recordBoostSource(useField, "glitter", "Glitter", os.time(), true)
+									buffs.recordBoostSource(useField, "glitter", "Glitter", nowSrv, true)
 								end
 								saveConfig(true)
 								task.wait(1)
@@ -8985,6 +9053,7 @@ do
 									buffs.refreshFields(true)
 								end
 								local nowAfter = os.time()
+								local nowAfterSrv = (state.boostSourcesApi and state.boostSourcesApi.serverNow and state.boostSourcesApi.serverNow()) or nowAfter
 								local boostedNow = {}
 								for fName, fObj in pairs(buffs.Fields) do
 									local txt = fObj and fObj.Text and fObj.Text.Text
@@ -9008,7 +9077,7 @@ do
 									end
 									local updatedDiceCache = false
 									for _, fn in ipairs(boostedNow) do
-										if buffs.recordBoostSource and buffs.recordBoostSource(fn, "dice", chosenBooster, nowAfter, true) then
+										if buffs.recordBoostSource and buffs.recordBoostSource(fn, "dice", chosenBooster, nowAfterSrv, true) then
 											updatedDiceCache = true
 										end
 										if not isTrackedFresh(fn) then
@@ -9040,7 +9109,7 @@ do
 				end
 			end
 		else
-			local topField, remBoost = getBoostedFields()
+			local topField, remBoost = getBoostedFields(cfg.boosters.required == true)
 			return topField ~= nil and remBoost <= 0
 		end
 	end
@@ -14320,10 +14389,6 @@ end
 			end
 		end
 
-		if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
-			pickBoostedField(nil, true)
-		end
-
 		if state.beesmas26 and state.beesmas26.runAnomaly then
 			state.beesmas26.runAnomaly()
 		end
@@ -14358,77 +14423,123 @@ end
 		end
 
 		if (not autofarm.autopopstar or not buffs["Pop Star Aura"] and not buffs["Tidal Surge"]) and (not autofarm.autoscorchingstar or not buffs["Scorching Star Aura"]) and (not autofarm.autogummystar or not buffs["Gummy Star Aura"]) then
-			if (autofarm.farmfireflies or (sqSyn and sqSyn.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) then
-				if sqSyn and sqSyn.needFireflies and not autofarm.farmfireflies then
-					watchNpcBees(true)
-					for _, child in ipairs(workspace.NPCBees:GetChildren()) do
-						if child.Name == "Firefly" then
-							tracked.fireflies[child] = true
-						end
-					end
-				end
-				nightMemoryMatch()
-			end
-
-			if cfg.sprouts.enabled then
-				farmSprouts()
-			elseif sqSyn and sqSyn.needSprouts then
-				local spFolder = workspace:FindFirstChild("Sprouts")
-				if spFolder then
-					for _, ch in ipairs(spFolder:GetChildren()) do
-						if ch.Name == "Sprout" then
-							tracked.sprouts[ch] = true
-						end
-					end
-					if next(tracked.sprouts) ~= nil then
-						farmSprouts()
-					end
-				end
-			end
-
 			local interrupt = toys.interrupt or state.conversions >= toys.conversions
 			local intwhitelist = toys.intwhitelist
-			local needQuestPlanters = cfg.autoquest.enabled and (
-				cfg.autoquest.planters
-				or (cfg.autoquest.stickers and sqSyn and type(sqSyn.planterReqs) == "table" and #sqSyn.planterReqs > 0)
-				or (type(state.stickerPlanterSlots) == "table" and #state.stickerPlanterSlots > 0)
-				or (cfg.autoquest.stickers and cfg.autoquest.stickerplanter and findPlanter("Sticker Planter") ~= nil)
-			)
+			local anyInterruptTriggered = interrupt
 
-			if not interrupt and not intwhitelist then
-				if toys.enabled then
-					if toys.prog then
+			for drainPass = 1, 3 do
+				if state.stop or getHumanoid().Health == 0 then
+					break
+				end
+				if (autofarm.autopopstar and (buffs["Pop Star Aura"] or buffs["Tidal Surge"])) or (autofarm.autoscorchingstar and buffs["Scorching Star Aura"]) or (autofarm.autogummystar and buffs["Gummy Star Aura"]) then
+					break
+				end
+				if drainPass > 1 and (cfg.convert.convertHoney or cfg.convert.convertHiveBalloon) and shouldConvert(true) then
+					break
+				end
+
+				local passStart = os.clock()
+				local travelBefore = state.lastTravelClock or 0
+				local taskDone = false
+
+				if drainPass > 1 then
+					v127()
+					if state.beesmas26 and state.beesmas26.runAnomaly then
+						state.beesmas26.runAnomaly()
+					end
+					if cfg.puffshrooms.enabled then
+						farmPuffshroom()
+					end
+				end
+
+				if (autofarm.farmfireflies or (sqSyn and sqSyn.needFireflies)) and (Lighting.ClockTime >= 19 or Lighting.ClockTime <= 5) then
+					if sqSyn and sqSyn.needFireflies and not autofarm.farmfireflies then
+						watchNpcBees(true)
+						for _, child in ipairs(workspace.NPCBees:GetChildren()) do
+							if child.Name == "Firefly" then
+								tracked.fireflies[child] = true
+							end
+						end
+					end
+					nightMemoryMatch()
+				end
+
+				if cfg.sprouts.enabled then
+					farmSprouts()
+				elseif sqSyn and sqSyn.needSprouts then
+					local spFolder = workspace:FindFirstChild("Sprouts")
+					if spFolder then
+						for _, ch in ipairs(spFolder:GetChildren()) do
+							if ch.Name == "Sprout" then
+								tracked.sprouts[ch] = true
+							end
+						end
+						if next(tracked.sprouts) ~= nil then
+							farmSprouts()
+						end
+					end
+				end
+
+				local needQuestPlanters = cfg.autoquest.enabled and (
+					cfg.autoquest.planters
+					or (cfg.autoquest.stickers and sqSyn and type(sqSyn.planterReqs) == "table" and #sqSyn.planterReqs > 0)
+					or (type(state.stickerPlanterSlots) == "table" and #state.stickerPlanterSlots > 0)
+					or (cfg.autoquest.stickers and cfg.autoquest.stickerplanter and findPlanter("Sticker Planter") ~= nil)
+				)
+
+				if not interrupt and not intwhitelist then
+					if toys.enabled then
+						if toys.prog then
+							remoteData:Handle()
+						end
+
+						if toys.wealthclock or (sqSyn and sqSyn.needWealthClock) then
+							toyUse:Do("Wealth Clock")
+						end
+					end
+
+					if needQuestPlanters and not cfg.planters.enabled then
+						planterRewards()
+					end
+				else
+					if not (not interrupt and not intwhitelist.Combat) then
+						v128()
+					end
+
+					if not (not toys.enabled or not toys.prog) then
 						remoteData:Handle()
 					end
 
-					if toys.wealthclock or (sqSyn and sqSyn.needWealthClock) then
-						toyUse:Do("Wealth Clock")
+					if (cfg.planters.enabled and (interrupt or (intwhitelist and intwhitelist.Planters))) or (needQuestPlanters and (not cfg.planters.enabled or interrupt or (intwhitelist and intwhitelist.Planters))) then
+						planterRewards()
+					end
+
+					if not (not toys.enabled or not interrupt and not intwhitelist.Toys) then
+						useDispensers()
 					end
 				end
 
-				if needQuestPlanters and not cfg.planters.enabled then
-					planterRewards()
-				end
-			else
-				if not (not interrupt and not intwhitelist.Combat) then
-					v128()
+				if cfg.autoquest.enabled and questData and questData.claimAll then
+					if questData.claimAll() then
+						taskDone = true
+					end
 				end
 
-				if not (not toys.enabled or not toys.prog) then
-					remoteData:Handle()
+				if (state.lastTravelClock or 0) > travelBefore or (os.clock() - passStart) >= 1.5 then
+					taskDone = true
 				end
 
-				if (cfg.planters.enabled and (interrupt or (intwhitelist and intwhitelist.Planters))) or (needQuestPlanters and (not cfg.planters.enabled or interrupt or (intwhitelist and intwhitelist.Planters))) then
-					planterRewards()
+				if not taskDone then
+					break
 				end
 
-				if not (not toys.enabled or not interrupt and not intwhitelist.Toys) then
-					useDispensers()
+				if drainPass < 3 then
+					task.wait(0.4)
 				end
+			end
 
-				if interrupt then
-					state.conversions = 0
-				end
+			if anyInterruptTriggered then
+				state.conversions = 0
 			end
 		end
 
@@ -14669,6 +14780,10 @@ end
 						if exitTo == 1 then
 							setField(v136 and guidingKey or v137.Name)
 						end
+					end
+
+					if toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
+						pickBoostedField(nil, true)
 					end
 
 					if (toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None"))) or toys.farmwinds then

@@ -613,7 +613,7 @@
 					closePopups()
 
 					if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
-						pickBoostedField(nil, true)
+						pickBoostedField(nil, true, true)
 					end
 
 					if distanceTo(localPlayer.SpawnPos.Value.Position, true) > 9 then

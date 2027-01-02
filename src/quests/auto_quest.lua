@@ -443,17 +443,24 @@
 					local stats = discord.stats
 					stats["Quests Done"] = stats["Quests Done"] + 1
 				end
+
+				return true
 			end
+
+			return false
 		end
 
-		v129 = function(options)
+		questData.claimAll = function()
 			local popStarAura = cfg.autofarm.autopopstar and (buffs["Pop Star Aura"] or buffs["Tidal Surge"]) or cfg.autofarm.autoscorchingstar and buffs["Scorching Star Aura"] or cfg.autofarm.autogummystar and buffs["Gummy Star Aura"]
+			local claimedAny = false
 
 			if not popStarAura and cfg.autoquest.claim2 then
 				for k in pairs(cfg.autoquest.claim2) do
 					if k ~= "Bee Bear" then
 						if k == "Brown Bear" or k == "Black Bear" or k == "Mother Bear" or not ((k ~= "Spirit Bear" or state.bees ~= 35) and (k ~= "Onett" or not (state.bees >= 30)) and not ((k == "Polar Bear" or k == "Honey Bee") and state.bees >= 15 or not ((k ~= "Dapper Bear" or not (not not (state.bees >= 10) and state.dapper)) and (k ~= "Riley Bee" or not (not not (state.bees >= 15) and state.redhq)) and (k ~= "Bucko Bee" or not state.bluehq) and (k ~= "Science Bear" or not (state.bees >= 10)) and (k ~= "Panda Bear" or not (state.bees >= 5))))) then
-							v132(k)
+							if v132(k) then
+								claimedAny = true
+							end
 						end
 					else
 						if not state.beesmas then
@@ -471,11 +478,19 @@
 						if not questData.beebear then
 							cfg.autoquest.claim2[k] = nil
 						else
-							v132(questData.beebear)
+							if v132(questData.beebear) then
+								claimedAny = true
+							end
 						end
 					end
 				end
 			end
+
+			return claimedAny
+		end
+
+		v129 = function(options)
+			questData.claimAll()
 
 			if not cfg.autoquest.enabled then
 				if state then

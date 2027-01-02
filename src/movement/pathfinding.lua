@@ -752,6 +752,7 @@
 
 	goTo = function(target, label, gentleTween)
 		if distanceTo(target) > 10 then
+			state.lastTravelClock = os.clock()
 			local dest = logger.resolveDest and logger.resolveDest(target, label) or tostring(label or "Target")
 			if logger.setNav then
 				logger.setNav(dest, target, nil, true)
@@ -786,6 +787,7 @@
 
 	goToField = function()
 		if getFieldAt(getRootPart().Position) ~= currentField then
+			state.lastTravelClock = os.clock()
 			local fieldGoal = position + Vector3.new(0, 0, currentFieldName == "Coconut Field" and -10 or 0)
 			local dest = logger.resolveDest and logger.resolveDest(fieldGoal, currentFieldName) or tostring(currentFieldName or "Field")
 			if logger.setNav then
