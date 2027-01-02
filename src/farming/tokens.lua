@@ -940,6 +940,10 @@ do
 					value=math.round(item.Size.Y.Scale*100).."%"
 				elseif name=="Field boosts" and type(item)=="table" and item.Text then
 					value=item.Text.Text
+					local srcStr=buffs.formatSources and buffs.formatSources(k) or ""
+					if srcStr~="" then
+						value=(value~="" and (value.." ") or "").."["..srcStr.."]"
+					end
 				end
 				table.insert(parts,tostring(k)..(value~="" and " "..value or ""))
 			end

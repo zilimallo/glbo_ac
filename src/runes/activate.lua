@@ -60,13 +60,13 @@
 				return "Change shape", "Change shape"
 			end
 			if string.find(lp, "silent", 1, true) or string.find(lp, "combo", 1, true) or string.find(lp, "harmon", 1, true) then
-				return "Thiếu Hive Combo", "Combo"
+				return "No Hive Combo", "Combo"
 			end
 			if string.find(lp, "shard", 1, true) then
-				return "Thiếu Rune Shard", "Shard"
+				return "No Rune Shard", "Shard"
 			end
 			if string.find(lp, "robo bear", 1, true) then
-				return "Đang chạy RBC", "RBC"
+				return "RBC active", "RBC"
 			end
 			local mins, secs = string.match(raw, "(%d+):(%d+)")
 			if mins and secs then
