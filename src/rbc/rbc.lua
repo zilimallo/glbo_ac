@@ -198,40 +198,40 @@
 									input:handleShiftLock(true)
 								end
 
+								for k in pairs(tracked.cogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 20
+									end
+								end
+
+								for k in pairs(tracked.goldcogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 20
+									end
+								end
+
+								for k in pairs(tracked.cogturrets) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 15
+									end
+								end
+
 								local lfeGroups = v131.GetTrackedFlying()
-								if not lfeGroups then
-									for k in pairs(tracked.cogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-
-									for k in pairs(tracked.goldcogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-
-									for k in pairs(tracked.cogturrets) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-								else
+								if lfeGroups then
 									for k, entitySet in pairs(lfeGroups) do
 										if not (k == "Bee" or k == "Mechsquito") and type(entitySet) == "table" then
 											for k2 in pairs(entitySet) do
-												if k2.Alive then
+												if k2.Alive and k2.Pos then
 													local field = getFieldAt(k2.Pos)
 
 													if not (not field or field.Name ~= cogField.Name) then
-														farmOptions[k2.Pos] = 15
+														farmOptions[k2.Pos] = 18
 
 														if not mob then
 															mob = k2.Pos
@@ -1228,51 +1228,51 @@
 								local avoidMap = {}
 								local position2 = nil
 
+								for k in pairs(tracked.cogturrets) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 15
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
+								for k in pairs(tracked.goldcogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 20
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
+								for k in pairs(tracked.cogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 20
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
 								local lfeGroups2 = rbc.GetTrackedFlying()
-								if not lfeGroups2 then
-									for k in pairs(tracked.cogturrets) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 15
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-
-									for k in pairs(tracked.goldcogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 20
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-
-									for k in pairs(tracked.cogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 20
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-								else
+								if lfeGroups2 then
 									for k, entityGroup in pairs(lfeGroups2) do
 										if not (k == "Bee" or k == "Mechsquito") and type(entityGroup) == "table" then
 											for k2 in pairs(entityGroup) do
-												if k2.Alive then
+												if k2.Alive and k2.Pos then
 													local field = getFieldAt(k2.Pos)
 
 													if not (not field or field.Name ~= v140.Field) then
@@ -1295,7 +1295,11 @@
 
 								if logger.damage and logger.damage.on then logger.damage.route(avoidMap,position2~=nil) end
 								if not position2 then
-									farmStep({ rbc = true })
+									if next(avoidMap) ~= nil then
+										farmStep({ rbc = true, avoid = avoidMap, skipoverlap = true })
+									else
+										farmStep({ rbc = true })
+									end
 								else
 									farmStep({
 										rbc = true,

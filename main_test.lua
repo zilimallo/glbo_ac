@@ -10643,17 +10643,14 @@ do
 	randomFieldPosition = function(constraints, widen, v71, diagnostic)
 		local x = vector.X
 		local z = vector.Z
+		local halfX = widen and (x / 2 + 10) or math.max(4, x / 2 - 4)
+		local halfZ = widen and (z / 2 + 10) or math.max(4, z / 2 - 4)
 
 		if not constraints.avoid and not constraints.range then
 			local y = position.Y
 			local z2 = position.Z
 			if diagnostic then diagnostic.tried=1 end
-			return Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
-		end
-
-		if widen then
-			x += 20
-			z += 20
+			return Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 		end
 
 		local attempts = 0
@@ -10672,7 +10669,7 @@ do
 							else
 								local y = position.Y
 								local z2 = position.Z
-								vector3 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+								vector3 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 								attempts2 += 1
 								if diagnostic then diagnostic.tried+=1 diagnostic.fallback+=1 end
 								if not isPathClear(vector3, constraints.avoid, true, true, nil, diagnostic) then
@@ -10693,7 +10690,7 @@ do
 						else
 							local y = position.Y
 							local z2 = position.Z
-							vector4 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+							vector4 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 							attempts2 += 1
 							if diagnostic then diagnostic.tried+=1 diagnostic.fallback+=1 end
 							if not isPathClear(vector4, constraints.avoid, true, constraints.rbc, nil, diagnostic) then
@@ -10710,7 +10707,7 @@ do
 			else
 				local y = position.Y
 				local z2 = position.Z
-				vector5 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+				vector5 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 				attempts += 1
 				if diagnostic then diagnostic.tried+=1 end
 
@@ -15514,34 +15511,77 @@ do
 		return false
 	end
 
-	-- MechsquitoShot / MegaMechsquitoShot live danger check, avoid-map merge, and active Walk sidestep
-	function tokenSys.isInMechshotDanger(rPos)
-		if not tracked or not tracked.mechshots or next(tracked.mechshots) == nil or not rPos then
-			return false, nil
+	-- MechsquitoShot / MegaMechsquitoShot + RBC/field hazard live danger check, avoid-map merge, and active Walk sidestep
+	local function resolveAvoidPos(ak)
+		if typeof(ak) == "Vector3" then
+			return ak
+		elseif type(ak) == "table" then
+			return ak.Position
+		elseif typeof(ak) == "Instance" then
+			if ak:IsA("BasePart") then
+				return ak.Position
+			end
+			local pl = ak:FindFirstChild("Plane")
+			if pl and pl:IsA("BasePart") then
+				return pl.Position
+			end
+		end
+		return nil
+	end
+
+	function tokenSys.isInMechshotDanger(rPos, extraAvoid)
+		if not rPos then
+			return false, nil, nil
 		end
 		local nowC = os.clock()
-		local worstShot, worstRatio = nil, math.huge
-		for shot in pairs(tracked.mechshots) do
-			if type(shot) ~= "table" or not shot.Pos or nowC >= (shot.ExpireAt or 0) then
-				tracked.mechshots[shot] = nil
-			else
-				local dy = math.abs(rPos.Y - shot.Pos.Y)
-				if dy <= 18 then
-					local dx = rPos.X - shot.Pos.X
-					local dz = rPos.Z - shot.Pos.Z
-					local rad = shot.Radius or 11
-					local dSq = dx * dx + dz * dz
-					if dSq < rad * rad then
-						local ratio = math.sqrt(dSq) / rad
-						if ratio < worstRatio then
-							worstRatio = ratio
-							worstShot = shot
+		local worstShot, worstRatio, worstKind = nil, math.huge, nil
+		if tracked and tracked.mechshots and next(tracked.mechshots) ~= nil then
+			for shot in pairs(tracked.mechshots) do
+				if type(shot) ~= "table" or not shot.Pos or nowC >= (shot.ExpireAt or 0) then
+					tracked.mechshots[shot] = nil
+				else
+					local dy = math.abs(rPos.Y - shot.Pos.Y)
+					if dy <= 18 then
+						local dx = rPos.X - shot.Pos.X
+						local dz = rPos.Z - shot.Pos.Z
+						local rad = shot.Radius or 12
+						local dSq = dx * dx + dz * dz
+						if dSq < rad * rad then
+							local ratio = math.sqrt(dSq) / rad
+							if ratio < worstRatio then
+								worstRatio = ratio
+								worstShot = shot
+								worstKind = "MechsquitoShot"
+							end
 						end
 					end
 				end
 			end
 		end
-		return worstShot ~= nil, worstShot
+		if worstShot then
+			return true, worstShot, worstKind
+		end
+		if type(extraAvoid) == "table" and next(extraAvoid) ~= nil then
+			for ak, ar in pairs(extraAvoid) do
+				local aPos = resolveAvoidPos(ak)
+				if aPos and math.abs(rPos.Y - aPos.Y) <= 16 then
+					local fullRad = (type(ar) == "number" and ar > 100) and 24 or (tonumber(ar) or 15)
+					local trigRad = fullRad * 0.85
+					local dx = rPos.X - aPos.X
+					local dz = rPos.Z - aPos.Z
+					local dSq = dx * dx + dz * dz
+					if dSq < trigRad * trigRad then
+						local ratio = math.sqrt(dSq) / trigRad
+						if ratio < worstRatio then
+							worstRatio = ratio
+							worstShot = { Pos = aPos, Radius = fullRad }
+							worstKind = "Hazard"
+						end
+					end
+				end
+			end
+		end
+		return worstShot ~= nil, worstShot, worstKind
 	end
 
 	function tokenSys.mergeMechshotsAvoid(baseAvoid)
@@ -15564,7 +15604,7 @@ do
 						end
 					end
 				end
-				merged[shot.Pos] = shot.Radius or 11
+				merged[shot.Pos] = shot.Radius or 12
 			end
 		end
 		return merged or baseAvoid
@@ -15576,7 +15616,8 @@ do
 		if not root or not hum or hum.Health <= 0 then
 			return false
 		end
-		local inDanger, threat = tokenSys.isInMechshotDanger(root.Position)
+		local extraAvoid = opts and opts.avoid or nil
+		local inDanger = tokenSys.isInMechshotDanger(root.Position, extraAvoid)
 		if not inDanger then
 			return false
 		end
@@ -15586,13 +15627,13 @@ do
 		local useFieldBounds = (not (opts and opts.ignorefield)) and currentField ~= nil and position ~= nil and vector ~= nil
 		local minX, maxX, minZ, maxZ
 		if useFieldBounds then
-			local hx = math.max(2, vector.X * 0.5 - 3)
-			local hz = math.max(2, vector.Z * 0.5 - 3)
+			local hx = math.max(3, vector.X * 0.5 - 4)
+			local hz = math.max(3, vector.Z * 0.5 - 4)
 			minX, maxX = position.X - hx, position.X + hx
 			minZ, maxZ = position.Z - hz, position.Z + hz
 		end
 
-		local function pickEscapePoint(rPos, primaryThreat, extraAvoid)
+		local function pickEscapePoint(rPos, primaryThreat, avoidTbl)
 			local vel = root.AssemblyLinearVelocity
 			local vx, vz = vel.X, vel.Z
 			local vLen = math.sqrt(vx * vx + vz * vz)
@@ -15608,7 +15649,8 @@ do
 
 			local bestPos, bestScore = nil, -math.huge
 			local nowC = os.clock()
-			local stepDists = { (primaryThreat.Radius or 11) + 4, (primaryThreat.Radius or 11) + 10 }
+			local baseRad = primaryThreat.Radius or 12
+			local stepDists = { baseRad + 4, baseRad + 11 }
 
 			for _, dist in ipairs(stepDists) do
 				for i = 0, 15 do
@@ -15624,33 +15666,45 @@ do
 					if stepD >= 3 then
 						local minClear = math.huge
 						local insideAny = false
-						for shot in pairs(tracked.mechshots) do
-							if type(shot) == "table" and shot.Pos and nowC < (shot.ExpireAt or 0) then
-								local sdx, sdz = cx - shot.Pos.X, cz - shot.Pos.Z
-								local clear = math.sqrt(sdx * sdx + sdz * sdz) - (shot.Radius or 11)
-								if clear < minClear then
-									minClear = clear
-								end
-								if clear < 1.5 then
-									insideAny = true
-								end
-							end
-						end
-						local avoidPenalty = 0
-						if type(extraAvoid) == "table" then
-							for ak, ar in pairs(extraAvoid) do
-								local aPos = typeof(ak) == "Vector3" and ak or (type(ak) == "table" and ak.Position) or (typeof(ak) == "Instance" and ak:IsA("BasePart") and ak.Position) or nil
-								if aPos then
-									local rad = (type(ar) == "number" and ar > 100) and 24 or (tonumber(ar) or 15)
-									local ad = math.sqrt((cx - aPos.X) ^ 2 + (cz - aPos.Z) ^ 2)
-									if ad < rad then
-										avoidPenalty += (rad - ad) * 3
+						if tracked and tracked.mechshots then
+							for shot in pairs(tracked.mechshots) do
+								if type(shot) == "table" and shot.Pos and nowC < (shot.ExpireAt or 0) then
+									local sdx, sdz = cx - shot.Pos.X, cz - shot.Pos.Z
+									local clear = math.sqrt(sdx * sdx + sdz * sdz) - (shot.Radius or 12)
+									if clear < minClear then
+										minClear = clear
+									end
+									if clear < 1.5 then
+										insideAny = true
 									end
 								end
 							end
 						end
-						local momBonus = hasVel and (((stepDx / stepD) * vx + (stepDz / stepD) * vz) * 6.0) or 0
-						local score = (insideAny and -500 or 100) + math.min(minClear, 18) * 8 - stepD * 0.45 + momBonus - avoidPenalty
+						local avoidPenalty = 0
+						if type(avoidTbl) == "table" then
+							for ak, ar in pairs(avoidTbl) do
+								local aPos = resolveAvoidPos(ak)
+								if aPos then
+									local rad = (type(ar) == "number" and ar > 100) and 24 or (tonumber(ar) or 15)
+									local ad = math.sqrt((cx - aPos.X) ^ 2 + (cz - aPos.Z) ^ 2)
+									local clear = ad - rad
+									if clear < minClear then
+										minClear = clear
+									end
+									if ad < rad then
+										insideAny = true
+										avoidPenalty += (rad - ad) * 6
+									end
+								end
+							end
+						end
+						local centerPull = 0
+						if useFieldBounds then
+							local cd = math.sqrt((cx - position.X) ^ 2 + (cz - position.Z) ^ 2)
+							centerPull = -cd * 0.14
+						end
+						local momBonus = hasVel and (((stepDx / stepD) * vx + (stepDz / stepD) * vz) * 5.0) or 0
+						local score = (insideAny and -500 or 100) + math.min(minClear, 18) * 8 - stepD * 0.4 + momBonus + centerPull - avoidPenalty
 						if score > bestScore then
 							bestScore = score
 							bestPos = Vector3.new(cx, rPos.Y, cz)
@@ -15668,19 +15722,19 @@ do
 				break
 			end
 			local rPos = root.Position
-			local stillDanger, curThreat = tokenSys.isInMechshotDanger(rPos)
+			local stillDanger, curThreat, curKind = tokenSys.isInMechshotDanger(rPos, extraAvoid)
 			if not stillDanger then
 				break
 			end
 			local nowC = os.clock()
 			if not lastGoal or (nowC - lastSent >= 0.08) then
-				local esc = pickEscapePoint(rPos, curThreat, opts and opts.avoid)
+				local esc = pickEscapePoint(rPos, curThreat, extraAvoid)
 				if esc then
 					lastGoal = esc
 					lastSent = nowC
 					hum:MoveTo(esc)
-					logger.observe("Dodge > MechsquitoShot", 0.35, esc)
-					logger.moveSource("Dodge", esc, opts and opts.avoid)
+					logger.observe("Dodge > " .. tostring(curKind or "Hazard"), 0.35, esc)
+					logger.moveSource("Dodge", esc, extraAvoid)
 				end
 			end
 			RunService.PreRender:Wait()
@@ -15693,7 +15747,7 @@ do
 		if state.stop or state.fasttween or state.break1 then
 			return true
 		end
-		if tokenSys.isInMechshotDanger(rPos) then
+		if tokenSys.isInMechshotDanger(rPos, opts and opts.avoid) then
 			return true
 		end
 		if chainedCount >= 8 or (now - chainStart) >= 0.85 then
@@ -15914,7 +15968,7 @@ do
 			local now = os.clock()
 			local rPos = root.Position
 
-			if tokenSys.isInMechshotDanger(rPos) then
+			if tokenSys.isInMechshotDanger(rPos, opts and opts.avoid) then
 				tokenSys.currentTarget = nil
 				return false, "mechshot-dodge"
 			end
@@ -52892,6 +52946,7 @@ do
 					end
 				end))
 				tokenFilter.list[lfx] = true
+				state.precise = true
 			end)
 			return okH
 		end,
@@ -52905,12 +52960,13 @@ do
 					local srvTimeObj = workspace:FindFirstChild("ServerTime")
 					local srvClock = (srvTimeObj and srvTimeObj.Value) or (workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or nil
 					local hitTime = effectData.HitTime or effectData.EndTime
-					local flightDur = (type(srvClock) == "number" and type(hitTime) == "number") and math.clamp(hitTime - srvClock, 0.25, 4.0) or 0.9
+					local rawDelta = (type(srvClock) == "number" and type(hitTime) == "number") and (hitTime - srvClock) or nil
+					local flightDur = (rawDelta and rawDelta > 0.15 and rawDelta < 3.5) and math.max(rawDelta, 0.75) or 1.0
 					local nowC = os.clock()
 					local isMega = (effectName == "MegaMechsquitoShot")
 					local shotEntry = {
 						Pos = shotPos,
-						Radius = isMega and 14 or 11,
+						Radius = isMega and 15 or 12,
 						HitAt = nowC + flightDur,
 						ExpireAt = nowC + flightDur + 0.25,
 						Mega = isMega,
@@ -62862,7 +62918,7 @@ end
 				and stats.Pollen.Value / stats.Capacity.Value * 100 >= cfg.convert.standInPreciseAt
 		end
 		
-		function tokenSys.approachMark(obj, precise, deadline)
+		function tokenSys.approachMark(obj, precise, deadline, opts)
 			local started = os.clock()
 			local best, progress, sent, goal = math.huge, started, -math.huge, nil
 			local lastSmileyCheck = started
@@ -62872,7 +62928,7 @@ end
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
-				if tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+				if tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, opts and opts.avoid) then
 					reason = "mechshot-dodge"
 					break
 				end
@@ -62892,6 +62948,10 @@ end
 					break
 				end
 				local pos = obj.Position
+				if opts and opts.avoid and isPathClear(pos, opts.avoid) then
+					reason = "mechshot-dodge"
+					break
+				end
 				d = distanceTo(pos,true)
 				if d <= 6 or (precise and obj.Touched) then reason = "reached" break end
 				if now >= deadline then reason = "timeout" break end
@@ -62962,8 +63022,8 @@ end
 
 				local objPos = object.Position
 				local rPos = root.Position
-				if not longTimeout and not cloudMode and tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(rPos) then
-					return false
+				if not longTimeout and not cloudMode and tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(rPos, opts and opts.avoid) then
+					return false, "mechshot-dodge"
 				end
 				local dx = objPos.X - rPos.X
 				local dz = objPos.Z - rPos.Z
@@ -63310,8 +63370,8 @@ end
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
-						if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
-							return false
+						if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, options and options.avoid) then
+							return false, "mechshot-dodge"
 						end
 						if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
 							return false
@@ -63420,8 +63480,9 @@ end
 			local v134 = { v = startMark }
 			while v134 and os.clock() < deadline do
 				local mark = v134.v
-				local result = tokenSys.approachMark(mark,true,deadline)
+				local result = tokenSys.approachMark(mark,true,deadline,options)
 				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
+				if result == "mechshot-dodge" then return false,"mechshot-dodge" end
 				if result ~= "reached" then return true end
 				local matchCount = 0
 				local totalCount = 0
@@ -63502,7 +63563,7 @@ end
 			return true
 		end
 
-		local function walkOnto(targetObject, trackedKey)
+		local function walkOnto(targetObject, trackedKey, opts)
 			local lastMove = 0
 			if distanceTo(targetObject.Position, true) > 4 then
 				getHumanoid():MoveTo(targetObject.Position)
@@ -63517,9 +63578,9 @@ end
 				if not RunService.Heartbeat:Wait() then
 					return
 				else
-					if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+					if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, opts and opts.avoid) then
 						logger.endAction(kind .. " / ")
-						return false
+						return false, "mechshot-dodge"
 					end
 					local tNow = os.clock()
 					if tNow - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
@@ -63816,19 +63877,19 @@ end
 						logger.setAction(string.format("Smiley %d/%d (%s)", count, tonumber(cfg.autofarm.smileyminduped) or 5, reason))
 					end
 				end
-				return walkOnto(targetObject, "dupedsmiley")
+				return walkOnto(targetObject, "dupedsmiley", options)
 			end
 
 			if targetKind == "Duped Bear" then
-				return walkOnto(targetObject, "dupedbear")
+				return walkOnto(targetObject, "dupedbear", options)
 			end
 
 			if targetKind == "Duped" then
-				return walkOnto(targetObject, "dupedtokens")
+				return walkOnto(targetObject, "dupedtokens", options)
 			end
 
 			if targetKind == "Petal" then
-				local result = tokenSys.approachMark(targetObject,false,os.clock()+3)
+				local result = tokenSys.approachMark(targetObject,false,os.clock()+3,options)
 				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
 				if result == "mechshot-dodge" then return false,"mechshot-dodge" end
 				return true
@@ -63922,7 +63983,7 @@ end
 				state.sweepTarget = nil
 				return
 			end
-			if (reason == "mechshot-dodge" or (tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position))) and tokenSys and tokenSys.dodgeMechshots then
+			if (reason == "mechshot-dodge" or (tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, options.avoid))) and tokenSys and tokenSys.dodgeMechshots then
 				tokenSys.dodgeMechshots(options)
 				state.sweepTarget = nil
 				nextMoveTime = nil
@@ -63934,7 +63995,8 @@ end
 			if not options.ignoreflower then
 				local nowC = os.clock()
 				if state.sweepTarget and state.sweepField == currentFieldName and nextMoveTime and nowC < nextMoveTime then
-					if distanceTo(state.sweepTarget, true) <= 6 then
+					if distanceTo(state.sweepTarget, true) <= 6 or (options.avoid and isPathClear(state.sweepTarget, options.avoid, true, options.rbc)) then
+						state.sweepTarget = nil
 						nextMoveTime = nil
 					else
 						return
@@ -75334,40 +75396,40 @@ do
 									input:handleShiftLock(true)
 								end
 
+								for k in pairs(tracked.cogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 20
+									end
+								end
+
+								for k in pairs(tracked.goldcogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 20
+									end
+								end
+
+								for k in pairs(tracked.cogturrets) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										farmOptions[Body.Position] = 15
+									end
+								end
+
 								local lfeGroups = v131.GetTrackedFlying()
-								if not lfeGroups then
-									for k in pairs(tracked.cogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-
-									for k in pairs(tracked.goldcogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-
-									for k in pairs(tracked.cogturrets) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											farmOptions[Body.Position] = 20
-										end
-									end
-								else
+								if lfeGroups then
 									for k, entitySet in pairs(lfeGroups) do
 										if not (k == "Bee" or k == "Mechsquito") and type(entitySet) == "table" then
 											for k2 in pairs(entitySet) do
-												if k2.Alive then
+												if k2.Alive and k2.Pos then
 													local field = getFieldAt(k2.Pos)
 
 													if not (not field or field.Name ~= cogField.Name) then
-														farmOptions[k2.Pos] = 15
+														farmOptions[k2.Pos] = 18
 
 														if not mob then
 															mob = k2.Pos
@@ -76364,51 +76426,51 @@ do
 								local avoidMap = {}
 								local position2 = nil
 
+								for k in pairs(tracked.cogturrets) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 15
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
+								for k in pairs(tracked.goldcogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 20
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
+								for k in pairs(tracked.cogs) do
+									local Body = k:FindFirstChild("Body")
+
+									if Body then
+										local field = getFieldAt(Body.Position)
+
+										if not (not field or field.Name ~= v140.Field) then
+											avoidMap[Body.Position] = 20
+											position2 = position2 or Body.Position
+										end
+									end
+								end
+
 								local lfeGroups2 = rbc.GetTrackedFlying()
-								if not lfeGroups2 then
-									for k in pairs(tracked.cogturrets) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 15
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-
-									for k in pairs(tracked.goldcogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 20
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-
-									for k in pairs(tracked.cogs) do
-										local Body = k:FindFirstChild("Body")
-
-										if Body then
-											local field = getFieldAt(Body.Position)
-
-											if not (not field or field.Name ~= v140.Field) then
-												avoidMap[Body.Position] = 20
-												position2 = position2 or Body.Position
-											end
-										end
-									end
-								else
+								if lfeGroups2 then
 									for k, entityGroup in pairs(lfeGroups2) do
 										if not (k == "Bee" or k == "Mechsquito") and type(entityGroup) == "table" then
 											for k2 in pairs(entityGroup) do
-												if k2.Alive then
+												if k2.Alive and k2.Pos then
 													local field = getFieldAt(k2.Pos)
 
 													if not (not field or field.Name ~= v140.Field) then
@@ -76431,7 +76493,11 @@ do
 
 								if logger.damage and logger.damage.on then logger.damage.route(avoidMap,position2~=nil) end
 								if not position2 then
-									farmStep({ rbc = true })
+									if next(avoidMap) ~= nil then
+										farmStep({ rbc = true, avoid = avoidMap, skipoverlap = true })
+									else
+										farmStep({ rbc = true })
+									end
 								else
 									farmStep({
 										rbc = true,

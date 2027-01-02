@@ -5037,7 +5037,7 @@
 				and stats.Pollen.Value / stats.Capacity.Value * 100 >= cfg.convert.standInPreciseAt
 		end
 		
-		function tokenSys.approachMark(obj, precise, deadline)
+		function tokenSys.approachMark(obj, precise, deadline, opts)
 			local started = os.clock()
 			local best, progress, sent, goal = math.huge, started, -math.huge, nil
 			local lastSmileyCheck = started
@@ -5047,7 +5047,7 @@
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
-				if tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+				if tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, opts and opts.avoid) then
 					reason = "mechshot-dodge"
 					break
 				end
@@ -5067,6 +5067,10 @@
 					break
 				end
 				local pos = obj.Position
+				if opts and opts.avoid and isPathClear(pos, opts.avoid) then
+					reason = "mechshot-dodge"
+					break
+				end
 				d = distanceTo(pos,true)
 				if d <= 6 or (precise and obj.Touched) then reason = "reached" break end
 				if now >= deadline then reason = "timeout" break end
@@ -5137,8 +5141,8 @@
 
 				local objPos = object.Position
 				local rPos = root.Position
-				if not longTimeout and not cloudMode and tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(rPos) then
-					return false
+				if not longTimeout and not cloudMode and tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(rPos, opts and opts.avoid) then
+					return false, "mechshot-dodge"
 				end
 				local dx = objPos.X - rPos.X
 				local dz = objPos.Z - rPos.Z
@@ -5485,8 +5489,8 @@
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
-						if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
-							return false
+						if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, options and options.avoid) then
+							return false, "mechshot-dodge"
 						end
 						if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
 							return false
@@ -5595,8 +5599,9 @@
 			local v134 = { v = startMark }
 			while v134 and os.clock() < deadline do
 				local mark = v134.v
-				local result = tokenSys.approachMark(mark,true,deadline)
+				local result = tokenSys.approachMark(mark,true,deadline,options)
 				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
+				if result == "mechshot-dodge" then return false,"mechshot-dodge" end
 				if result ~= "reached" then return true end
 				local matchCount = 0
 				local totalCount = 0
@@ -5677,7 +5682,7 @@
 			return true
 		end
 
-		local function walkOnto(targetObject, trackedKey)
+		local function walkOnto(targetObject, trackedKey, opts)
 			local lastMove = 0
 			if distanceTo(targetObject.Position, true) > 4 then
 				getHumanoid():MoveTo(targetObject.Position)
@@ -5692,9 +5697,9 @@
 				if not RunService.Heartbeat:Wait() then
 					return
 				else
-					if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+					if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, opts and opts.avoid) then
 						logger.endAction(kind .. " / ")
-						return false
+						return false, "mechshot-dodge"
 					end
 					local tNow = os.clock()
 					if tNow - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
@@ -5811,19 +5816,19 @@
 						logger.setAction(string.format("Smiley %d/%d (%s)", count, tonumber(cfg.autofarm.smileyminduped) or 5, reason))
 					end
 				end
-				return walkOnto(targetObject, "dupedsmiley")
+				return walkOnto(targetObject, "dupedsmiley", options)
 			end
 
 			if targetKind == "Duped Bear" then
-				return walkOnto(targetObject, "dupedbear")
+				return walkOnto(targetObject, "dupedbear", options)
 			end
 
 			if targetKind == "Duped" then
-				return walkOnto(targetObject, "dupedtokens")
+				return walkOnto(targetObject, "dupedtokens", options)
 			end
 
 			if targetKind == "Petal" then
-				local result = tokenSys.approachMark(targetObject,false,os.clock()+3)
+				local result = tokenSys.approachMark(targetObject,false,os.clock()+3,options)
 				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
 				if result == "mechshot-dodge" then return false,"mechshot-dodge" end
 				return true
@@ -5917,7 +5922,7 @@
 				state.sweepTarget = nil
 				return
 			end
-			if (reason == "mechshot-dodge" or (tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position))) and tokenSys and tokenSys.dodgeMechshots then
+			if (reason == "mechshot-dodge" or (tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position, options.avoid))) and tokenSys and tokenSys.dodgeMechshots then
 				tokenSys.dodgeMechshots(options)
 				state.sweepTarget = nil
 				nextMoveTime = nil
@@ -5929,7 +5934,8 @@
 			if not options.ignoreflower then
 				local nowC = os.clock()
 				if state.sweepTarget and state.sweepField == currentFieldName and nextMoveTime and nowC < nextMoveTime then
-					if distanceTo(state.sweepTarget, true) <= 6 then
+					if distanceTo(state.sweepTarget, true) <= 6 or (options.avoid and isPathClear(state.sweepTarget, options.avoid, true, options.rbc)) then
+						state.sweepTarget = nil
 						nextMoveTime = nil
 					else
 						return

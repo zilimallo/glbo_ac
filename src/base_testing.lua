@@ -6029,17 +6029,14 @@ do
 	randomFieldPosition = function(constraints, widen, v71, diagnostic)
 		local x = vector.X
 		local z = vector.Z
+		local halfX = widen and (x / 2 + 10) or math.max(4, x / 2 - 4)
+		local halfZ = widen and (z / 2 + 10) or math.max(4, z / 2 - 4)
 
 		if not constraints.avoid and not constraints.range then
 			local y = position.Y
 			local z2 = position.Z
 			if diagnostic then diagnostic.tried=1 end
-			return Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
-		end
-
-		if widen then
-			x += 20
-			z += 20
+			return Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 		end
 
 		local attempts = 0
@@ -6058,7 +6055,7 @@ do
 							else
 								local y = position.Y
 								local z2 = position.Z
-								vector3 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+								vector3 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 								attempts2 += 1
 								if diagnostic then diagnostic.tried+=1 diagnostic.fallback+=1 end
 								if not isPathClear(vector3, constraints.avoid, true, true, nil, diagnostic) then
@@ -6079,7 +6076,7 @@ do
 						else
 							local y = position.Y
 							local z2 = position.Z
-							vector4 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+							vector4 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 							attempts2 += 1
 							if diagnostic then diagnostic.tried+=1 diagnostic.fallback+=1 end
 							if not isPathClear(vector4, constraints.avoid, true, constraints.rbc, nil, diagnostic) then
@@ -6096,7 +6093,7 @@ do
 			else
 				local y = position.Y
 				local z2 = position.Z
-				vector5 = Vector3.new(position.X + math.random(-x / 2, x / 2), y, z2 + math.random(-z / 2, z / 2))
+				vector5 = Vector3.new(position.X + math.random(-halfX, halfX), y, z2 + math.random(-halfZ, halfZ))
 				attempts += 1
 				if diagnostic then diagnostic.tried+=1 end
 
@@ -9130,6 +9127,7 @@ do
 					end
 				end))
 				tokenFilter.list[lfx] = true
+				state.precise = true
 			end)
 			return okH
 		end,
@@ -9143,12 +9141,13 @@ do
 					local srvTimeObj = workspace:FindFirstChild("ServerTime")
 					local srvClock = (srvTimeObj and srvTimeObj.Value) or (workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or nil
 					local hitTime = effectData.HitTime or effectData.EndTime
-					local flightDur = (type(srvClock) == "number" and type(hitTime) == "number") and math.clamp(hitTime - srvClock, 0.25, 4.0) or 0.9
+					local rawDelta = (type(srvClock) == "number" and type(hitTime) == "number") and (hitTime - srvClock) or nil
+					local flightDur = (rawDelta and rawDelta > 0.15 and rawDelta < 3.5) and math.max(rawDelta, 0.75) or 1.0
 					local nowC = os.clock()
 					local isMega = (effectName == "MegaMechsquitoShot")
 					local shotEntry = {
 						Pos = shotPos,
-						Radius = isMega and 14 or 11,
+						Radius = isMega and 15 or 12,
 						HitAt = nowC + flightDur,
 						ExpireAt = nowC + flightDur + 0.25,
 						Mega = isMega,
