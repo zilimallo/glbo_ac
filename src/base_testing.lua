@@ -308,6 +308,10 @@ local cfg = {
 		required = false,
 		wanted = 1,
 		min = 1,
+		priority = "Glitter First",
+		priorityfield1 = "None",
+		priorityfield2 = "None",
+		priorityfield3 = "None",
 	},
 	convert = {
 		convertHoney = true,
@@ -6951,7 +6955,14 @@ do
 		if not (not enable or connections:Get("alert")) then
 			connections:Add("alert", localPlayer.PlayerGui.ScreenGui.Alerts.ChildAdded:Connect(function(child)
 				RunService.Heartbeat:Wait()
-				local text = child.Text
+				if not child or not child.Parent or not (child:IsA("TextLabel") or child:IsA("TextButton")) then
+					return
+				end
+				local waitStart = os.clock()
+				while child.Parent and (child.Text == nil or child.Text == "") and (os.clock() - waitStart < 0.5) do
+					RunService.Heartbeat:Wait()
+				end
+				local text = child.Text or ""
 
 				if not (not state.disconnect and cfg.webhook.enabled) or not cfg.webhook.stickers or cfg.webhook.url == "" or not string.find(text, "Sticker") or not (not string.find(text, "Sticker Sprout") and not string.find(text, "Sticker Stacker") and not string.find(text, "Ticket (from Hidden Sticker)") and not string.find(text, "Badge") and not string.find(text, "Oh!") and not string.find(text, "🖨️")) then
 					if not cfg.beesmas.gummybeacon or not string.find(text, "Sights set on") then
@@ -8262,6 +8273,64 @@ do
 		end
 	end
 
+	local function getBoosterFieldRank(fieldName)
+		if not fieldName then
+			return 0
+		end
+		if cfg.boosters.priorityfield1 and cfg.boosters.priorityfield1 ~= "None" and cfg.boosters.priorityfield1 == fieldName then
+			return 3
+		elseif cfg.boosters.priorityfield2 and cfg.boosters.priorityfield2 ~= "None" and cfg.boosters.priorityfield2 == fieldName then
+			return 2
+		elseif cfg.boosters.priorityfield3 and cfg.boosters.priorityfield3 ~= "None" and cfg.boosters.priorityfield3 == fieldName then
+			return 1
+		end
+		return 0
+	end
+
+	local function getDefaultFieldTier(fieldName)
+		if cfg.autofarm and cfg.autofarm.field1 == fieldName then
+			return 4
+		elseif fieldName == "Pepper Patch" or fieldName == "Coconut Field" or fieldName == "Pine Tree Forest" then
+			return 3
+		elseif fieldName == "Rose Field" then
+			return 2
+		elseif fieldName == "Strawberry Field" then
+			return 1
+		end
+		return 0
+	end
+
+	local function compareBoostEntries(entryA, entryB)
+		local rankA = (not entryA.wind) and getBoosterFieldRank(entryA.field) or 0
+		local rankB = (not entryB.wind) and getBoosterFieldRank(entryB.field) or 0
+		if rankA ~= rankB then
+			return rankA > rankB
+		end
+
+		local amountA = entryA.amount + (entryA.wind and 0 or 10)
+		local amountB = entryB.amount + (entryB.wind and 0 or 10)
+		if amountA ~= amountB then
+			return amountA > amountB
+		end
+
+		local tieA = getDefaultFieldTier(entryA.field)
+		local tieB = getDefaultFieldTier(entryB.field)
+		if tieA ~= tieB then
+			return tieA > tieB
+		end
+
+		return tostring(entryA.field or "") < tostring(entryB.field or "")
+	end
+
+	local function getPreferredBoosterFallbackField()
+		for _, prioField in ipairs({ cfg.boosters.priorityfield1, cfg.boosters.priorityfield2, cfg.boosters.priorityfield3 }) do
+			if prioField and prioField ~= "None" and availableFields[prioField] and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[prioField]) and (prioField ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
+				return prioField
+			end
+		end
+		return cfg.autofarm.field1
+	end
+
 	local function getBoostedFields()
 		if buffs.refreshFields then
 			buffs.refreshFields()
@@ -8270,52 +8339,14 @@ do
 
 		for k, field in pairs(buffs.Fields) do
 			if (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[k]) and (k ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
-				local insert = table.insert
-				local v120 = boostedList
 				local fieldEntry = { field = k, percent = field.Percent.Size.Y.Scale }
-				local tonumber_ = tonumber
 				local amountText = string.gsub(field.Text.Text, "x", "")
-				fieldEntry.amount = tonumber_(amountText) or 1
-				insert(v120, fieldEntry)
+				fieldEntry.amount = tonumber(amountText) or 1
+				table.insert(boostedList, fieldEntry)
 			end
 		end
 
-		table.sort(boostedList, function(entryA, entryB)
-			local amount = entryA.amount
-			local amount2 = entryB.amount
-
-			if not entryA.wind then
-				amount += 10
-			end
-
-			if not entryB.wind then
-				amount2 += 10
-			end
-
-			if amount == amount2 then
-				if entryA.field == "Strawberry Field" or entryA.field == "Coconut Field" or entryA.field == "Pine Tree Forest" then
-					amount += 3
-				elseif entryA.field ~= "Pepper Patch" then
-					if entryA.field == "Rose Field" then
-						amount += 1
-					end
-				else
-					amount += 2
-				end
-
-				if entryB.field == "Strawberry Field" or entryB.field == "Coconut Field" or entryB.field == "Pine Tree Forest" then
-					amount2 += 3
-				elseif entryB.field ~= "Pepper Patch" then
-					if entryB.field == "Rose Field" then
-						amount2 += 1
-					end
-				else
-					amount2 += 2
-				end
-			end
-
-			return amount > amount2
-		end)
+		table.sort(boostedList, compareBoostEntries)
 
 		local topField = boostedList[1]
 		local wanted = cfg.boosters.wanted
@@ -8374,10 +8405,12 @@ do
 				end
 
 				if cfg.boosters.enabled2 then
+					if buffs.refreshFields then
+						buffs.refreshFields()
+					end
 					for k, field in pairs(buffs.Fields) do
-						local tonumber_ = tonumber
 						local amountText = string.gsub(field.Text.Text, "x", "")
-						local boostAmount = tonumber_(amountText) or 1
+						local boostAmount = tonumber(amountText) or 1
 
 						if cfg.boosters.min <= boostAmount and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[k]) and (k ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
 							table.insert(candidates, { field = k, amount = boostAmount })
@@ -8385,42 +8418,7 @@ do
 					end
 				end
 
-				table.sort(candidates, function(entryA, entryB)
-					local amount = entryA.amount
-					local amount2 = entryB.amount
-
-					if not entryA.wind then
-						amount += 10
-					end
-
-					if not entryB.wind then
-						amount2 += 10
-					end
-
-					if amount == amount2 then
-						if entryA.field == "Pepper Patch" or entryA.field == "Coconut Field" or entryA.field == "Pine Tree Forest" then
-							amount += 3
-						elseif entryA.field ~= "Rose Field" then
-							if entryA.field == "Strawberry Field" then
-								amount += 1
-							end
-						else
-							amount += 2
-						end
-
-						if entryB.field == "Pepper Patch" or entryB.field == "Coconut Field" or entryB.field == "Pine Tree Forest" then
-							amount2 += 3
-						elseif entryB.field ~= "Rose Field" then
-							if entryB.field == "Strawberry Field" then
-								amount2 += 1
-							end
-						else
-							amount2 += 2
-						end
-					end
-
-					return amount > amount2
-				end)
+				table.sort(candidates, compareBoostEntries)
 
 				local bestCandidate = candidates[1]
 
@@ -8452,14 +8450,14 @@ do
 					local nowTime = os.time()
 					local glitter2 = cache.Materials.glitter
 					local usedice = cache.Materials.usedice
-					local loaded = cache.Materials.loaded
 					local dice1field = cache.Materials.dice1field
 					local dice2field = cache.Materials.dice2field
-					local field = topBoostField and topBoostField.field or cfg.autofarm.field1
+					local field = topBoostField and topBoostField.field or getPreferredBoosterFallbackField()
+					local loadedField = field
 
-					if cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 then
-						if nowTime - (glitter2.time or 0) < 900 then
-							field = glitter2.field
+					if cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 and getBoosterFieldRank(topBoostField.field) == 0 then
+						if (nowTime - (glitter2.time or 0) < 900) and glitter2.field and buffs.Fields[glitter2.field] and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[glitter2.field]) then
+							loadedField = glitter2.field
 						end
 					end
 
@@ -8490,31 +8488,30 @@ do
 
 					local canUseAction = not usedice or (nowTime - usedice > 2)
 					local canGlitterCooldown = not glitter2 or glitter2.field ~= field or (nowTime - (glitter2.time or 0) > 905)
-					local canGlitterAfterLoaded = not loadedDice or not topBoostField or not loaded or (nowTime - loaded > 120)
 
-					local function isDiceBlockedOnField(timeout1, timeout2)
+					local function isDiceBlockedOnField(targetField, timeout1, timeout2)
 						if not topBoostField then
 							return false
 						end
-						if dice1field and (nowTime - (dice1field.time or 0) <= timeout1) and dice1field.field == field then
+						if dice1field and (nowTime - (dice1field.time or 0) <= timeout1) and dice1field.field == targetField then
 							return true
 						end
-						if dice2field and (nowTime - (dice2field.time or 0) <= (timeout2 or timeout1)) and (dice2field.field1 == field or dice2field.field2 == field) then
+						if dice2field and (nowTime - (dice2field.time or 0) <= (timeout2 or timeout1)) and (dice2field.field1 == targetField or dice2field.field2 == targetField) then
 							return true
 						end
 						return false
 					end
 
 					local function canUseFieldDice(timeout1)
-						return fieldDice and canUseAction and not isDiceBlockedOnField(timeout1, timeout1) and hasStock("Field Dice")
+						return fieldDice and canUseAction and not isDiceBlockedOnField(field, timeout1, timeout1) and hasStock("Field Dice")
 					end
 
 					local function canUseLoadedDice(timeout1)
-						return loadedDice and canUseAction and not isDiceBlockedOnField(timeout1, 720) and hasStock("Loaded Dice")
+						return loadedDice and canUseAction and not isDiceBlockedOnField(loadedField, timeout1, 720) and hasStock("Loaded Dice")
 					end
 
-					local function canUseGlitter(checkLoadedDelay)
-						return glitter and canUseAction and canGlitterCooldown and (not checkLoadedDelay or canGlitterAfterLoaded) and hasStock("Glitter")
+					local function canUseGlitter()
+						return glitter and canUseAction and canGlitterCooldown and hasStock("Glitter")
 					end
 
 					local chosenBooster = nil
@@ -8526,7 +8523,7 @@ do
 								chosenBooster = "Field Dice"
 							end
 						elseif pct <= 0.1 then
-							if canUseGlitter(false) then
+							if canUseGlitter() then
 								chosenBooster = "Glitter"
 							elseif canUseFieldDice(600) then
 								chosenBooster = "Field Dice"
@@ -8534,19 +8531,42 @@ do
 						end
 					elseif remainingBoost > 0 and (not cfg.boosters.required or remainingBoost < cfg.boosters.wanted) then
 						local diceTimeout = (topBoostField and topBoostField.percent < 0.3) and 600 or 720
+						local preferFieldDice = (cfg.boosters.priority == "Field Dice First")
 						if loadedDice and (remainingBoost > 2 or (not fieldDice and not glitter)) and canUseLoadedDice(780) then
 							chosenBooster = "Loaded Dice"
-						elseif canUseFieldDice(diceTimeout) then
-							chosenBooster = "Field Dice"
-						elseif canUseGlitter(true) then
-							chosenBooster = "Glitter"
+						elseif preferFieldDice then
+							if canUseFieldDice(diceTimeout) then
+								chosenBooster = "Field Dice"
+							elseif canUseGlitter() then
+								chosenBooster = "Glitter"
+							end
+						else
+							if canUseGlitter() then
+								chosenBooster = "Glitter"
+							elseif canUseFieldDice(diceTimeout) then
+								chosenBooster = "Field Dice"
+							end
 						end
 					end
 
 					if chosenBooster then
-						if (chosenBooster == "Glitter" or chosenBooster == "Loaded Dice") and field then
-							setField(field)
+						local useField = (chosenBooster == "Loaded Dice") and loadedField or field
+						if (chosenBooster == "Glitter" or chosenBooster == "Loaded Dice") and useField then
+							setField(useField)
 							goToField()
+						end
+
+						local prevAmounts, prevPercents = nil, nil
+						if chosenBooster == "Field Dice" or chosenBooster == "Loaded Dice" then
+							if buffs.refreshFields then
+								buffs.refreshFields()
+							end
+							prevAmounts, prevPercents = {}, {}
+							for fName, fObj in pairs(buffs.Fields) do
+								local txt = fObj and fObj.Text and fObj.Text.Text
+								prevAmounts[fName] = txt and tonumber((string.gsub(tostring(txt), "x", ""))) or 1
+								prevPercents[fName] = (fObj and fObj.Percent and fObj.Percent.Size and fObj.Percent.Size.Y.Scale) or 0
+							end
 						end
 
 						logger.log("Using item:", chosenBooster)
@@ -8555,29 +8575,77 @@ do
 							if chosenBooster == "Field Dice" then
 								cache.Materials.usedice = os.time()
 								saveConfig(true)
-								task.wait(0.35)
+								task.wait(0.5)
 							elseif chosenBooster == "Loaded Dice" then
 								cache.Materials.usedice = os.time()
 								cache.Materials.loaded = os.time()
 								saveConfig(true)
 								task.wait(1)
 							elseif chosenBooster == "Glitter" or remainingBoost < 1 then
-								cache.Materials.glitter = { field = field, time = os.time() }
+								cache.Materials.glitter = { field = useField, time = os.time() }
 								saveConfig(true)
 								task.wait(1)
+							end
+
+							if prevAmounts then
+								if buffs.refreshFields then
+									buffs.refreshFields()
+								end
+								local nowAfter = os.time()
+								local boostedNow = {}
+								for fName, fObj in pairs(buffs.Fields) do
+									local txt = fObj and fObj.Text and fObj.Text.Text
+									local amt = txt and tonumber((string.gsub(tostring(txt), "x", ""))) or 1
+									local pct = (fObj and fObj.Percent and fObj.Percent.Size and fObj.Percent.Size.Y.Scale) or 0
+									if amt > (prevAmounts[fName] or 0) or (prevPercents[fName] and pct > prevPercents[fName] + 0.15) then
+										table.insert(boostedNow, fName)
+									end
+								end
+								if #boostedNow > 0 then
+									local d1 = cache.Materials.dice1field
+									local d2 = cache.Materials.dice2field
+									local function isTrackedFresh(fn)
+										if d1 and (nowAfter - (d1.time or 0) < 5) and d1.field == fn then
+											return true
+										end
+										if d2 and (nowAfter - (d2.time or 0) < 5) and (d2.field1 == fn or d2.field2 == fn) then
+											return true
+										end
+										return false
+									end
+									local updatedDiceCache = false
+									for _, fn in ipairs(boostedNow) do
+										if not isTrackedFresh(fn) then
+											if not d1 or (nowAfter - (d1.time or 0) >= 5) then
+												cache.Materials.dice1field = { field = fn, time = nowAfter }
+												d1 = cache.Materials.dice1field
+												if cache.Materials.dice2field and (nowAfter - (cache.Materials.dice2field.time or 0) >= 5) then
+													cache.Materials.dice2field = nil
+													d2 = nil
+												end
+												updatedDiceCache = true
+											elseif not d2 or (nowAfter - (d2.time or 0) >= 5) then
+												cache.Materials.dice2field = { field1 = fn, time = nowAfter }
+												d2 = cache.Materials.dice2field
+												updatedDiceCache = true
+											elseif not d2.field2 and d2.field1 ~= fn then
+												d2.field2 = fn
+												updatedDiceCache = true
+											end
+										end
+									end
+									if updatedDiceCache then
+										saveConfig(true)
+									end
+								end
 							end
 						end
 					end
 				end
 			end
 		else
-			for k, field in pairs(buffs.Fields) do
-				local tonumber_ = tonumber
-				local amountText = string.gsub(field.Text.Text, "x", "")
-				if cfg.boosters.wanted <= (tonumber_(amountText) or 1) and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[k]) and (k ~= "Coconut Field" or mobCooldown(monsterSpawners.CoconutCrab)) then
-					return true
-				end
-			end
+			local topField, remBoost = getBoostedFields()
+			return topField ~= nil and remBoost <= 0
 		end
 	end
 
@@ -16362,6 +16430,9 @@ which bees and get all 3 targets if
 
 				Boosters.AddSwitch("Require Field Booster", nil, "boosters", "required", { Tooltip = "Requires a field booster before using\nany other boosters" })
 				Boosters.AddDropdown("Allowed Fields", availableFields, true, nil, "boosters", "fieldsblacklist", { Field = true, Multiple = true, Blacklist = true })
+				Boosters.AddDropdown("Priority Field 1", availableFields, true, nil, "boosters", "priorityfield1", { Field = true, Start = "None" })
+				Boosters.AddDropdown("Priority Field 2", availableFields, true, nil, "boosters", "priorityfield2", { Field = true, Start = "None" })
+				Boosters.AddDropdown("Priority Field 3", availableFields, true, nil, "boosters", "priorityfield3", { Field = true, Start = "None" })
 
 				controls.Boosters = Boosters.AddDropdown("Allowed Boosters", {
 					"Field Booster",
@@ -16371,6 +16442,11 @@ which bees and get all 3 targets if
 					"Field Dice",
 					"Glitter",
 				}, nil, nil, "boosters", "allowed", { Multiple = true, Icon = "Auto" })
+
+				Boosters.AddDropdown("Booster Priority", {
+					"Glitter First",
+					"Field Dice First",
+				}, nil, nil, "boosters", "priority")
 
 				Boosters.AddSlider("Minimum Field Boost To Farm", nil, 1, 4, "boosters", "min", { Left = true })
 				Boosters.AddSlider("Wanted Field Boost", nil, 1, 4, "boosters", "wanted", { Left = true })
