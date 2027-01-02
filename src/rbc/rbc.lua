@@ -88,6 +88,43 @@
 		whitepollen = { "White Pollen", "White Flowers" },
 		frame = localPlayer.PlayerGui.ScreenGui.RoboBearPrompt,
 		challenge = localPlayer.PlayerGui.ScreenGui.ChallengeInfo.RBChallengeInfo,
+		IsChallengeActive = function(self)
+			local ch = self.challenge
+			if not ch or not ch.Visible then
+				return false
+			end
+			local chParent = ch.Parent
+			if chParent and chParent:IsA("GuiObject") and not chParent.Visible then
+				return false
+			end
+			local parentGui = ch:FindFirstAncestorOfClass("ScreenGui")
+			local screenW = (parentGui and parentGui.AbsoluteSize.X > 0) and parentGui.AbsoluteSize.X or (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 0)
+			if screenW > 0 then
+				local absW = ch.AbsoluteSize.X
+				if absW <= 0 then
+					return false
+				end
+				local absX = ch.AbsolutePosition.X
+				return (absX + absW * 0.5) < screenW and (absX + absW) > 0
+			end
+			return ch.Position.X.Scale < 0.98
+		end,
+		GetTrackedFlying = function()
+			if not cfg.rbc.trackmobs or not getupvalue then
+				return nil
+			end
+			local okLfe, groups = pcall(function()
+				local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+				if lfeMod and type(lfeMod.Destroy) == "function" then
+					return getupvalue(lfeMod.Destroy, 3)
+				end
+				return nil
+			end)
+			if okLfe and type(groups) == "table" then
+				return groups
+			end
+			return nil
+		end,
 		HandleCogmowers = function(v131, allowNormalCogs)
 			local goldcogs = nil
 			local cogField = nil
@@ -161,7 +198,8 @@
 									input:handleShiftLock(true)
 								end
 
-								if not cfg.rbc.trackmobs then
+								local lfeGroups = v131.GetTrackedFlying()
+								if not lfeGroups then
 									for k in pairs(tracked.cogs) do
 										local Body = k:FindFirstChild("Body")
 
@@ -186,9 +224,8 @@
 										end
 									end
 								else
-									local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
-									for k, entitySet in pairs(getupvalue(lfeMod.Destroy, 3)) do
-										if not (k == "Bee" or k == "Mechsquito") then
+									for k, entitySet in pairs(lfeGroups) do
+										if not (k == "Bee" or k == "Mechsquito") and type(entitySet) == "table" then
 											for k2 in pairs(entitySet) do
 												if k2.Alive then
 													local field = getFieldAt(k2.Pos)
@@ -752,7 +789,7 @@
 			local now = os.clock()
 
 			if not visible then
-				while (not rbc.challenge.Visible or rbc.challenge.Position.X.Scale > 0.9) and os.clock() - now < 2 do
+				while not rbc:IsChallengeActive() and os.clock() - now < 2 do
 					RunService.Heartbeat:Wait()
 				end
 			elseif v132 > 4 then
@@ -761,10 +798,10 @@
 				end
 			end
 
-			if not (not cfg.rbc.enabled and not (not visible and not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9)))) then
+			if cfg.rbc.enabled or (not visible and rbc:IsChallengeActive()) then
 				rbcAmuletCheck()
 			end
-		elseif not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9)) then
+		elseif rbc:IsChallengeActive() then
 			if not rbc.disableusedrives and not (not cfg.rbc.usedrives.Blue and not cfg.rbc.usedrives.Red and not cfg.rbc.usedrives.White and not cfg.rbc.usedrives.Glitched) then
 				local exitTo = nil
 
@@ -778,7 +815,7 @@
 				if exitTo == 1 then
 					local now = os.clock()
 
-					while not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 300)) do
+					while rbc:IsChallengeActive() and os.clock() - now < 300 do
 						if RunService.Heartbeat:Wait() then
 							local hasSpareDrive = nil
 
@@ -829,7 +866,7 @@
 					local now = os.clock()
 					gameApi:Event("RoboBearRoundEnd", true)
 
-					while not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 2)) do
+					while rbc:IsChallengeActive() and os.clock() - now < 2 do
 						RunService.Heartbeat:Wait()
 					end
 
@@ -909,7 +946,7 @@
 			local exitTo2 = nil
 
 			while true do
-				if not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 300) then
+				if not rbc:IsChallengeActive() or not (os.clock() - now < 300) then
 					exitTo2 = 1
 					break
 				else
@@ -1191,7 +1228,8 @@
 								local avoidMap = {}
 								local position2 = nil
 
-								if not cfg.rbc.trackmobs then
+								local lfeGroups2 = rbc.GetTrackedFlying()
+								if not lfeGroups2 then
 									for k in pairs(tracked.cogturrets) do
 										local Body = k:FindFirstChild("Body")
 
@@ -1231,9 +1269,8 @@
 										end
 									end
 								else
-									local lfeMod2 = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
-									for k, entityGroup in pairs(getupvalue(lfeMod2.Destroy, 3)) do
-										if not (k == "Bee" or k == "Mechsquito") then
+									for k, entityGroup in pairs(lfeGroups2) do
+										if not (k == "Bee" or k == "Mechsquito") and type(entityGroup) == "table" then
 											for k2 in pairs(entityGroup) do
 												if k2.Alive then
 													local field = getFieldAt(k2.Pos)
@@ -1454,8 +1491,12 @@
 			end
 
 			if not string.find(dialog.TextBox.Text, "BEEP") and not string.find(dialog.TextBox.Text, "Welcome User") then
-				controls["Auto RBC"].Set(false)
 				skipDialog(dialog, true)
+				if rbc:IsChallengeActive() then
+					return
+				end
+				logger.warn(string.format("RBC: Auto RBC disabled (Robo Bear dialog: '%s')", tostring(dialog.TextBox.Text or "")))
+				controls["Auto RBC"].Set(false)
 				rbc.DefaultMask()
 			else
 				local optionFrame2 = dialog.OptionFrame

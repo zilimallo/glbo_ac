@@ -50,6 +50,49 @@
 				and not string.find(lpTxt, "cooldown", 1, true)
 		end
 
+		local function summarizeRuneSkipReason(txt)
+			local raw = tostring(txt or "")
+			local lp = string.lower(raw)
+			if lp == "" then
+				return "Silent", "Silent"
+			end
+			if string.find(lp, "change", 1, true) then
+				return "Change shape", "Change shape"
+			end
+			if string.find(lp, "silent", 1, true) or string.find(lp, "combo", 1, true) or string.find(lp, "harmon", 1, true) then
+				return "Thiếu Hive Combo", "Combo"
+			end
+			if string.find(lp, "shard", 1, true) then
+				return "Thiếu Rune Shard", "Shard"
+			end
+			if string.find(lp, "robo bear", 1, true) then
+				return "Đang chạy RBC", "RBC"
+			end
+			local mins, secs = string.match(raw, "(%d+):(%d+)")
+			if mins and secs then
+				return string.format("Cooldown %s:%s", mins, secs), "Cooldown"
+			end
+			if string.find(lp, "cooldown", 1, true) then
+				return "Cooldown", "Cooldown"
+			end
+			local compact = string.gsub(raw, "%s+", " ")
+			if #compact > 36 then
+				compact = string.sub(compact, 1, 33) .. "..."
+			end
+			return compact, compact
+		end
+
+		local function logRuneSkipOnce(runeKey, fieldName, rawTxt)
+			b26.lastRuneSkipReason = b26.lastRuneSkipReason or {}
+			local reason, dedupeKey = summarizeRuneSkipReason(rawTxt)
+			if b26.lastRuneSkipReason[runeKey] == dedupeKey then
+				return
+			end
+			b26.lastRuneSkipReason[runeKey] = dedupeKey
+			local shortField = string.gsub(tostring(fieldName or "?"), " Field$", "")
+			logger.log(string.format("Rune: Skip %s (%s)", shortField, reason))
+		end
+
 		b26.tryActivateRune = function()
 			if not cfg.toys.autoactivaterune or state.stop or b26.getActiveAnomaly(true) then
 				return
@@ -77,6 +120,9 @@
 							local rTxt, rCol, rDis, lrMod = readRunePromptRemote(child)
 							if rTxt ~= nil and rTxt ~= "" then
 								if isRunePromptActivatable(rTxt, rCol, rDis) then
+									if b26.lastRuneSkipReason then
+										b26.lastRuneSkipReason[runeKey] = nil
+									end
 									candidate = { child = child, info = info, key = runeKey, remoteText = rTxt, lrMod = lrMod }
 									break
 								else
@@ -84,7 +130,7 @@
 									local mins, secs = string.match(rTxt, "(%d+):(%d+)")
 									local cdWait = (mins and secs) and math.clamp(tonumber(mins) * 60 + tonumber(secs) + 2, 15, 300) or 180
 									b26.checkedRunes[runeKey] = nowC + cdWait
-									logger.log(string.format("Rune: Skipped %s @ %s remotely (%s)", tostring(info.name), tostring(info.field), rTxt))
+									logRuneSkipOnce(runeKey, info.field, rTxt)
 								end
 							else
 								candidate = { child = child, info = info, key = runeKey, lrMod = lrMod }
@@ -248,6 +294,6 @@
 				end
 			else
 				b26.checkedRunes[runeKey] = os.clock() + 240
-				logger.log(string.format("Rune: Skipped %s @ %s (prompt='%s')", tostring(info.name), tostring(info.field), promptText ~= "" and promptText or "silent"))
+				logRuneSkipOnce(runeKey, info.field, promptText)
 			end
 		end

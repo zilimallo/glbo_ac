@@ -304,6 +304,7 @@ local cfg = {
 	boosters = {
 		enabled2 = false,
 		allowed = false,
+		dice = "None",
 		fieldsblacklist = false,
 		required = false,
 		wanted = 1,
@@ -8426,27 +8427,39 @@ do
 					setField(bestCandidate.field)
 				end
 			else
-				local loadedDice = cfg.boosters.allowed["Loaded Dice"]
-				local fieldDice = cfg.boosters.allowed["Field Dice"]
-				local glitter = cfg.boosters.allowed.Glitter
+				local allowedBoosters = type(cfg.boosters.allowed) == "table" and cfg.boosters.allowed or {}
+				local selectedDice = cfg.boosters.dice
+				if not selectedDice or selectedDice == "None" then
+					if allowedBoosters["Loaded Dice"] then
+						selectedDice = "Loaded Dice"
+					elseif allowedBoosters["Smooth Dice"] then
+						selectedDice = "Smooth Dice"
+					elseif allowedBoosters["Field Dice"] then
+						selectedDice = "Field Dice"
+					else
+						selectedDice = "None"
+					end
+				end
+				local hasDice = selectedDice == "Field Dice" or selectedDice == "Smooth Dice" or selectedDice == "Loaded Dice"
+				local glitter = allowedBoosters.Glitter
 				local topBoostField, remainingBoost = getBoostedFields()
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
 					toyUse:Do("Blue Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
 					toyUse:Do("Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
 					toyUse:Do("Red Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if loadedDice or fieldDice or glitter then
+				if hasDice or glitter then
 					local nowTime = os.time()
 					local glitter2 = cache.Materials.glitter
 					local usedice = cache.Materials.usedice
@@ -8455,7 +8468,7 @@ do
 					local field = topBoostField and topBoostField.field or getPreferredBoosterFallbackField()
 					local loadedField = field
 
-					if cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 and getBoosterFieldRank(topBoostField.field) == 0 then
+					if selectedDice == "Loaded Dice" and cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 and getBoosterFieldRank(topBoostField.field) == 0 then
 						if (nowTime - (glitter2.time or 0) < 900) and glitter2.field and buffs.Fields[glitter2.field] and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[glitter2.field]) then
 							loadedField = glitter2.field
 						end
@@ -8502,12 +8515,20 @@ do
 						return false
 					end
 
-					local function canUseFieldDice(timeout1)
-						return fieldDice and canUseAction and not isDiceBlockedOnField(field, timeout1, timeout1) and hasStock("Field Dice")
+					local function canUseSelectedDice(timeout1)
+						if not hasDice or not canUseAction then
+							return false
+						end
+						local targetF = (selectedDice == "Loaded Dice") and loadedField or field
+						local t1 = (selectedDice == "Loaded Dice") and 780 or timeout1
+						return not isDiceBlockedOnField(targetF, t1, 720) and hasStock(selectedDice)
 					end
 
-					local function canUseLoadedDice(timeout1)
-						return loadedDice and canUseAction and not isDiceBlockedOnField(loadedField, timeout1, 720) and hasStock("Loaded Dice")
+					local function canUseRefreshDice()
+						if selectedDice ~= "Field Dice" and selectedDice ~= "Smooth Dice" then
+							return false
+						end
+						return canUseAction and not isDiceBlockedOnField(field, 600, 600) and hasStock(selectedDice)
 					end
 
 					local function canUseGlitter()
@@ -8519,32 +8540,30 @@ do
 					if remainingBoost <= 0 and topBoostField then
 						local pct = topBoostField.percent
 						if pct < 0.3 and pct > 0.1 then
-							if canUseFieldDice(600) then
-								chosenBooster = "Field Dice"
+							if canUseRefreshDice() then
+								chosenBooster = selectedDice
 							end
 						elseif pct <= 0.1 then
 							if canUseGlitter() then
 								chosenBooster = "Glitter"
-							elseif canUseFieldDice(600) then
-								chosenBooster = "Field Dice"
+							elseif canUseRefreshDice() then
+								chosenBooster = selectedDice
 							end
 						end
 					elseif remainingBoost > 0 and (not cfg.boosters.required or remainingBoost < cfg.boosters.wanted) then
 						local diceTimeout = (topBoostField and topBoostField.percent < 0.3) and 600 or 720
-						local preferFieldDice = (cfg.boosters.priority == "Field Dice First")
-						if loadedDice and (remainingBoost > 2 or (not fieldDice and not glitter)) and canUseLoadedDice(780) then
-							chosenBooster = "Loaded Dice"
-						elseif preferFieldDice then
-							if canUseFieldDice(diceTimeout) then
-								chosenBooster = "Field Dice"
+						local preferDice = (cfg.boosters.priority == "Dice First" or cfg.boosters.priority == "Field Dice First")
+						if preferDice then
+							if canUseSelectedDice(diceTimeout) then
+								chosenBooster = selectedDice
 							elseif canUseGlitter() then
 								chosenBooster = "Glitter"
 							end
 						else
 							if canUseGlitter() then
 								chosenBooster = "Glitter"
-							elseif canUseFieldDice(diceTimeout) then
-								chosenBooster = "Field Dice"
+							elseif canUseSelectedDice(diceTimeout) then
+								chosenBooster = selectedDice
 							end
 						end
 					end
@@ -8556,8 +8575,9 @@ do
 							goToField()
 						end
 
+						local isDiceItem = (chosenBooster == "Field Dice" or chosenBooster == "Smooth Dice" or chosenBooster == "Loaded Dice")
 						local prevAmounts, prevPercents = nil, nil
-						if chosenBooster == "Field Dice" or chosenBooster == "Loaded Dice" then
+						if isDiceItem then
 							if buffs.refreshFields then
 								buffs.refreshFields()
 							end
@@ -8576,6 +8596,10 @@ do
 								cache.Materials.usedice = os.time()
 								saveConfig(true)
 								task.wait(0.5)
+							elseif chosenBooster == "Smooth Dice" then
+								cache.Materials.usedice = os.time()
+								saveConfig(true)
+								task.wait(0.75)
 							elseif chosenBooster == "Loaded Dice" then
 								cache.Materials.usedice = os.time()
 								cache.Materials.loaded = os.time()
@@ -13868,7 +13892,7 @@ end
 			end
 		end
 
-		if not (not cfg.toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) then
+		if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
 			pickBoostedField(nil, true)
 		end
 
@@ -14219,7 +14243,7 @@ end
 						end
 					end
 
-					if not ((not toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) and not toys.farmwinds) then
+					if (toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None"))) or toys.farmwinds then
 						pickBoostedField()
 					end
 				end
@@ -16434,18 +16458,41 @@ which bees and get all 3 targets if
 				Boosters.AddDropdown("Priority Field 2", availableFields, true, nil, "boosters", "priorityfield2", { Field = true, Start = "None" })
 				Boosters.AddDropdown("Priority Field 3", availableFields, true, nil, "boosters", "priorityfield3", { Field = true, Start = "None" })
 
+				if cfg.boosters.priority == "Field Dice First" then
+					cfg.boosters.priority = "Dice First"
+				end
+				if type(cfg.boosters.allowed) == "table" then
+					if not cfg.boosters.dice or cfg.boosters.dice == "None" then
+						if cfg.boosters.allowed["Loaded Dice"] then
+							cfg.boosters.dice = "Loaded Dice"
+						elseif cfg.boosters.allowed["Smooth Dice"] then
+							cfg.boosters.dice = "Smooth Dice"
+						elseif cfg.boosters.allowed["Field Dice"] then
+							cfg.boosters.dice = "Field Dice"
+						end
+					end
+					cfg.boosters.allowed["Loaded Dice"] = nil
+					cfg.boosters.allowed["Smooth Dice"] = nil
+					cfg.boosters.allowed["Field Dice"] = nil
+				end
+
 				controls.Boosters = Boosters.AddDropdown("Allowed Boosters", {
 					"Field Booster",
 					"Blue Field Booster",
 					"Red Field Booster",
-					"Loaded Dice",
-					"Field Dice",
 					"Glitter",
 				}, nil, nil, "boosters", "allowed", { Multiple = true, Icon = "Auto" })
 
+				Boosters.AddDropdown("Dice To Use", {
+					"None",
+					"Field Dice",
+					"Smooth Dice",
+					"Loaded Dice",
+				}, nil, nil, "boosters", "dice", { Icon = "Auto" })
+
 				Boosters.AddDropdown("Booster Priority", {
 					"Glitter First",
-					"Field Dice First",
+					"Dice First",
 				}, nil, nil, "boosters", "priority")
 
 				Boosters.AddSlider("Minimum Field Boost To Farm", nil, 1, 4, "boosters", "min", { Left = true })

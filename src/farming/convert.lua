@@ -612,7 +612,7 @@
 				local ok2, result = pcall(function()
 					closePopups()
 
-					if not (not cfg.toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) then
+					if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
 						pickBoostedField(nil, true)
 					end
 

@@ -304,6 +304,7 @@ local cfg = {
 	boosters = {
 		enabled2 = false,
 		allowed = false,
+		dice = "None",
 		fieldsblacklist = false,
 		required = false,
 		wanted = 1,
@@ -52002,27 +52003,39 @@ do
 					setField(bestCandidate.field)
 				end
 			else
-				local loadedDice = cfg.boosters.allowed["Loaded Dice"]
-				local fieldDice = cfg.boosters.allowed["Field Dice"]
-				local glitter = cfg.boosters.allowed.Glitter
+				local allowedBoosters = type(cfg.boosters.allowed) == "table" and cfg.boosters.allowed or {}
+				local selectedDice = cfg.boosters.dice
+				if not selectedDice or selectedDice == "None" then
+					if allowedBoosters["Loaded Dice"] then
+						selectedDice = "Loaded Dice"
+					elseif allowedBoosters["Smooth Dice"] then
+						selectedDice = "Smooth Dice"
+					elseif allowedBoosters["Field Dice"] then
+						selectedDice = "Field Dice"
+					else
+						selectedDice = "None"
+					end
+				end
+				local hasDice = selectedDice == "Field Dice" or selectedDice == "Smooth Dice" or selectedDice == "Loaded Dice"
+				local glitter = allowedBoosters.Glitter
 				local topBoostField, remainingBoost = getBoostedFields()
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
 					toyUse:Do("Blue Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
 					toyUse:Do("Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and cfg.boosters.allowed["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
+				if remainingBoost > 0 and allowedBoosters["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
 					toyUse:Do("Red Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if loadedDice or fieldDice or glitter then
+				if hasDice or glitter then
 					local nowTime = os.time()
 					local glitter2 = cache.Materials.glitter
 					local usedice = cache.Materials.usedice
@@ -52031,7 +52044,7 @@ do
 					local field = topBoostField and topBoostField.field or getPreferredBoosterFallbackField()
 					local loadedField = field
 
-					if cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 and getBoosterFieldRank(topBoostField.field) == 0 then
+					if selectedDice == "Loaded Dice" and cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 and getBoosterFieldRank(topBoostField.field) == 0 then
 						if (nowTime - (glitter2.time or 0) < 900) and glitter2.field and buffs.Fields[glitter2.field] and (not cfg.boosters.fieldsblacklist or not cfg.boosters.fieldsblacklist[glitter2.field]) then
 							loadedField = glitter2.field
 						end
@@ -52078,12 +52091,20 @@ do
 						return false
 					end
 
-					local function canUseFieldDice(timeout1)
-						return fieldDice and canUseAction and not isDiceBlockedOnField(field, timeout1, timeout1) and hasStock("Field Dice")
+					local function canUseSelectedDice(timeout1)
+						if not hasDice or not canUseAction then
+							return false
+						end
+						local targetF = (selectedDice == "Loaded Dice") and loadedField or field
+						local t1 = (selectedDice == "Loaded Dice") and 780 or timeout1
+						return not isDiceBlockedOnField(targetF, t1, 720) and hasStock(selectedDice)
 					end
 
-					local function canUseLoadedDice(timeout1)
-						return loadedDice and canUseAction and not isDiceBlockedOnField(loadedField, timeout1, 720) and hasStock("Loaded Dice")
+					local function canUseRefreshDice()
+						if selectedDice ~= "Field Dice" and selectedDice ~= "Smooth Dice" then
+							return false
+						end
+						return canUseAction and not isDiceBlockedOnField(field, 600, 600) and hasStock(selectedDice)
 					end
 
 					local function canUseGlitter()
@@ -52095,32 +52116,30 @@ do
 					if remainingBoost <= 0 and topBoostField then
 						local pct = topBoostField.percent
 						if pct < 0.3 and pct > 0.1 then
-							if canUseFieldDice(600) then
-								chosenBooster = "Field Dice"
+							if canUseRefreshDice() then
+								chosenBooster = selectedDice
 							end
 						elseif pct <= 0.1 then
 							if canUseGlitter() then
 								chosenBooster = "Glitter"
-							elseif canUseFieldDice(600) then
-								chosenBooster = "Field Dice"
+							elseif canUseRefreshDice() then
+								chosenBooster = selectedDice
 							end
 						end
 					elseif remainingBoost > 0 and (not cfg.boosters.required or remainingBoost < cfg.boosters.wanted) then
 						local diceTimeout = (topBoostField and topBoostField.percent < 0.3) and 600 or 720
-						local preferFieldDice = (cfg.boosters.priority == "Field Dice First")
-						if loadedDice and (remainingBoost > 2 or (not fieldDice and not glitter)) and canUseLoadedDice(780) then
-							chosenBooster = "Loaded Dice"
-						elseif preferFieldDice then
-							if canUseFieldDice(diceTimeout) then
-								chosenBooster = "Field Dice"
+						local preferDice = (cfg.boosters.priority == "Dice First" or cfg.boosters.priority == "Field Dice First")
+						if preferDice then
+							if canUseSelectedDice(diceTimeout) then
+								chosenBooster = selectedDice
 							elseif canUseGlitter() then
 								chosenBooster = "Glitter"
 							end
 						else
 							if canUseGlitter() then
 								chosenBooster = "Glitter"
-							elseif canUseFieldDice(diceTimeout) then
-								chosenBooster = "Field Dice"
+							elseif canUseSelectedDice(diceTimeout) then
+								chosenBooster = selectedDice
 							end
 						end
 					end
@@ -52132,8 +52151,9 @@ do
 							goToField()
 						end
 
+						local isDiceItem = (chosenBooster == "Field Dice" or chosenBooster == "Smooth Dice" or chosenBooster == "Loaded Dice")
 						local prevAmounts, prevPercents = nil, nil
-						if chosenBooster == "Field Dice" or chosenBooster == "Loaded Dice" then
+						if isDiceItem then
 							if buffs.refreshFields then
 								buffs.refreshFields()
 							end
@@ -52152,6 +52172,10 @@ do
 								cache.Materials.usedice = os.time()
 								saveConfig(true)
 								task.wait(0.5)
+							elseif chosenBooster == "Smooth Dice" then
+								cache.Materials.usedice = os.time()
+								saveConfig(true)
+								task.wait(0.75)
 							elseif chosenBooster == "Loaded Dice" then
 								cache.Materials.usedice = os.time()
 								cache.Materials.loaded = os.time()
@@ -67870,7 +67894,7 @@ if BlenderCommand then
 				local ok2, result = pcall(function()
 					closePopups()
 
-					if not (not cfg.toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) then
+					if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
 						pickBoostedField(nil, true)
 					end
 
@@ -74548,6 +74572,43 @@ do
 		whitepollen = { "White Pollen", "White Flowers" },
 		frame = localPlayer.PlayerGui.ScreenGui.RoboBearPrompt,
 		challenge = localPlayer.PlayerGui.ScreenGui.ChallengeInfo.RBChallengeInfo,
+		IsChallengeActive = function(self)
+			local ch = self.challenge
+			if not ch or not ch.Visible then
+				return false
+			end
+			local chParent = ch.Parent
+			if chParent and chParent:IsA("GuiObject") and not chParent.Visible then
+				return false
+			end
+			local parentGui = ch:FindFirstAncestorOfClass("ScreenGui")
+			local screenW = (parentGui and parentGui.AbsoluteSize.X > 0) and parentGui.AbsoluteSize.X or (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 0)
+			if screenW > 0 then
+				local absW = ch.AbsoluteSize.X
+				if absW <= 0 then
+					return false
+				end
+				local absX = ch.AbsolutePosition.X
+				return (absX + absW * 0.5) < screenW and (absX + absW) > 0
+			end
+			return ch.Position.X.Scale < 0.98
+		end,
+		GetTrackedFlying = function()
+			if not cfg.rbc.trackmobs or not getupvalue then
+				return nil
+			end
+			local okLfe, groups = pcall(function()
+				local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
+				if lfeMod and type(lfeMod.Destroy) == "function" then
+					return getupvalue(lfeMod.Destroy, 3)
+				end
+				return nil
+			end)
+			if okLfe and type(groups) == "table" then
+				return groups
+			end
+			return nil
+		end,
 		HandleCogmowers = function(v131, allowNormalCogs)
 			local goldcogs = nil
 			local cogField = nil
@@ -74621,7 +74682,8 @@ do
 									input:handleShiftLock(true)
 								end
 
-								if not cfg.rbc.trackmobs then
+								local lfeGroups = v131.GetTrackedFlying()
+								if not lfeGroups then
 									for k in pairs(tracked.cogs) do
 										local Body = k:FindFirstChild("Body")
 
@@ -74646,9 +74708,8 @@ do
 										end
 									end
 								else
-									local lfeMod = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
-									for k, entitySet in pairs(getupvalue(lfeMod.Destroy, 3)) do
-										if not (k == "Bee" or k == "Mechsquito") then
+									for k, entitySet in pairs(lfeGroups) do
+										if not (k == "Bee" or k == "Mechsquito") and type(entitySet) == "table" then
 											for k2 in pairs(entitySet) do
 												if k2.Alive then
 													local field = getFieldAt(k2.Pos)
@@ -75212,7 +75273,7 @@ do
 			local now = os.clock()
 
 			if not visible then
-				while (not rbc.challenge.Visible or rbc.challenge.Position.X.Scale > 0.9) and os.clock() - now < 2 do
+				while not rbc:IsChallengeActive() and os.clock() - now < 2 do
 					RunService.Heartbeat:Wait()
 				end
 			elseif v132 > 4 then
@@ -75221,10 +75282,10 @@ do
 				end
 			end
 
-			if not (not cfg.rbc.enabled and not (not visible and not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9)))) then
+			if cfg.rbc.enabled or (not visible and rbc:IsChallengeActive()) then
 				rbcAmuletCheck()
 			end
-		elseif not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9)) then
+		elseif rbc:IsChallengeActive() then
 			if not rbc.disableusedrives and not (not cfg.rbc.usedrives.Blue and not cfg.rbc.usedrives.Red and not cfg.rbc.usedrives.White and not cfg.rbc.usedrives.Glitched) then
 				local exitTo = nil
 
@@ -75238,7 +75299,7 @@ do
 				if exitTo == 1 then
 					local now = os.clock()
 
-					while not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 300)) do
+					while rbc:IsChallengeActive() and os.clock() - now < 300 do
 						if RunService.Heartbeat:Wait() then
 							local hasSpareDrive = nil
 
@@ -75289,7 +75350,7 @@ do
 					local now = os.clock()
 					gameApi:Event("RoboBearRoundEnd", true)
 
-					while not (not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 2)) do
+					while rbc:IsChallengeActive() and os.clock() - now < 2 do
 						RunService.Heartbeat:Wait()
 					end
 
@@ -75369,7 +75430,7 @@ do
 			local exitTo2 = nil
 
 			while true do
-				if not rbc.challenge.Visible or not (rbc.challenge.Position.X.Scale < 0.9) or not (os.clock() - now < 300) then
+				if not rbc:IsChallengeActive() or not (os.clock() - now < 300) then
 					exitTo2 = 1
 					break
 				else
@@ -75651,7 +75712,8 @@ do
 								local avoidMap = {}
 								local position2 = nil
 
-								if not cfg.rbc.trackmobs then
+								local lfeGroups2 = rbc.GetTrackedFlying()
+								if not lfeGroups2 then
 									for k in pairs(tracked.cogturrets) do
 										local Body = k:FindFirstChild("Body")
 
@@ -75691,9 +75753,8 @@ do
 										end
 									end
 								else
-									local lfeMod2 = secureCall(require, ReplicatedStorage.LocalFlyingEntity)
-									for k, entityGroup in pairs(getupvalue(lfeMod2.Destroy, 3)) do
-										if not (k == "Bee" or k == "Mechsquito") then
+									for k, entityGroup in pairs(lfeGroups2) do
+										if not (k == "Bee" or k == "Mechsquito") and type(entityGroup) == "table" then
 											for k2 in pairs(entityGroup) do
 												if k2.Alive then
 													local field = getFieldAt(k2.Pos)
@@ -75914,8 +75975,12 @@ do
 			end
 
 			if not string.find(dialog.TextBox.Text, "BEEP") and not string.find(dialog.TextBox.Text, "Welcome User") then
-				controls["Auto RBC"].Set(false)
 				skipDialog(dialog, true)
+				if rbc:IsChallengeActive() then
+					return
+				end
+				logger.warn(string.format("RBC: Auto RBC disabled (Robo Bear dialog: '%s')", tostring(dialog.TextBox.Text or "")))
+				controls["Auto RBC"].Set(false)
 				rbc.DefaultMask()
 			else
 				local optionFrame2 = dialog.OptionFrame
@@ -79374,6 +79439,49 @@ do
 				and not string.find(lpTxt, "cooldown", 1, true)
 		end
 
+		local function summarizeRuneSkipReason(txt)
+			local raw = tostring(txt or "")
+			local lp = string.lower(raw)
+			if lp == "" then
+				return "Silent", "Silent"
+			end
+			if string.find(lp, "change", 1, true) then
+				return "Change shape", "Change shape"
+			end
+			if string.find(lp, "silent", 1, true) or string.find(lp, "combo", 1, true) or string.find(lp, "harmon", 1, true) then
+				return "Thiếu Hive Combo", "Combo"
+			end
+			if string.find(lp, "shard", 1, true) then
+				return "Thiếu Rune Shard", "Shard"
+			end
+			if string.find(lp, "robo bear", 1, true) then
+				return "Đang chạy RBC", "RBC"
+			end
+			local mins, secs = string.match(raw, "(%d+):(%d+)")
+			if mins and secs then
+				return string.format("Cooldown %s:%s", mins, secs), "Cooldown"
+			end
+			if string.find(lp, "cooldown", 1, true) then
+				return "Cooldown", "Cooldown"
+			end
+			local compact = string.gsub(raw, "%s+", " ")
+			if #compact > 36 then
+				compact = string.sub(compact, 1, 33) .. "..."
+			end
+			return compact, compact
+		end
+
+		local function logRuneSkipOnce(runeKey, fieldName, rawTxt)
+			b26.lastRuneSkipReason = b26.lastRuneSkipReason or {}
+			local reason, dedupeKey = summarizeRuneSkipReason(rawTxt)
+			if b26.lastRuneSkipReason[runeKey] == dedupeKey then
+				return
+			end
+			b26.lastRuneSkipReason[runeKey] = dedupeKey
+			local shortField = string.gsub(tostring(fieldName or "?"), " Field$", "")
+			logger.log(string.format("Rune: Skip %s (%s)", shortField, reason))
+		end
+
 		b26.tryActivateRune = function()
 			if not cfg.toys.autoactivaterune or state.stop or b26.getActiveAnomaly(true) then
 				return
@@ -79401,6 +79509,9 @@ do
 							local rTxt, rCol, rDis, lrMod = readRunePromptRemote(child)
 							if rTxt ~= nil and rTxt ~= "" then
 								if isRunePromptActivatable(rTxt, rCol, rDis) then
+									if b26.lastRuneSkipReason then
+										b26.lastRuneSkipReason[runeKey] = nil
+									end
 									candidate = { child = child, info = info, key = runeKey, remoteText = rTxt, lrMod = lrMod }
 									break
 								else
@@ -79408,7 +79519,7 @@ do
 									local mins, secs = string.match(rTxt, "(%d+):(%d+)")
 									local cdWait = (mins and secs) and math.clamp(tonumber(mins) * 60 + tonumber(secs) + 2, 15, 300) or 180
 									b26.checkedRunes[runeKey] = nowC + cdWait
-									logger.log(string.format("Rune: Skipped %s @ %s remotely (%s)", tostring(info.name), tostring(info.field), rTxt))
+									logRuneSkipOnce(runeKey, info.field, rTxt)
 								end
 							else
 								candidate = { child = child, info = info, key = runeKey, lrMod = lrMod }
@@ -79572,7 +79683,7 @@ do
 				end
 			else
 				b26.checkedRunes[runeKey] = os.clock() + 240
-				logger.log(string.format("Rune: Skipped %s @ %s (prompt='%s')", tostring(info.name), tostring(info.field), promptText ~= "" and promptText or "silent"))
+				logRuneSkipOnce(runeKey, info.field, promptText)
 			end
 		end
 
@@ -79919,7 +80030,7 @@ do
 			end
 		end
 
-		if not (not cfg.toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) then
+		if cfg.toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None")) then
 			pickBoostedField(nil, true)
 		end
 
@@ -80270,7 +80381,7 @@ do
 						end
 					end
 
-					if not ((not toys.enabled or not cfg.boosters.enabled2 or not cfg.boosters.allowed) and not toys.farmwinds) then
+					if (toys.enabled and cfg.boosters.enabled2 and (cfg.boosters.allowed or (cfg.boosters.dice and cfg.boosters.dice ~= "None"))) or toys.farmwinds then
 						pickBoostedField()
 					end
 				end
@@ -84613,18 +84724,41 @@ which bees and get all 3 targets if
 				Boosters.AddDropdown("Priority Field 2", availableFields, true, nil, "boosters", "priorityfield2", { Field = true, Start = "None" })
 				Boosters.AddDropdown("Priority Field 3", availableFields, true, nil, "boosters", "priorityfield3", { Field = true, Start = "None" })
 
+				if cfg.boosters.priority == "Field Dice First" then
+					cfg.boosters.priority = "Dice First"
+				end
+				if type(cfg.boosters.allowed) == "table" then
+					if not cfg.boosters.dice or cfg.boosters.dice == "None" then
+						if cfg.boosters.allowed["Loaded Dice"] then
+							cfg.boosters.dice = "Loaded Dice"
+						elseif cfg.boosters.allowed["Smooth Dice"] then
+							cfg.boosters.dice = "Smooth Dice"
+						elseif cfg.boosters.allowed["Field Dice"] then
+							cfg.boosters.dice = "Field Dice"
+						end
+					end
+					cfg.boosters.allowed["Loaded Dice"] = nil
+					cfg.boosters.allowed["Smooth Dice"] = nil
+					cfg.boosters.allowed["Field Dice"] = nil
+				end
+
 				controls.Boosters = Boosters.AddDropdown("Allowed Boosters", {
 					"Field Booster",
 					"Blue Field Booster",
 					"Red Field Booster",
-					"Loaded Dice",
-					"Field Dice",
 					"Glitter",
 				}, nil, nil, "boosters", "allowed", { Multiple = true, Icon = "Auto" })
 
+				Boosters.AddDropdown("Dice To Use", {
+					"None",
+					"Field Dice",
+					"Smooth Dice",
+					"Loaded Dice",
+				}, nil, nil, "boosters", "dice", { Icon = "Auto" })
+
 				Boosters.AddDropdown("Booster Priority", {
 					"Glitter First",
-					"Field Dice First",
+					"Dice First",
 				}, nil, nil, "boosters", "priority")
 
 				Boosters.AddSlider("Minimum Field Boost To Farm", nil, 1, 4, "boosters", "min", { Left = true })
