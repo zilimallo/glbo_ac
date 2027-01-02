@@ -13099,7 +13099,11 @@ do
 								firstDiceField = findMatch(availableFields, text, true)
 
 								if firstDiceField then
-									cache.Materials.dice1field = { field = firstDiceField, time = os.time() }
+									local nowDice = os.time()
+									cache.Materials.dice1field = { field = firstDiceField, time = nowDice }
+									if cache.Materials.dice2field and (nowDice - (cache.Materials.dice2field.time or 0) >= 5) then
+										cache.Materials.dice2field = nil
+									end
 									saveConfig(true)
 								end
 							elseif not string.find(text, "...and") then
@@ -13166,7 +13170,11 @@ do
 							firstDiceField = findMatch(availableFields, text, true)
 
 							if firstDiceField then
-								cache.Materials.dice1field = { field = firstDiceField, time = os.time() }
+								local nowDice = os.time()
+								cache.Materials.dice1field = { field = firstDiceField, time = nowDice }
+								if cache.Materials.dice2field and (nowDice - (cache.Materials.dice2field.time or 0) >= 5) then
+									cache.Materials.dice2field = nil
+								end
 								saveConfig(true)
 							end
 						elseif not string.find(text, "...and") then
@@ -52001,980 +52009,118 @@ do
 				local glitter = cfg.boosters.allowed.Glitter
 				local topBoostField, remainingBoost = getBoostedFields()
 
-				if remainingBoost > 0 and not (not cfg.boosters.allowed["Blue Field Booster"] or not state.bluehq or pickBoostedField(true)) then
+				if remainingBoost > 0 and cfg.boosters.allowed["Blue Field Booster"] and state.bluehq and not pickBoostedField(true) then
 					toyUse:Do("Blue Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and not (not cfg.boosters.allowed["Field Booster"] or not (not not (state.bees >= 25) and not pickBoostedField(true))) then
+				if remainingBoost > 0 and cfg.boosters.allowed["Field Booster"] and state.bees >= 25 and not pickBoostedField(true) then
 					toyUse:Do("Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if remainingBoost > 0 and not (not cfg.boosters.allowed["Red Field Booster"] or not (not not (state.bees >= 15) and not (not state.redhq or pickBoostedField(true)))) then
+				if remainingBoost > 0 and cfg.boosters.allowed["Red Field Booster"] and state.bees >= 15 and state.redhq and not pickBoostedField(true) then
 					toyUse:Do("Red Field Booster")
 					topBoostField, remainingBoost = getBoostedFields()
 				end
 
-				if not (not loadedDice and not fieldDice and not glitter) then
+				if loadedDice or fieldDice or glitter then
+					local nowTime = os.time()
 					local glitter2 = cache.Materials.glitter
 					local usedice = cache.Materials.usedice
 					local loaded = cache.Materials.loaded
-					local chosenBooster = nil
 					local dice1field = cache.Materials.dice1field
 					local dice2field = cache.Materials.dice2field
 					local field = topBoostField and topBoostField.field or cfg.autofarm.field1
 
-					if cfg.boosters.wanted > 2 and not (not topBoostField or topBoostField.amount ~= 1 or not glitter2) then
-						local time = glitter2.time
-
-						if os.time() - time < 900 then
+					if cfg.boosters.wanted > 2 and topBoostField and topBoostField.amount == 1 and glitter2 then
+						if nowTime - (glitter2.time or 0) < 900 then
 							field = glitter2.field
 						end
 					end
 
-					if not (remainingBoost ~= 0 or not topBoostField) then
-						local ok7, time
-
-						if not fieldDice or not (not loadedDice and not (not (topBoostField.percent < 0.3) or not (topBoostField.percent > 0.1)) or not (not loadedDice or not (topBoostField.percent * 15 < 2) or not (topBoostField.percent * 15 > 0.5))) then
-							if not (not glitter or not (not loadedDice and topBoostField.percent < 0.1 or not (not loadedDice or not (topBoostField.percent * 15 < 0.5)))) then
-								ok7 = not glitter2 or glitter2.field ~= field
-
-								if ok7 then
-									if not usedice or os.time() - usedice > 2 then
-										chosenBooster = "Glitter"
-									end
-								else
-									time = glitter2.time
-									ok7 = not not (os.time() - time > 905)
-
-									if ok7 then
-										if not usedice or os.time() - usedice > 2 then
-											chosenBooster = "Glitter"
-										end
-									end
-								end
-							end
-						else
-							local ok8 = not dice1field
-
-							if not ok8 then
-								local time2 = dice1field.time
-								ok8 = os.time() - time2 > 720
-							end
-
-							if ok8 then
-								if not usedice or os.time() - usedice > 2 then
-									chosenBooster = "Field Dice"
-								elseif not (not glitter or not (not loadedDice and topBoostField.percent < 0.1 or not (not loadedDice or not (topBoostField.percent * 15 < 0.5)))) then
-									ok7 = not glitter2 or glitter2.field ~= field
-
-									if ok7 then
-										if not usedice or os.time() - usedice > 2 then
-											chosenBooster = "Glitter"
-										end
-									else
-										time = glitter2.time
-										ok7 = not not (os.time() - time > 905)
-
-										if ok7 then
-											if not usedice or os.time() - usedice > 2 then
-												chosenBooster = "Glitter"
-											end
-										end
-									end
-								end
-							elseif dice1field.field ~= field then
-								local ok9 = not dice2field
-
-								if not ok9 then
-									local time2 = dice2field.time
-									ok9 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-								end
-
-								if ok9 then
-									if not usedice or os.time() - usedice > 2 then
-										chosenBooster = "Field Dice"
-									elseif not (not glitter or not (not loadedDice and topBoostField.percent < 0.1 or not (not loadedDice or not (topBoostField.percent * 15 < 0.5)))) then
-										ok7 = not glitter2 or glitter2.field ~= field
-
-										if ok7 then
-											if not usedice or os.time() - usedice > 2 then
-												chosenBooster = "Glitter"
-											end
-										else
-											time = glitter2.time
-											ok7 = not not (os.time() - time > 905)
-
-											if ok7 then
-												if not usedice or os.time() - usedice > 2 then
-													chosenBooster = "Glitter"
-												end
-											end
-										end
-									end
-								elseif not (not glitter or not (not loadedDice and topBoostField.percent < 0.1 or not (not loadedDice or not (topBoostField.percent * 15 < 0.5)))) then
-									ok7 = not glitter2 or glitter2.field ~= field
-
-									if ok7 then
-										if not usedice or os.time() - usedice > 2 then
-											chosenBooster = "Glitter"
-										end
-									else
-										time = glitter2.time
-										ok7 = not not (os.time() - time > 905)
-
-										if ok7 then
-											if not usedice or os.time() - usedice > 2 then
-												chosenBooster = "Glitter"
-											end
-										end
-									end
-								end
-							elseif not (not glitter or not (not loadedDice and topBoostField.percent < 0.1 or not (not loadedDice or not (topBoostField.percent * 15 < 0.5)))) then
-								if not glitter2 or glitter2.field ~= field then
-									if not usedice or os.time() - usedice > 2 then
-										chosenBooster = "Glitter"
-									end
-								else
-									time = glitter2.time
-
-									if os.time() - time > 905 then
-										if not usedice or os.time() - usedice > 2 then
-											chosenBooster = "Glitter"
-										end
-									end
-								end
-							end
+					if not topBoostField then
+						local cacheChanged = false
+						if dice1field and dice1field.field == field then
+							cache.Materials.dice1field = nil
+							dice1field = nil
+							cacheChanged = true
 						end
-					elseif remainingBoost > 0 and (not cfg.boosters.required or remainingBoost < cfg.boosters.wanted) then
-						if not loadedDice or not (not fieldDice and not glitter and (not usedice or not not (os.time() - usedice > 2)) and not (not (cfg.boosters.wanted < 4) or not inventory:Has({ ["Loaded Dice"] = 1 }, true, true))) then
-							if not loadedDice and not (not fieldDice or not (not glitter and (not usedice or not not (os.time() - usedice > 2)) and (cfg.boosters.wanted == 1 or not (not topBoostField or not (topBoostField.percent < 0.3))))) then
-								chosenBooster = "Field Dice"
-							else
-								local ok2, time, ok3, time2, ok4, time3, time4, ok6, time5
-
-								if not loadedDice and not fieldDice and glitter then
-									local ok = not glitter2
-
-									if not ok then
-										local time6 = glitter2.time
-										ok = not not (os.time() - time6 > 905)
-									end
-
-									if ok then
-										chosenBooster = "Glitter"
-									elseif not (not loadedDice or not (not not (remainingBoost > 2) and (not usedice or not not (os.time() - usedice > 2)))) then
-										local ok5 = not dice1field
-
-										if not ok5 then
-											time4 = dice1field.time
-											ok5 = os.time() - time4 > 780
-
-											if ok5 then
-												if inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-													chosenBooster = "Loaded Dice"
-												elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-													if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-														ok2 = not dice1field
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														else
-															time = dice1field.time
-															ok2 = os.time() - time > 720
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															elseif dice1field.field ~= field then
-																ok3 = not dice2field
-
-																if not ok3 then
-																	time2 = dice2field.time
-																	ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																end
-
-																if ok3 then
-																	chosenBooster = "Field Dice"
-																end
-															end
-														end
-													end
-												else
-													ok4 = not glitter2 or glitter2.field ~= field
-
-													if ok4 then
-														chosenBooster = "Glitter"
-													else
-														time3 = glitter2.time
-														ok4 = not not (os.time() - time3 > 905)
-
-														if ok4 then
-															chosenBooster = "Glitter"
-														elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-															ok2 = not dice1field
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															else
-																time = dice1field.time
-																ok2 = os.time() - time > 720
-
-																if ok2 then
-																	chosenBooster = "Field Dice"
-																elseif dice1field.field ~= field then
-																	ok3 = not dice2field
-
-																	if not ok3 then
-																		time2 = dice2field.time
-																		ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																	end
-
-																	if ok3 then
-																		chosenBooster = "Field Dice"
-																	end
-																end
-															end
-														end
-													end
-												end
-											elseif dice1field.field ~= field then
-												ok6 = not dice2field
-
-												if not ok6 then
-													time5 = dice2field.time
-													ok6 = os.time() - time5 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-												end
-
-												if ok6 then
-													if inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-														chosenBooster = "Loaded Dice"
-													elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-														if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-															ok2 = not dice1field
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															else
-																time = dice1field.time
-																ok2 = os.time() - time > 720
-
-																if ok2 then
-																	chosenBooster = "Field Dice"
-																elseif dice1field.field ~= field then
-																	ok3 = not dice2field
-
-																	if not ok3 then
-																		time2 = dice2field.time
-																		ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																	end
-
-																	if ok3 then
-																		chosenBooster = "Field Dice"
-																	end
-																end
-															end
-														end
-													else
-														ok4 = not glitter2 or glitter2.field ~= field
-
-														if ok4 then
-															chosenBooster = "Glitter"
-														else
-															time3 = glitter2.time
-															ok4 = not not (os.time() - time3 > 905)
-
-															if ok4 then
-																chosenBooster = "Glitter"
-															elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-																ok2 = not dice1field
-
-																if ok2 then
-																	chosenBooster = "Field Dice"
-																else
-																	time = dice1field.time
-																	ok2 = os.time() - time > 720
-
-																	if ok2 then
-																		chosenBooster = "Field Dice"
-																	elseif dice1field.field ~= field then
-																		ok3 = not dice2field
-
-																		if not ok3 then
-																			time2 = dice2field.time
-																			ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																		end
-
-																		if ok3 then
-																			chosenBooster = "Field Dice"
-																		end
-																	end
-																end
-															end
-														end
-													end
-												elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-													if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-														ok2 = not dice1field
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														else
-															time = dice1field.time
-															ok2 = os.time() - time > 720
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															elseif dice1field.field ~= field then
-																ok3 = not dice2field
-
-																if not ok3 then
-																	time2 = dice2field.time
-																	ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																end
-
-																if ok3 then
-																	chosenBooster = "Field Dice"
-																end
-															end
-														end
-													end
-												else
-													ok4 = not glitter2 or glitter2.field ~= field
-
-													if ok4 then
-														chosenBooster = "Glitter"
-													else
-														time3 = glitter2.time
-														ok4 = not not (os.time() - time3 > 905)
-
-														if ok4 then
-															chosenBooster = "Glitter"
-														elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-															ok2 = not dice1field
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															else
-																time = dice1field.time
-																ok2 = os.time() - time > 720
-
-																if ok2 then
-																	chosenBooster = "Field Dice"
-																elseif dice1field.field ~= field then
-																	ok3 = not dice2field
-
-																	if not ok3 then
-																		time2 = dice2field.time
-																		ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																	end
-
-																	if ok3 then
-																		chosenBooster = "Field Dice"
-																	end
-																end
-															end
-														end
-													end
-												end
-											elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-												if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-													ok2 = not dice1field
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													else
-														time = dice1field.time
-														ok2 = os.time() - time > 720
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														elseif dice1field.field ~= field then
-															ok3 = not dice2field
-
-															if not ok3 then
-																time2 = dice2field.time
-																ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-															end
-
-															if ok3 then
-																chosenBooster = "Field Dice"
-															end
-														end
-													end
-												end
-											else
-												ok4 = not glitter2 or glitter2.field ~= field
-
-												if ok4 then
-													chosenBooster = "Glitter"
-												else
-													time3 = glitter2.time
-													ok4 = not not (os.time() - time3 > 905)
-
-													if ok4 then
-														chosenBooster = "Glitter"
-													elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-														ok2 = not dice1field
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														else
-															time = dice1field.time
-															ok2 = os.time() - time > 720
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															elseif dice1field.field ~= field then
-																ok3 = not dice2field
-
-																if not ok3 then
-																	time2 = dice2field.time
-																	ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																end
-
-																if ok3 then
-																	chosenBooster = "Field Dice"
-																end
-															end
-														end
-													end
-												end
-											end
-										elseif inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-											chosenBooster = "Loaded Dice"
-										elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-											if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-												ok2 = not dice1field
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												else
-													time = dice1field.time
-													ok2 = os.time() - time > 720
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													elseif dice1field.field ~= field then
-														ok3 = not dice2field
-
-														if not ok3 then
-															time2 = dice2field.time
-															ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-														end
-
-														if ok3 then
-															chosenBooster = "Field Dice"
-														end
-													end
-												end
-											end
-										else
-											ok4 = not glitter2 or glitter2.field ~= field
-
-											if ok4 then
-												chosenBooster = "Glitter"
-											else
-												time3 = glitter2.time
-												ok4 = not not (os.time() - time3 > 905)
-
-												if ok4 then
-													chosenBooster = "Glitter"
-												elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-													ok2 = not dice1field
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													else
-														time = dice1field.time
-														ok2 = os.time() - time > 720
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														elseif dice1field.field ~= field then
-															ok3 = not dice2field
-
-															if not ok3 then
-																time2 = dice2field.time
-																ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-															end
-
-															if ok3 then
-																chosenBooster = "Field Dice"
-															end
-														end
-													end
-												end
-											end
-										end
-									elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-										if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-											ok2 = not dice1field
-
-											if ok2 then
-												chosenBooster = "Field Dice"
-											else
-												time = dice1field.time
-												ok2 = os.time() - time > 720
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												elseif dice1field.field ~= field then
-													ok3 = not dice2field
-
-													if not ok3 then
-														time2 = dice2field.time
-														ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-													end
-
-													if ok3 then
-														chosenBooster = "Field Dice"
-													end
-												end
-											end
-										end
-									else
-										ok4 = not glitter2 or glitter2.field ~= field
-
-										if ok4 then
-											chosenBooster = "Glitter"
-										else
-											time3 = glitter2.time
-											ok4 = not not (os.time() - time3 > 905)
-
-											if ok4 then
-												chosenBooster = "Glitter"
-											elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-												ok2 = not dice1field
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												else
-													time = dice1field.time
-													ok2 = os.time() - time > 720
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													elseif dice1field.field ~= field then
-														ok3 = not dice2field
-
-														if not ok3 then
-															time2 = dice2field.time
-															ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-														end
-
-														if ok3 then
-															chosenBooster = "Field Dice"
-														end
-													end
-												end
-											end
-										end
-									end
-								elseif not loadedDice or not (not not (remainingBoost > 2) and (not usedice or not not (os.time() - usedice > 2))) then
-									if not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-										if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-											ok2 = not dice1field
-
-											if ok2 then
-												chosenBooster = "Field Dice"
-											else
-												time = dice1field.time
-												ok2 = os.time() - time > 720
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												elseif dice1field.field ~= field then
-													ok3 = not dice2field
-
-													if not ok3 then
-														time2 = dice2field.time
-														ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-													end
-
-													if ok3 then
-														chosenBooster = "Field Dice"
-													end
-												end
-											end
-										end
-									else
-										ok4 = not glitter2 or glitter2.field ~= field
-
-										if ok4 then
-											chosenBooster = "Glitter"
-										else
-											time3 = glitter2.time
-											ok4 = not not (os.time() - time3 > 905)
-
-											if ok4 then
-												chosenBooster = "Glitter"
-											elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-												ok2 = not dice1field
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												else
-													time = dice1field.time
-													ok2 = os.time() - time > 720
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													elseif dice1field.field ~= field then
-														ok3 = not dice2field
-
-														if not ok3 then
-															time2 = dice2field.time
-															ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-														end
-
-														if ok3 then
-															chosenBooster = "Field Dice"
-														end
-													end
-												end
-											end
-										end
-									end
-								elseif dice1field then
-									time4 = dice1field.time
-
-									if os.time() - time4 > 780 then
-										if inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-											chosenBooster = "Loaded Dice"
-										elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-											if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-												ok2 = not dice1field
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												else
-													time = dice1field.time
-													ok2 = os.time() - time > 720
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													elseif dice1field.field ~= field then
-														ok3 = not dice2field
-
-														if not ok3 then
-															time2 = dice2field.time
-															ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-														end
-
-														if ok3 then
-															chosenBooster = "Field Dice"
-														end
-													end
-												end
-											end
-										else
-											ok4 = not glitter2 or glitter2.field ~= field
-
-											if ok4 then
-												chosenBooster = "Glitter"
-											else
-												time3 = glitter2.time
-												ok4 = not not (os.time() - time3 > 905)
-
-												if ok4 then
-													chosenBooster = "Glitter"
-												elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-													ok2 = not dice1field
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													else
-														time = dice1field.time
-														ok2 = os.time() - time > 720
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														elseif dice1field.field ~= field then
-															ok3 = not dice2field
-
-															if not ok3 then
-																time2 = dice2field.time
-																ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-															end
-
-															if ok3 then
-																chosenBooster = "Field Dice"
-															end
-														end
-													end
-												end
-											end
-										end
-									elseif dice1field.field ~= field then
-										ok6 = not dice2field
-
-										if not ok6 then
-											time5 = dice2field.time
-											ok6 = os.time() - time5 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-										end
-
-										if ok6 then
-											if inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-												chosenBooster = "Loaded Dice"
-											elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-												if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-													ok2 = not dice1field
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													else
-														time = dice1field.time
-														ok2 = os.time() - time > 720
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														elseif dice1field.field ~= field then
-															ok3 = not dice2field
-
-															if not ok3 then
-																time2 = dice2field.time
-																ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-															end
-
-															if ok3 then
-																chosenBooster = "Field Dice"
-															end
-														end
-													end
-												end
-											else
-												ok4 = not glitter2 or glitter2.field ~= field
-
-												if ok4 then
-													chosenBooster = "Glitter"
-												else
-													time3 = glitter2.time
-													ok4 = not not (os.time() - time3 > 905)
-
-													if ok4 then
-														chosenBooster = "Glitter"
-													elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-														ok2 = not dice1field
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														else
-															time = dice1field.time
-															ok2 = os.time() - time > 720
-
-															if ok2 then
-																chosenBooster = "Field Dice"
-															elseif dice1field.field ~= field then
-																ok3 = not dice2field
-
-																if not ok3 then
-																	time2 = dice2field.time
-																	ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-																end
-
-																if ok3 then
-																	chosenBooster = "Field Dice"
-																end
-															end
-														end
-													end
-												end
-											end
-										elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-											if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-												ok2 = not dice1field
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												else
-													time = dice1field.time
-													ok2 = os.time() - time > 720
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													elseif dice1field.field ~= field then
-														ok3 = not dice2field
-
-														if not ok3 then
-															time2 = dice2field.time
-															ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-														end
-
-														if ok3 then
-															chosenBooster = "Field Dice"
-														end
-													end
-												end
-											end
-										else
-											ok4 = not glitter2 or glitter2.field ~= field
-
-											if ok4 then
-												chosenBooster = "Glitter"
-											else
-												time3 = glitter2.time
-												ok4 = not not (os.time() - time3 > 905)
-
-												if ok4 then
-													chosenBooster = "Glitter"
-												elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-													ok2 = not dice1field
-
-													if ok2 then
-														chosenBooster = "Field Dice"
-													else
-														time = dice1field.time
-														ok2 = os.time() - time > 720
-
-														if ok2 then
-															chosenBooster = "Field Dice"
-														elseif dice1field.field ~= field then
-															ok3 = not dice2field
-
-															if not ok3 then
-																time2 = dice2field.time
-																ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-															end
-
-															if ok3 then
-																chosenBooster = "Field Dice"
-															end
-														end
-													end
-												end
-											end
-										end
-									elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-										if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-											ok2 = not dice1field
-
-											if ok2 then
-												chosenBooster = "Field Dice"
-											else
-												time = dice1field.time
-												ok2 = os.time() - time > 720
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												elseif dice1field.field ~= field then
-													ok3 = not dice2field
-
-													if not ok3 then
-														time2 = dice2field.time
-														ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-													end
-
-													if ok3 then
-														chosenBooster = "Field Dice"
-													end
-												end
-											end
-										end
-									elseif not glitter2 or glitter2.field ~= field then
-										chosenBooster = "Glitter"
-									else
-										time3 = glitter2.time
-
-										if os.time() - time3 > 905 then
-											chosenBooster = "Glitter"
-										elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-											if not dice1field then
-												chosenBooster = "Field Dice"
-											else
-												time = dice1field.time
-
-												if os.time() - time > 720 then
-													chosenBooster = "Field Dice"
-												elseif dice1field.field ~= field then
-													ok3 = not dice2field
-
-													if not ok3 then
-														time2 = dice2field.time
-														ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-													end
-
-													if ok3 then
-														chosenBooster = "Field Dice"
-													end
-												end
-											end
-										end
-									end
-								elseif inventory:Has({ ["Loaded Dice"] = 1 }, true) then
-									chosenBooster = "Loaded Dice"
-								elseif not glitter or not ((not usedice or not not (os.time() - usedice > 2)) and (not loaded or not not (os.time() - loaded > 120)) and not (not fieldDice and not loadedDice)) then
-									if not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-										ok2 = not dice1field
-
-										if ok2 then
-											chosenBooster = "Field Dice"
-										else
-											time = dice1field.time
-											ok2 = os.time() - time > 720
-
-											if ok2 then
-												chosenBooster = "Field Dice"
-											elseif dice1field.field ~= field then
-												ok3 = not dice2field
-
-												if not ok3 then
-													time2 = dice2field.time
-													ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-												end
-
-												if ok3 then
-													chosenBooster = "Field Dice"
-												end
-											end
-										end
-									end
-								else
-									ok4 = not glitter2 or glitter2.field ~= field
-
-									if ok4 then
-										chosenBooster = "Glitter"
-									else
-										time3 = glitter2.time
-										ok4 = not not (os.time() - time3 > 905)
-
-										if ok4 then
-											chosenBooster = "Glitter"
-										elseif not (not fieldDice or not (not usedice or not not (os.time() - usedice > 2))) then
-											ok2 = not dice1field
-
-											if ok2 then
-												chosenBooster = "Field Dice"
-											else
-												time = dice1field.time
-												ok2 = os.time() - time > 720
-
-												if ok2 then
-													chosenBooster = "Field Dice"
-												elseif dice1field.field ~= field then
-													ok3 = not dice2field
-
-													if not ok3 then
-														time2 = dice2field.time
-														ok3 = os.time() - time2 > 720 or dice2field.field1 ~= field and dice2field.field2 ~= field
-													end
-
-													if ok3 then
-														chosenBooster = "Field Dice"
-													end
-												end
-											end
-										end
-									end
-								end
-							end
-						else
-							chosenBooster = "Loaded Dice"
+						if dice2field and (dice2field.field1 == field or dice2field.field2 == field) then
+							cache.Materials.dice2field = nil
+							dice2field = nil
+							cacheChanged = true
+						end
+						if cacheChanged then
+							saveConfig(true)
 						end
 					end
 
-					if chosenBooster == "Loaded Dice" or (chosenBooster and inventory:Has({ [chosenBooster] = 1 }, true, true)) then
-						if chosenBooster == "Glitter" or chosenBooster == "Loaded Dice" then
+					local invCache = {}
+					local function hasStock(itemName)
+						if invCache[itemName] == nil then
+							invCache[itemName] = inventory:Has({ [itemName] = 1 }, true, true) and true or false
+						end
+						return invCache[itemName]
+					end
+
+					local canUseAction = not usedice or (nowTime - usedice > 2)
+					local canGlitterCooldown = not glitter2 or glitter2.field ~= field or (nowTime - (glitter2.time or 0) > 905)
+					local canGlitterAfterLoaded = not loadedDice or not topBoostField or not loaded or (nowTime - loaded > 120)
+
+					local function isDiceBlockedOnField(timeout1, timeout2)
+						if not topBoostField then
+							return false
+						end
+						if dice1field and (nowTime - (dice1field.time or 0) <= timeout1) and dice1field.field == field then
+							return true
+						end
+						if dice2field and (nowTime - (dice2field.time or 0) <= (timeout2 or timeout1)) and (dice2field.field1 == field or dice2field.field2 == field) then
+							return true
+						end
+						return false
+					end
+
+					local function canUseFieldDice(timeout1)
+						return fieldDice and canUseAction and not isDiceBlockedOnField(timeout1, timeout1) and hasStock("Field Dice")
+					end
+
+					local function canUseLoadedDice(timeout1)
+						return loadedDice and canUseAction and not isDiceBlockedOnField(timeout1, 720) and hasStock("Loaded Dice")
+					end
+
+					local function canUseGlitter(checkLoadedDelay)
+						return glitter and canUseAction and canGlitterCooldown and (not checkLoadedDelay or canGlitterAfterLoaded) and hasStock("Glitter")
+					end
+
+					local chosenBooster = nil
+
+					if remainingBoost <= 0 and topBoostField then
+						local pct = topBoostField.percent
+						if pct < 0.3 and pct > 0.1 then
+							if canUseFieldDice(600) then
+								chosenBooster = "Field Dice"
+							end
+						elseif pct <= 0.1 then
+							if canUseGlitter(false) then
+								chosenBooster = "Glitter"
+							elseif canUseFieldDice(600) then
+								chosenBooster = "Field Dice"
+							end
+						end
+					elseif remainingBoost > 0 and (not cfg.boosters.required or remainingBoost < cfg.boosters.wanted) then
+						local diceTimeout = (topBoostField and topBoostField.percent < 0.3) and 600 or 720
+						if loadedDice and (remainingBoost > 2 or (not fieldDice and not glitter)) and canUseLoadedDice(780) then
+							chosenBooster = "Loaded Dice"
+						elseif canUseFieldDice(diceTimeout) then
+							chosenBooster = "Field Dice"
+						elseif canUseGlitter(true) then
+							chosenBooster = "Glitter"
+						end
+					end
+
+					if chosenBooster then
+						if (chosenBooster == "Glitter" or chosenBooster == "Loaded Dice") and field then
 							setField(field)
 							goToField()
 						end
@@ -52985,15 +52131,14 @@ do
 							if chosenBooster == "Field Dice" then
 								cache.Materials.usedice = os.time()
 								saveConfig(true)
-							elseif chosenBooster ~= "Loaded Dice" then
-								if chosenBooster == "Glitter" or remainingBoost < 1 then
-									cache.Materials.glitter = { field = field, time = os.time() }
-									saveConfig(true)
-									task.wait(1)
-								end
-							else
+								task.wait(0.35)
+							elseif chosenBooster == "Loaded Dice" then
 								cache.Materials.usedice = os.time()
 								cache.Materials.loaded = os.time()
+								saveConfig(true)
+								task.wait(1)
+							elseif chosenBooster == "Glitter" or remainingBoost < 1 then
+								cache.Materials.glitter = { field = field, time = os.time() }
 								saveConfig(true)
 								task.wait(1)
 							end
