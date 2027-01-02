@@ -1099,9 +1099,186 @@ do
 		return false
 	end
 
+	-- MechsquitoShot / MegaMechsquitoShot live danger check, avoid-map merge, and active Walk sidestep
+	function tokenSys.isInMechshotDanger(rPos)
+		if not tracked or not tracked.mechshots or next(tracked.mechshots) == nil or not rPos then
+			return false, nil
+		end
+		local nowC = os.clock()
+		local worstShot, worstRatio = nil, math.huge
+		for shot in pairs(tracked.mechshots) do
+			if type(shot) ~= "table" or not shot.Pos or nowC >= (shot.ExpireAt or 0) then
+				tracked.mechshots[shot] = nil
+			else
+				local dy = math.abs(rPos.Y - shot.Pos.Y)
+				if dy <= 18 then
+					local dx = rPos.X - shot.Pos.X
+					local dz = rPos.Z - shot.Pos.Z
+					local rad = shot.Radius or 11
+					local dSq = dx * dx + dz * dz
+					if dSq < rad * rad then
+						local ratio = math.sqrt(dSq) / rad
+						if ratio < worstRatio then
+							worstRatio = ratio
+							worstShot = shot
+						end
+					end
+				end
+			end
+		end
+		return worstShot ~= nil, worstShot
+	end
+
+	function tokenSys.mergeMechshotsAvoid(baseAvoid)
+		if not tracked or not tracked.mechshots or next(tracked.mechshots) == nil then
+			return baseAvoid
+		end
+		local nowC = os.clock()
+		local root = getRootPart()
+		local rPos = root and root.Position
+		local merged = nil
+		for shot in pairs(tracked.mechshots) do
+			if type(shot) ~= "table" or not shot.Pos or nowC >= (shot.ExpireAt or 0) then
+				tracked.mechshots[shot] = nil
+			elseif not rPos or ((rPos.X - shot.Pos.X) ^ 2 + (rPos.Z - shot.Pos.Z) ^ 2) <= 8100 then
+				if not merged then
+					merged = {}
+					if type(baseAvoid) == "table" then
+						for k, v in pairs(baseAvoid) do
+							merged[k] = v
+						end
+					end
+				end
+				merged[shot.Pos] = shot.Radius or 11
+			end
+		end
+		return merged or baseAvoid
+	end
+
+	function tokenSys.dodgeMechshots(opts)
+		local root = getRootPart()
+		local hum = getHumanoid()
+		if not root or not hum or hum.Health <= 0 then
+			return false
+		end
+		local inDanger, threat = tokenSys.isInMechshotDanger(root.Position)
+		if not inDanger then
+			return false
+		end
+
+		local startClock = os.clock()
+		local dodgeDeadline = startClock + 0.85
+		local useFieldBounds = (not (opts and opts.ignorefield)) and currentField ~= nil and position ~= nil and vector ~= nil
+		local minX, maxX, minZ, maxZ
+		if useFieldBounds then
+			local hx = math.max(2, vector.X * 0.5 - 3)
+			local hz = math.max(2, vector.Z * 0.5 - 3)
+			minX, maxX = position.X - hx, position.X + hx
+			minZ, maxZ = position.Z - hz, position.Z + hz
+		end
+
+		local function pickEscapePoint(rPos, primaryThreat, extraAvoid)
+			local vel = root.AssemblyLinearVelocity
+			local vx, vz = vel.X, vel.Z
+			local vLen = math.sqrt(vx * vx + vz * vz)
+			local hasVel = vLen > 6
+			if hasVel then
+				vx, vz = vx / vLen, vz / vLen
+			end
+
+			local awayX = rPos.X - primaryThreat.Pos.X
+			local awayZ = rPos.Z - primaryThreat.Pos.Z
+			local awayLen = math.sqrt(awayX * awayX + awayZ * awayZ)
+			local baseAngle = awayLen > 0.5 and math.atan2(awayZ, awayX) or (hasVel and math.atan2(vz, vx) or 0)
+
+			local bestPos, bestScore = nil, -math.huge
+			local nowC = os.clock()
+			local stepDists = { (primaryThreat.Radius or 11) + 4, (primaryThreat.Radius or 11) + 10 }
+
+			for _, dist in ipairs(stepDists) do
+				for i = 0, 15 do
+					local ang = baseAngle + (i * math.pi * 2 / 16)
+					local cx = rPos.X + math.cos(ang) * dist
+					local cz = rPos.Z + math.sin(ang) * dist
+					if useFieldBounds then
+						cx = math.clamp(cx, minX, maxX)
+						cz = math.clamp(cz, minZ, maxZ)
+					end
+					local stepDx, stepDz = cx - rPos.X, cz - rPos.Z
+					local stepD = math.sqrt(stepDx * stepDx + stepDz * stepDz)
+					if stepD >= 3 then
+						local minClear = math.huge
+						local insideAny = false
+						for shot in pairs(tracked.mechshots) do
+							if type(shot) == "table" and shot.Pos and nowC < (shot.ExpireAt or 0) then
+								local sdx, sdz = cx - shot.Pos.X, cz - shot.Pos.Z
+								local clear = math.sqrt(sdx * sdx + sdz * sdz) - (shot.Radius or 11)
+								if clear < minClear then
+									minClear = clear
+								end
+								if clear < 1.5 then
+									insideAny = true
+								end
+							end
+						end
+						local avoidPenalty = 0
+						if type(extraAvoid) == "table" then
+							for ak, ar in pairs(extraAvoid) do
+								local aPos = typeof(ak) == "Vector3" and ak or (type(ak) == "table" and ak.Position) or (typeof(ak) == "Instance" and ak:IsA("BasePart") and ak.Position) or nil
+								if aPos then
+									local rad = (type(ar) == "number" and ar > 100) and 24 or (tonumber(ar) or 15)
+									local ad = math.sqrt((cx - aPos.X) ^ 2 + (cz - aPos.Z) ^ 2)
+									if ad < rad then
+										avoidPenalty += (rad - ad) * 3
+									end
+								end
+							end
+						end
+						local momBonus = hasVel and (((stepDx / stepD) * vx + (stepDz / stepD) * vz) * 6.0) or 0
+						local score = (insideAny and -500 or 100) + math.min(minClear, 18) * 8 - stepD * 0.45 + momBonus - avoidPenalty
+						if score > bestScore then
+							bestScore = score
+							bestPos = Vector3.new(cx, rPos.Y, cz)
+						end
+					end
+				end
+			end
+			return bestPos
+		end
+
+		local lastGoal = nil
+		local lastSent = 0
+		while os.clock() < dodgeDeadline do
+			if not tracked or not state or state.stop or hum.Health <= 0 then
+				break
+			end
+			local rPos = root.Position
+			local stillDanger, curThreat = tokenSys.isInMechshotDanger(rPos)
+			if not stillDanger then
+				break
+			end
+			local nowC = os.clock()
+			if not lastGoal or (nowC - lastSent >= 0.08) then
+				local esc = pickEscapePoint(rPos, curThreat, opts and opts.avoid)
+				if esc then
+					lastGoal = esc
+					lastSent = nowC
+					hum:MoveTo(esc)
+					logger.observe("Dodge > MechsquitoShot", 0.35, esc)
+					logger.moveSource("Dodge", esc, opts and opts.avoid)
+				end
+			end
+			RunService.PreRender:Wait()
+		end
+		return true
+	end
+
 	-- Fast check during continuous token chaining: should we yield back to autofarmLoop for conversion, urgent targets, or mob dodge?
 	local function shouldYieldChain(opts, now, chainStart, chainedCount, rPos)
 		if state.stop or state.fasttween or state.break1 then
+			return true
+		end
+		if tokenSys.isInMechshotDanger(rPos) then
 			return true
 		end
 		if chainedCount >= 8 or (now - chainStart) >= 0.85 then
@@ -1321,6 +1498,11 @@ do
 			if not tracked or not state or humanoid.Health <= 0 then tokenSys.currentTarget = nil return end
 			local now = os.clock()
 			local rPos = root.Position
+
+			if tokenSys.isInMechshotDanger(rPos) then
+				tokenSys.currentTarget = nil
+				return false, "mechshot-dodge"
+			end
 
 			if tokenSys.map[entry.ID] ~= info then
 				if tryChainNext(now, rPos) then

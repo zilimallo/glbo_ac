@@ -5047,6 +5047,10 @@
 			while true do
 				local now = os.clock()
 				if not tracked then reason = "expired" break end
+				if tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+					reason = "mechshot-dodge"
+					break
+				end
 				if now - lastSmileyCheck >= 0.14 then
 					lastSmileyCheck = now
 					if tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley() then
@@ -5133,6 +5137,9 @@
 
 				local objPos = object.Position
 				local rPos = root.Position
+				if not longTimeout and not cloudMode and tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(rPos) then
+					return false
+				end
 				local dx = objPos.X - rPos.X
 				local dz = objPos.Z - rPos.Z
 				local d = math.sqrt(dx * dx + dz * dz)
@@ -5478,6 +5485,9 @@
 					end
 
 					while not (not v132.v.Parent or not (not not (distanceTo(v132.v.Position, true) > 6) and os.clock() - now2 < 4)) do
+						if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+							return false
+						end
 						if tokenSys and tokenSys.hasUrgentSmiley and tokenSys.hasUrgentSmiley(options) then
 							return false
 						end
@@ -5682,6 +5692,10 @@
 				if not RunService.Heartbeat:Wait() then
 					return
 				else
+					if tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position) then
+						logger.endAction(kind .. " / ")
+						return false
+					end
 					local tNow = os.clock()
 					if tNow - now > 6 or not ((targetObject.Name == true or targetObject.Parent) and (targetObject.Name ~= true or tracked[trackedKey][targetObject.ID]) and (targetObject.Name == true or not (targetObject.Attachment.BillboardGuiBack.FrontCircle1.Rotation < 90))) then
 						break
@@ -5811,6 +5825,7 @@
 			if targetKind == "Petal" then
 				local result = tokenSys.approachMark(targetObject,false,os.clock()+3)
 				if result == "stalled" or result == "timeout" then return false,"token-stalled" end
+				if result == "mechshot-dodge" then return false,"mechshot-dodge" end
 				return true
 			end
 
@@ -5881,9 +5896,31 @@
 
 		farmStep = function(options)
 			if options.loot and not options.combatStep and not options.rbc then logger.stingerRoute("Paused (Loot)") end
+			if tokenSys and tokenSys.dodgeMechshots and tokenSys.dodgeMechshots(options) then
+				state.sweepTarget = nil
+				nextMoveTime = nil
+				return
+			end
+			if tracked and tracked.mechshots and next(tracked.mechshots) ~= nil and tokenSys and tokenSys.mergeMechshotsAvoid then
+				local mergedAvoid = tokenSys.mergeMechshotsAvoid(options.avoid)
+				if mergedAvoid ~= options.avoid then
+					local optsCopy = {}
+					for k, v in pairs(options) do
+						optsCopy[k] = v
+					end
+					optsCopy.avoid = mergedAvoid
+					options = optsCopy
+				end
+			end
 			local handled, reason = collectTarget(options)
 			if handled then
 				state.sweepTarget = nil
+				return
+			end
+			if (reason == "mechshot-dodge" or (tokenSys and tokenSys.isInMechshotDanger and tokenSys.isInMechshotDanger(getRootPart().Position))) and tokenSys and tokenSys.dodgeMechshots then
+				tokenSys.dodgeMechshots(options)
+				state.sweepTarget = nil
+				nextMoveTime = nil
 				return
 			end
 			-- Re-evaluate on the next heartbeat before starting a field sweep.

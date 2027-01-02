@@ -6331,6 +6331,7 @@ do
 		mech = {},
 		cogturrets = {},
 		cogsaws = {},
+		mechshots = {},
 		goldcogs = {},
 		megamech = {},
 		partycog = {},
@@ -7259,6 +7260,10 @@ do
 					tracked[l][n] = nil
 				end
 			end))
+
+			if state and state.installLocalFXHook then
+				state.installLocalFXHook()
+			end
 
 			for _, child in ipairs(workspace:GetChildren()) do
 				local mobKey = mobKeys[child.Name]
@@ -9104,9 +9109,58 @@ do
 		["http://www.roblox.com/asset/?id=5877939956"] = "dupedsmiley",
 		},
 		list = {},
+		InstallLocalFXHook = function()
+			if not hookfunction or not newcclosure then
+				return false
+			end
+			local okH, errH = pcall(function()
+				local lfx = require(ReplicatedStorage.LocalFX).ClientRun
+				if type(lfx) ~= "function" then
+					return
+				end
+				if tokenFilter.list[lfx] or (isfunctionhooked and isfunctionhooked(lfx)) then
+					return
+				end
+				local origFn
+				origFn = hookfunction(lfx, newcclosure(function(...)
+					local args = { ... }
+					local fxName, fxData = args[1], args[2]
+					if not fxName or not fxData or not tracked or tokenFilter:LocalFX(fxName, fxData) then
+						return origFn(...)
+					end
+				end))
+				tokenFilter.list[lfx] = true
+			end)
+			return okH
+		end,
 		LocalFX = function(owner, effectName, effectData)
 			if logger and logger.damage and logger.damage.on and (effectName=="MechsquitoShot" or effectName=="CogSawProjectile" or effectName=="MegaMechsquitoShot") then
 				pcall(logger.damage.fx,effectName,effectData)
+			end
+			if effectName == "MechsquitoShot" or effectName == "MegaMechsquitoShot" then
+				local shotPos = type(effectData) == "table" and (effectData.Pos or effectData.Pos2 or effectData.EndPos or effectData.TargetPos or effectData.Position) or nil
+				if typeof(shotPos) == "Vector3" and tracked and tracked.mechshots then
+					local srvTimeObj = workspace:FindFirstChild("ServerTime")
+					local srvClock = (srvTimeObj and srvTimeObj.Value) or (workspace.GetServerTimeNow and workspace:GetServerTimeNow()) or nil
+					local hitTime = effectData.HitTime or effectData.EndTime
+					local flightDur = (type(srvClock) == "number" and type(hitTime) == "number") and math.clamp(hitTime - srvClock, 0.25, 4.0) or 0.9
+					local nowC = os.clock()
+					local isMega = (effectName == "MegaMechsquitoShot")
+					local shotEntry = {
+						Pos = shotPos,
+						Radius = isMega and 14 or 11,
+						HitAt = nowC + flightDur,
+						ExpireAt = nowC + flightDur + 0.25,
+						Mega = isMega,
+					}
+					threadCount += 1
+					tracked.mechshots[shotEntry] = true
+					threads.list[threadCount] = task.delay(flightDur + 0.3, function()
+						if tracked and tracked.mechshots then
+							tracked.mechshots[shotEntry] = nil
+						end
+					end)
+				end
 			end
 			if effectName ~= "LocalTargetPracticeBeam" or effectData.Action ~= "Make" or effectData.Player ~= localPlayer then
 				if effectName ~= "LocalTargetPracticeBeam" or effectData.Action ~= "Touch" then
@@ -9522,6 +9576,11 @@ do
 			end
 		end,
 	}
+
+	state.installLocalFXHook = tokenFilter.InstallLocalFXHook
+	if cfg.rbc.enabled or cfg.beesmas.roboparty then
+		tokenFilter.InstallLocalFXHook()
+	end
 
 	memoryMatch = {
 		blacklist = {},

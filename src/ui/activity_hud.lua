@@ -580,7 +580,7 @@
 		group("Field events","planters sprouts puffshrooms stickers fireflies sprinklers totems runes treasures")
 		group("Enemies","mobs aphids vicious giftedvicious windy windymob")
 		group("Bosses","cococrab commando kingbeetle snowbear stumpsnail tunnelbear stickbug mondo")
-		group("Hazards","antfire avoid crabcoconuts grenades cogsaws")
+		group("Hazards","antfire avoid crabcoconuts grenades cogsaws mechshots")
 		group("Robo Bear","cogs mech cogturrets goldcogs megamech partycog partymech partycogturret partymegamech")
 		group("Other state","slots stickbugtext comboamount corruptedfield gummybeacon precisegroup")
 		for _,name in ipairs({"Buffs","Materials","Nectar","Field boosts"}) do
